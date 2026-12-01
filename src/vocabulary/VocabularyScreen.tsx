@@ -9,8 +9,9 @@ import { colors, spacing, radius, fontSize } from '../theme';
 import Button from '../components/Button';
 import { languageName } from '../languages/languages';
 import { usePreventRemove } from 'expo-router/react-navigation';
+import type { ReviewMode } from '../review/review';
 
-export default function VocabularyScreen({ deck, repository, onReview }: { deck: Deck; repository: VocabularyRepository; onReview: () => void }) {
+export default function VocabularyScreen({ deck, repository, onReview }: { deck: Deck; repository: VocabularyRepository; onReview: (mode: ReviewMode) => void }) {
   const [items, setItems] = useState<VocabularyItem[]>([]);
   const [text, setText] = useState('');
   const [translation, setTranslation] = useState('');
@@ -120,8 +121,12 @@ export default function VocabularyScreen({ deck, repository, onReview }: { deck:
       ListHeaderComponent={<View>
       <Text style={styles.title}>{deck.name}</Text>
       <Text style={styles.language}>{languageName(deck.targetLanguage)}</Text>
-      <View style={styles.hero}><View style={styles.accentMark} /><Text style={styles.heroTitle}>Пора освежить слова?</Text><Text style={styles.hint}>Продолжите учиться в своём темпе.</Text>
-      <Button title="Начать повторение" onPress={onReview} style={styles.mainButton} /></View>
+      <View style={styles.hero}>
+        <View style={styles.accentMark} />
+        <Text style={styles.heroTitle} accessibilityRole="header">Повторение</Text>
+        <Button title="Интервальное повторение" onPress={() => onReview('spaced')} disabled={saving} style={styles.mainButton} />
+        <Button title="Повторить все карточки" variant="secondary" onPress={() => onReview('practice')} disabled={saving} style={styles.mainButton} />
+      </View>
       <Button title="Импортировать слова" variant="secondary" onPress={() => setImportOpen(true)} disabled={loading || saving} style={styles.secondaryButton} />
       {!formOpen && <Button title="＋ Добавить слово" variant="secondary" onPress={() => setFormOpen(true)} style={styles.secondaryButton} />}
       {formOpen && <View style={styles.form}><Text style={styles.label}>{editingId ? 'Редактировать слово' : 'Добавить слово'}</Text>

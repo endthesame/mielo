@@ -7,11 +7,18 @@ import { reviewRepository } from '../../../review/review-repository';
 import Button from '../../../components/Button';
 
 export default function ReviewRoute() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, mode } = useLocalSearchParams<{ id: string; mode?: string }>();
   const router = useRouter();
   const focused = useIsFocused();
   const { deck, loading, error } = useDeck(id);
   if (!focused) return null;
   if (!deck) return <View style={{ padding: 24 }}><Text>{loading ? 'Загружаем колоду…' : error ? 'Не удалось загрузить колоду.' : 'Колода не найдена.'}</Text>{!loading && <Button title="Мои колоды" variant="text" onPress={() => router.replace('/decks')} />}</View>;
-  return <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"><ReviewScreen deck={deck} repository={reviewRepository} onClose={() => router.canGoBack() ? router.back() : router.replace({ pathname: '/decks/[id]', params: { id: deck.id } })} /></ScrollView>;
+  const reviewMode = mode === 'practice' ? 'practice' : 'spaced';
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+      <ReviewScreen key={`${deck.id}:${reviewMode}`} deck={deck} mode={reviewMode}
+        repository={reviewRepository}
+        onClose={() => router.canGoBack() ? router.back() : router.replace({ pathname: '/decks/[id]', params: { id: deck.id } })} />
+    </ScrollView>
+  );
 }

@@ -39,6 +39,32 @@ test('Again планируется раньше Good для новой карт�
   const card = createEmptyCard(now);
   assert.ok(scheduler.next(card, now, Rating.Again).card.due < scheduler.next(card, now, Rating.Good).card.due);
 });
+test('practice includes future and unscheduled cards from the selected deck', async () => {
+  const { dueCardsSql, practiceCardsSql } = await import('../src/review/review-queries.ts');
+  const db = migratedThrough(migrations.length);
+  try {
+    const now = '2026-01-01T00:00:00.000Z';
+    const future = '2026-02-01T00:00:00.000Z';
+    const insertDeck = db.prepare('INSERT INTO decks VALUES (?, ?, ?, ?, ?, ?, ?)');
+    insertDeck.run('d', 'Japanese', 'ja', 'ru', now, now, null);
+    insertDeck.run('other', 'Other deck', 'ja', 'ru', now, now, null);
+    const insertWord = db.prepare(`INSERT INTO vocabulary_items
+      (id, deck_id, text, translation, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)`);
+    const insertCard = db.prepare('INSERT INTO learning_cards VALUES (?, ?, ?, ?, ?, ?, ?)');
+    const insertState = db.prepare('INSERT INTO review_states VALUES (?, ?, ?, ?)');
+
+    for (const id of ['unscheduled', 'future', 'due', 'disabled', 'deleted-card', 'deleted-word', 'other-deck']) {
+      insertWord.run(id, id === 'other-deck' ? 'other' : 'd', id, id, now, now, id === 'deleted-word' ? now : null);
+      insertCard.run(id, id, 'cue_to_speech', 'image_or_translation', id === 'disabled' ? 0 : 1, now, id === 'deleted-card' ? now : null);
+      if (id !== 'unscheduled') insertState.run(id, 'v', '{}', id === 'future' ? future : now);
+    }
+
+    assert.deepEqual(db.prepare(practiceCardsSql).all('d').map((card) => card.cardId), ['due', 'future', 'unscheduled']);
+    assert.deepEqual(db.prepare(dueCardsSql).all('d', now).map((card) => card.cardId), ['due']);
+  } finally {
+    db.close();
+  }
+});
 test('сопоставление ответов учитывает чтение и не угадывает похожие слова', async () => {
   const { matchesAnswer } = await import('../src/review/evaluate-answer.ts');
   assert.equal(matchesAnswer('  たべる。 ', '食べる', 'たべる'), true);

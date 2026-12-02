@@ -10,8 +10,11 @@ import Button from '../components/Button';
 import { languageName } from '../languages/languages';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import type { ReviewMode } from '../review/review';
+import QuizLaunchRow from '../quiz/quiz-launch-row';
 
-export default function VocabularyScreen({ deck, repository, onReview }: { deck: Deck; repository: VocabularyRepository; onReview: (mode: ReviewMode) => void }) {
+type Props = { deck: Deck; repository: VocabularyRepository; onReview: (mode: ReviewMode) => void; onQuiz: () => void };
+
+export default function VocabularyScreen({ deck, repository, onReview, onQuiz }: Props) {
   const [items, setItems] = useState<VocabularyItem[]>([]);
   const [text, setText] = useState('');
   const [translation, setTranslation] = useState('');
@@ -126,6 +129,7 @@ export default function VocabularyScreen({ deck, repository, onReview }: { deck:
         <Text style={styles.heroTitle} accessibilityRole="header">Повторение</Text>
         <Button title="Интервальное повторение" onPress={() => onReview('spaced')} disabled={saving} style={styles.mainButton} />
         <Button title="Повторить все карточки" variant="secondary" onPress={() => onReview('practice')} disabled={saving} style={styles.mainButton} />
+        <QuizLaunchRow key={deck.id} deckId={deck.id} onStart={onQuiz} disabled={saving} />
       </View>
       <Button title="Импортировать слова" variant="secondary" onPress={() => setImportOpen(true)} disabled={loading || saving} style={styles.secondaryButton} />
       {!formOpen && <Button title="＋ Добавить слово" variant="secondary" onPress={() => setFormOpen(true)} style={styles.secondaryButton} />}

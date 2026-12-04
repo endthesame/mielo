@@ -12,5 +12,6 @@ export default function DeckRoute() {
   if (!deck) return <View style={{ padding: 24 }}><Text>{loading ? 'Загружаем колоду…' : error ? 'Не удалось загрузить колоду.' : 'Колода не найдена.'}</Text>{!loading && <Button title="Мои колоды" variant="text" onPress={() => router.replace('/decks')} />}</View>;
   return <VocabularyScreen deck={deck} repository={vocabularyRepository} onReview={(mode) => {
     router.push({ pathname: '/decks/[id]/review', params: { id: deck.id, mode } });
-  }} onQuiz={() => router.push({ pathname: '/decks/[id]/quiz', params: { id: deck.id } })} />;
+  }} onQuiz={() => router.push({ pathname: '/decks/[id]/quiz', params: { id: deck.id } })}
+    onCloze={() => router.push({ pathname: '/decks/[id]/cloze', params: { id: deck.id } })} />;
 }

@@ -1,5 +1,6 @@
 import { normalizeAnswer } from '../review/evaluate-answer';
 import type { ReviewCard } from '../review/review';
+import { shuffle } from '../practice/shuffle';
 
 export type QuizDirection = 'word-to-translation' | 'translation-to-word';
 export type QuizMode = QuizDirection | 'mixed';
@@ -19,15 +20,6 @@ export type QuizQuestion = {
 
 function answerKey(text: string): string {
   return normalizeAnswer(text) || text.normalize('NFKC').trim();
-}
-
-function shuffle<T>(values: Iterable<T>): T[] {
-  const result = Array.from(values);
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
 }
 
 function addKeys(index: Map<string, Set<string>>, key: string, values: readonly string[]) {

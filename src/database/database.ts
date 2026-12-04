@@ -1,7 +1,7 @@
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import { Directory, File, Paths } from 'expo-file-system';
 
-const DATABASE_VERSION = 7;
+const DATABASE_VERSION = 8;
 
 async function migrate(db: SQLiteDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = ON');
@@ -122,6 +122,16 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
       await transaction.execAsync(`
         ALTER TABLE vocabulary_items ADD COLUMN accepted_answers TEXT NOT NULL DEFAULT '[]';
         PRAGMA user_version = 7;
+      `);
+    }
+    if (version < 8) {
+      await transaction.execAsync(`
+        ALTER TABLE examples ADD COLUMN gap_start INTEGER;
+        ALTER TABLE examples ADD COLUMN gap_end INTEGER CHECK (
+          (gap_start IS NULL AND gap_end IS NULL) OR
+          (gap_start IS NOT NULL AND gap_end IS NOT NULL AND gap_start >= 0 AND gap_end > gap_start)
+        );
+        PRAGMA user_version = 8;
       `);
     }
   });

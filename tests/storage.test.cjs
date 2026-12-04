@@ -21,6 +21,26 @@ test('миграции сохраняют существующие колоды 
   assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE name = 'review_logs'").get());
   db.close();
 });
+test('cloze migration preserves existing examples and allows saving and clearing manual ranges', () => {
+  const db = migratedThrough(7);
+  try {
+    db.prepare('INSERT INTO decks VALUES (?, ?, ?, ?, ?, ?, ?)').run('d', 'English', 'en', 'ru', 't', 't', null);
+    db.prepare(`INSERT INTO vocabulary_items
+      (id, deck_id, text, translation, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`).run('w', 'd', 'go', 'идти', 't', 't');
+    db.prepare('INSERT INTO examples (id, vocabulary_id, text, translation) VALUES (?, ?, ?, ?)').run('e', 'w', 'She went home.', 'Она ушла домой.');
+    for (const migration of migrations.slice(7)) db.exec(migration);
+    const read = db.prepare('SELECT text, translation, gap_start, gap_end FROM examples WHERE id = ?');
+    const save = db.prepare('UPDATE examples SET gap_start = ?, gap_end = ? WHERE id = ?');
+    assert.deepEqual({ ...read.get('e') }, { text: 'She went home.', translation: 'Она ушла домой.', gap_start: null, gap_end: null });
+    assert.throws(() => save.run(4, null, 'e'));
+    save.run(4, 8, 'e');
+    assert.equal(read.get('e').gap_end, 8);
+    save.run(null, null, 'e');
+    assert.equal(read.get('e').gap_end, null);
+  } finally {
+    db.close();
+  }
+});
 test('неполное создание слова откатывается', () => {
   const db = migratedThrough(migrations.length);
   db.prepare('INSERT INTO decks VALUES (?, ?, ?, ?, ?, ?, ?)').run('d', 'Колода', 'ko', 'ru', 't', 't', null);

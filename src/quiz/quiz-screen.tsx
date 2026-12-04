@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Button from '../components/Button';
+import AnswerOptions from '../practice/answer-options';
 import type { Deck } from '../decks/deck';
 import PronunciationButton from '../review/PronunciationButton';
 import type { ReviewCard } from '../review/review';
@@ -111,22 +112,7 @@ export default function QuizScreen({ deck, loadCards }: Props) {
         <Text style={styles.hint}>{question.direction === 'word-to-translation' ? 'Выберите перевод' : 'Выберите слово'}</Text>
         <Text style={styles.prompt} accessibilityRole="header">{question.prompt}</Text>
       </View>
-      <View style={styles.options}>
-        {question.options.map(({ key, label }) => {
-          const isCorrect = selected !== undefined && key === question.answerKey;
-          const isWrong = selected === key && !isCorrect;
-          return (
-            <Pressable key={key} accessibilityRole="button"
-              accessibilityState={{ disabled: selected !== undefined, selected: selected === key }}
-              disabled={selected !== undefined} onPress={() => choose(key)}
-              style={({ pressed }) => [styles.option, isCorrect && styles.correct, isWrong && styles.wrong, pressed && styles.pressed]}>
-              <Text style={styles.optionLabel}>{label}</Text>
-              {isCorrect && <Text style={styles.correctLabel}>Правильный ответ</Text>}
-              {isWrong && <Text style={styles.wrongLabel}>Ваш ответ</Text>}
-            </Pressable>
-          );
-        })}
-      </View>
+      <AnswerOptions options={question.options} answerKey={question.answerKey} selected={selected} onChoose={choose} />
       {selected !== undefined && (
         <View style={styles.result}>
           <Text style={correct ? styles.correctLabel : styles.wrongLabel} accessibilityRole="alert">
@@ -174,15 +160,7 @@ const styles = StyleSheet.create({
   prompt: { color: colors.text, fontSize: 28, fontWeight: '800' },
   hint: { color: colors.muted, fontSize: fontSize.caption },
   error: { color: colors.danger, fontSize: fontSize.body },
-  options: { gap: spacing.xs },
-  option: {
-    minHeight: 52, padding: spacing.md, borderRadius: radius.button, borderWidth: 1,
-    borderColor: colors.border, backgroundColor: colors.surface, justifyContent: 'center', gap: spacing.xs,
-  },
   optionLabel: { color: colors.text, fontSize: fontSize.body, fontWeight: '600' },
-  pressed: { opacity: 0.7 },
-  correct: { backgroundColor: colors.softBlue, borderColor: colors.primary },
-  wrong: { backgroundColor: colors.peach, borderColor: colors.danger },
   correctLabel: { color: colors.primaryDark, fontSize: fontSize.caption, fontWeight: '700' },
   wrongLabel: { color: colors.danger, fontSize: fontSize.caption, fontWeight: '700' },
   result: { backgroundColor: colors.surface, borderRadius: radius.card, padding: spacing.md, gap: spacing.xs },

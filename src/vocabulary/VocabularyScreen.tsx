@@ -12,9 +12,9 @@ import { usePreventRemove } from 'expo-router/react-navigation';
 import type { ReviewMode } from '../review/review';
 import QuizLaunchRow from '../quiz/quiz-launch-row';
 
-type Props = { deck: Deck; repository: VocabularyRepository; onReview: (mode: ReviewMode) => void; onQuiz: () => void };
+type Props = { deck: Deck; repository: VocabularyRepository; onReview: (mode: ReviewMode) => void; onQuiz: () => void; onCloze: () => void };
 
-export default function VocabularyScreen({ deck, repository, onReview, onQuiz }: Props) {
+export default function VocabularyScreen({ deck, repository, onReview, onQuiz, onCloze }: Props) {
   const [items, setItems] = useState<VocabularyItem[]>([]);
   const [text, setText] = useState('');
   const [translation, setTranslation] = useState('');
@@ -130,6 +130,7 @@ export default function VocabularyScreen({ deck, repository, onReview, onQuiz }:
         <Button title="Интервальное повторение" onPress={() => onReview('spaced')} disabled={saving} style={styles.mainButton} />
         <Button title="Повторить все карточки" variant="secondary" onPress={() => onReview('practice')} disabled={saving} style={styles.mainButton} />
         <QuizLaunchRow key={deck.id} deckId={deck.id} onStart={onQuiz} disabled={saving} />
+        <Button title="Заполни пропуск" variant="secondary" onPress={onCloze} disabled={saving} style={styles.mainButton} />
       </View>
       <Button title="Импортировать слова" variant="secondary" onPress={() => setImportOpen(true)} disabled={loading || saving} style={styles.secondaryButton} />
       {!formOpen && <Button title="＋ Добавить слово" variant="secondary" onPress={() => setFormOpen(true)} style={styles.secondaryButton} />}
@@ -156,7 +157,7 @@ export default function VocabularyScreen({ deck, repository, onReview, onQuiz }:
             <Pressable style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={() => confirmRemove(item)} disabled={saving}><Text style={styles.action}>Удалить</Text></Pressable>
             <Pressable style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={() => setExamplesFor(examplesFor === item.id ? null : item.id)}><Text style={styles.action}>Материалы</Text></Pressable>
           </View>
-          {examplesFor === item.id && <><WordImage wordId={item.id} revision={exampleRevisions[item.id] ?? 0} onChanged={() => setExampleRevisions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 }))} /><Examples wordId={item.id} revision={exampleRevisions[item.id] ?? 0} onChanged={() => setExampleRevisions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 }))} draft={drafts[item.id] ?? { text: '', translation: '' }} onDraftChange={(draft) => setDrafts((current) => ({ ...current, [item.id]: draft }))} onSaved={(saved) => { setExampleRevisions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 })); setDrafts((current) => {
+          {examplesFor === item.id && <><WordImage wordId={item.id} revision={exampleRevisions[item.id] ?? 0} onChanged={() => setExampleRevisions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 }))} /><Examples wordId={item.id} word={item.text} language={deck.targetLanguage} revision={exampleRevisions[item.id] ?? 0} onChanged={() => setExampleRevisions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 }))} draft={drafts[item.id] ?? { text: '', translation: '' }} onDraftChange={(draft) => setDrafts((current) => ({ ...current, [item.id]: draft }))} onSaved={(saved) => { setExampleRevisions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 })); setDrafts((current) => {
             const draft = current[item.id];
             if (!draft || draft.text !== saved.text || draft.translation !== saved.translation) return current;
             const next = { ...current }; delete next[item.id]; return next;

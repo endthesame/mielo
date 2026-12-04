@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Button from '../components/Button';
 import type { Deck } from '../decks/deck';
 import AnswerOptions from '../practice/answer-options';
@@ -19,6 +20,16 @@ export default function ClozeScreen({ deck, loadContent, onBack }: Props) {
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState(false);
   const [round, setRound] = useState<Round | null>(null);
+  const question = round?.questions[round.index];
+  const selected = round?.answers[round.index];
+  const correct = selected !== undefined && selected === question?.answerKey;
+  const feedback = selected === undefined ? null : correct ? 'Верно' : 'Неверно';
+
+  useEffect(() => {
+    if (Platform.OS === 'ios' && feedback && question) {
+      AccessibilityInfo.announceForAccessibility(`${feedback}. ${question.before}${question.answer}${question.after}`);
+    }
+  }, [feedback, question]);
 
   useEffect(() => {
     let active = true;
@@ -55,7 +66,6 @@ export default function ClozeScreen({ deck, loadContent, onBack }: Props) {
   }
 
   let content;
-  const question = round?.questions[round.index];
   if (error) {
     content = <>
       <Text style={styles.wrong} accessibilityRole="alert">Не удалось загрузить примеры.</Text>
@@ -70,26 +80,24 @@ export default function ClozeScreen({ deck, loadContent, onBack }: Props) {
     content = <>
       <View style={styles.panel}>
         <Text style={styles.heading} accessibilityRole="header">Пока нет подходящих заданий</Text>
-        <Text style={styles.hint}>Добавь пример или отметь пропуск в «Материалах» у слова. Для выбора ответа также нужны разные слова в колоде.</Text>
+        <Text style={styles.hint}>Для упражнения нужны пример с пропуском и хотя бы два разных варианта ответа. Добавьте пример или отметьте пропуск в «Материалах» у слова.</Text>
       </View>
       <Button title="Вернуться к колоде" onPress={onBack} />
     </>;
   } else if (question) {
-    const selected = round.answers[round.index];
-    const answered = selected !== undefined;
-    const correct = selected === question.answerKey;
     content = <>
       <View style={styles.panel}>
-        <Text style={styles.hint}>Задание {round.index + 1} из {round.questions.length}</Text>
-        <GapSentence before={question.before} after={question.after} answer={answered ? question.answer : undefined}
+        <Text style={styles.progress}>Задание {round.index + 1} из {round.questions.length}</Text>
+        <GapSentence before={question.before} after={question.after} answer={feedback ? question.answer : undefined}
           style={styles.sentence} heading />
-        {answered && <>
-          <Text style={correct ? styles.correct : styles.wrong} accessibilityRole="alert">{correct ? 'Верно' : 'Неверно'}</Text>
-          {question.translation && <Text style={styles.translation}>{question.translation}</Text>}
-        </>}
       </View>
       <AnswerOptions key={question.exampleId} options={question.options} answerKey={question.answerKey} selected={selected} onChoose={choose} />
-      {answered && <Button title={round.index + 1 === round.questions.length ? 'Показать результат' : 'Дальше'} onPress={next} />}
+      {feedback && (
+        <View style={styles.feedback}>
+          <Text accessibilityLiveRegion="polite" style={correct ? styles.correct : styles.wrong}>{feedback}</Text>
+          {question.translation && <Text style={styles.translation}>{question.translation}</Text>}
+        </View>
+      )}
     </>;
   } else {
     const missed = round.questions.filter(({ answerKey }, index) => round.answers[index] !== answerKey);
@@ -109,20 +117,34 @@ export default function ClozeScreen({ deck, loadContent, onBack }: Props) {
   }
 
   return (
-    <ScrollView ref={scroll} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.container}>
-      {content}
-    </ScrollView>
+    <View style={styles.screen}>
+      <ScrollView ref={scroll} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.container}>
+        {content}
+      </ScrollView>
+      {round && feedback && (
+        <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.footer}>
+          <View style={styles.footerContent}>
+            <Button title={round.index + 1 === round.questions.length ? 'Показать результат' : 'Дальше'} onPress={next} />
+          </View>
+        </SafeAreaView>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1 },
   container: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: spacing.screen, gap: spacing.sm },
   loading: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   panel: { padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.softBlue, gap: spacing.sm },
   heading: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700' },
   sentence: { color: colors.text, fontSize: 24, fontWeight: '600', writingDirection: 'auto' },
+  progress: { color: colors.primaryDark, fontSize: fontSize.caption, fontVariant: ['tabular-nums'] },
   hint: { color: colors.muted, fontSize: fontSize.caption },
+  feedback: { paddingHorizontal: spacing.xs, gap: spacing.xs },
   translation: { color: colors.muted, fontSize: fontSize.body },
   correct: { color: colors.primaryDark, fontSize: fontSize.caption, fontWeight: '700' },
   wrong: { color: colors.danger, fontSize: fontSize.caption, fontWeight: '700' },
+  footer: { backgroundColor: colors.background, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  footerContent: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: spacing.screen, paddingVertical: spacing.sm },
 });

@@ -96,8 +96,10 @@ export default function Examples({ wordId, word, language, draft, revision, onDr
                 autoCorrect={false} autoCapitalize="none"
                 onChangeText={(fragment) => setEditing({ id: example.id, fragment })} />
               {nextGap ? <Preview text={example.text} gap={nextGap} />
-                : <Text style={styles.hint}>Вставь точный фрагмент из примера. После его скрытия ответ уже не должен быть виден.</Text>}
-              <Button title="Сохранить пропуск" variant="secondary" disabled={!nextGap || busy}
+                : <Text style={styles.hint}>{candidate
+                  ? 'Ответ остаётся виден в предложении. Выберите другой фрагмент.'
+                  : 'Введите или вставьте фрагмент, который встречается в предложении один раз.'}</Text>}
+              <Button title={busy ? 'Сохраняем…' : 'Сохранить пропуск'} variant="secondary" disabled={!nextGap} busy={busy}
                 onPress={() => { if (nextGap) saveGap(example, nextGap); }} />
               <View style={styles.actions}>
                 <Button title="Отмена" variant="text" disabled={busy} onPress={() => setEditing(null)} />
@@ -129,7 +131,10 @@ export default function Examples({ wordId, word, language, draft, revision, onDr
 
 function Preview({ text, gap }: { text: string; gap: ClozeGap }) {
   const { before, after } = splitGap(text, gap);
-  return <GapSentence before={before} after={after} style={styles.preview} />;
+  return <View style={styles.previewBlock}>
+    <Text style={styles.hint}>В задании</Text>
+    <GapSentence before={before} after={after} style={styles.preview} />
+  </View>;
 }
 
 const styles = StyleSheet.create({
@@ -142,6 +147,7 @@ const styles = StyleSheet.create({
   example: { gap: spacing.xs, paddingVertical: spacing.xs, borderBottomWidth: 1, borderBottomColor: colors.border },
   actions: { flexDirection: 'row', flexWrap: 'wrap' },
   sentence: { color: colors.text, fontSize: fontSize.body, writingDirection: 'auto' },
+  previewBlock: { gap: spacing.xs, paddingVertical: spacing.xs },
   preview: { color: colors.muted, fontSize: fontSize.body, writingDirection: 'auto' },
   label: { color: colors.text, fontSize: fontSize.caption, fontWeight: '600' },
   hint: { color: colors.muted, fontSize: fontSize.caption },

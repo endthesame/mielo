@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Host, Icon } from '@expo/ui';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, fontSize, radius, spacing } from '../theme';
 
 type Props = {
@@ -10,19 +11,27 @@ type Props = {
 
 export default function AnswerOptions({ options, answerKey, selected, onChoose }: Props) {
   const answered = selected !== undefined;
+  const nativeMarks = Platform.OS === 'ios';
   return (
     <View style={styles.options}>
       {options.map(({ key, label }) => {
         const correct = answered && key === answerKey;
         const wrong = selected === key && !correct;
+        const status = correct ? 'Правильный ответ' : wrong ? 'Ваш ответ, неверно' : '';
         return (
           <Pressable key={key} accessibilityRole="button"
+            accessibilityLabel={status ? `${label}. ${status}` : label}
             accessibilityState={{ disabled: answered, selected: selected === key }}
             disabled={answered} onPress={() => onChoose(key)}
-            style={({ pressed }) => [styles.option, correct && styles.correct, wrong && styles.wrong, pressed && styles.pressed]}>
-            <Text style={styles.label}>{label}</Text>
-            {correct && <Text style={styles.correctLabel}>Правильный ответ</Text>}
-            {wrong && <Text style={styles.wrongLabel}>Ваш ответ</Text>}
+            style={({ pressed }) => [styles.option, nativeMarks && styles.inlineOption, correct && styles.correct, wrong && styles.wrong, pressed && styles.pressed]}>
+            <Text style={[styles.label, nativeMarks && styles.inlineLabel]}>{label}</Text>
+            {nativeMarks ? <View style={styles.mark} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              {(correct || wrong) && (
+                <Host matchContents pointerEvents="none">
+                  <Icon name={correct ? 'checkmark' : 'xmark'} size={fontSize.body} color={correct ? colors.primaryDark : colors.danger} />
+                </Host>
+              )}
+            </View> : status ? <Text style={[styles.status, wrong && styles.statusWrong]}>{status}</Text> : null}
           </Pressable>
         );
       })}
@@ -33,13 +42,16 @@ export default function AnswerOptions({ options, answerKey, selected, onChoose }
 const styles = StyleSheet.create({
   options: { gap: spacing.xs },
   option: {
-    minHeight: 52, padding: spacing.md, borderRadius: radius.button, borderWidth: 1,
-    borderColor: colors.border, backgroundColor: colors.surface, justifyContent: 'center', gap: spacing.xs,
+    minHeight: 52, padding: spacing.md, borderRadius: radius.button, borderWidth: 1, justifyContent: 'center',
+    borderColor: colors.border, backgroundColor: colors.surface, gap: spacing.xs,
   },
+  inlineOption: { flexDirection: 'row', alignItems: 'center' },
   label: { color: colors.text, fontSize: fontSize.body, fontWeight: '600' },
+  inlineLabel: { flex: 1, minWidth: 0 },
+  mark: { width: fontSize.heading, alignItems: 'center' },
   pressed: { opacity: 0.7 },
   correct: { backgroundColor: colors.softBlue, borderColor: colors.primary },
   wrong: { backgroundColor: colors.peach, borderColor: colors.danger },
-  correctLabel: { color: colors.primaryDark, fontSize: fontSize.caption, fontWeight: '700' },
-  wrongLabel: { color: colors.danger, fontSize: fontSize.caption, fontWeight: '700' },
+  status: { color: colors.primaryDark, fontSize: fontSize.caption, fontWeight: '700' },
+  statusWrong: { color: colors.danger },
 });

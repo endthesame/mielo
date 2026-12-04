@@ -51,8 +51,8 @@ export default function QuizLaunchRow({ deckId, onStart, disabled }: Props) {
   const inactive = disabled || loading || saving;
   return (
     <View style={styles.container}>
-      <View style={[styles.row, inactive && styles.inactive]}>
-        <Button title="Выбор ответа" variant="secondary" disabled={inactive} style={styles.launch} onPress={onStart} />
+      <View style={styles.row}>
+        <Button title="Выбор ответа" variant="secondary" align="start" disabled={inactive} style={styles.launch} onPress={onStart} />
         <View style={styles.direction}>
           <View pointerEvents="none" style={styles.divider} />
           <QuizDirectionMenu compact value={mode} disabled={inactive}
@@ -65,11 +65,10 @@ export default function QuizLaunchRow({ deckId, onStart, disabled }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: { marginTop: spacing.sm, gap: spacing.xs },
+  container: { gap: spacing.xs },
   row: { flexDirection: 'row', borderRadius: radius.button, backgroundColor: colors.surface },
-  launch: { flex: 1, backgroundColor: 'transparent' },
+  launch: { flex: 1, minWidth: 0, backgroundColor: 'transparent' },
   direction: { width: 52, justifyContent: 'center' },
-  divider: { position: 'absolute', top: spacing.xs, bottom: spacing.xs, left: 0, width: StyleSheet.hairlineWidth, backgroundColor: colors.border },
-  inactive: { opacity: 0.65 },
+  divider: { position: 'absolute', top: spacing.xs, bottom: spacing.xs, start: 0, width: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   error: { color: colors.danger, fontSize: fontSize.caption },
 });

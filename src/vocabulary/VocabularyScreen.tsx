@@ -127,10 +127,12 @@ export default function VocabularyScreen({ deck, repository, onReview, onQuiz, o
       <View style={styles.hero}>
         <View style={styles.accentMark} />
         <Text style={styles.heroTitle} accessibilityRole="header">Повторение</Text>
-        <Button title="Интервальное повторение" onPress={() => onReview('spaced')} disabled={saving} style={styles.mainButton} />
-        <Button title="Повторить все карточки" variant="secondary" onPress={() => onReview('practice')} disabled={saving} style={styles.mainButton} />
-        <QuizLaunchRow key={deck.id} deckId={deck.id} onStart={onQuiz} disabled={saving} />
-        <Button title="Заполни пропуск" variant="secondary" onPress={onCloze} disabled={saving} style={styles.mainButton} />
+        <View style={styles.reviewModes}>
+          <Button title="Интервальное повторение" align="start" onPress={() => onReview('spaced')} disabled={saving} />
+          <Button title="Повторить все карточки" variant="secondary" align="start" onPress={() => onReview('practice')} disabled={saving} />
+          <QuizLaunchRow key={deck.id} deckId={deck.id} onStart={onQuiz} disabled={saving} />
+          <Button title="Заполни пропуск" variant="secondary" align="start" onPress={onCloze} disabled={saving} />
+        </View>
       </View>
       <Button title="Импортировать слова" variant="secondary" onPress={() => setImportOpen(true)} disabled={loading || saving} style={styles.secondaryButton} />
       {!formOpen && <Button title="＋ Добавить слово" variant="secondary" onPress={() => setFormOpen(true)} style={styles.secondaryButton} />}
@@ -176,6 +178,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 32, color: colors.text, fontWeight: '800', marginTop: 8 }, language: { color: colors.muted, fontSize: 15, marginTop: 6, marginBottom: 24 },
   hero: { backgroundColor: colors.softBlue, borderRadius: radius.card, padding: spacing.lg, marginBottom: 16 },
   accentMark: { width: 30, height: 4, borderRadius: 2, backgroundColor: colors.orange, marginBottom: 14 }, heroTitle: { color: colors.text, fontSize: 21, fontWeight: '700' },
+  reviewModes: { marginTop: spacing.sm, gap: spacing.sm },
   form: { backgroundColor: colors.surface, borderRadius: radius.card, padding: spacing.lg, marginBottom: 24 },
   label: { color: colors.text, fontSize: 20, fontWeight: '700', marginBottom: 12, marginTop: 12 }, fieldLabel: { color: colors.muted, fontSize: 14, fontWeight: '600', marginBottom: 6 },
   input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.input, padding: 14, marginBottom: 14, fontSize: fontSize.body, color: colors.text },

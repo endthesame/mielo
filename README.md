@@ -1,46 +1,100 @@
 # Mielo
 
-A mobile vocabulary learning app with spaced repetition. Decks, cards, and progress are stored locally. Mielo uses FSRS for scheduling and Whisper for speech recognition.
+Mielo is an iOS-first vocabulary app for building your own flashcard decks and practicing words and phrases in context. Choose the languages you study and translate into, then add cards individually or import a word list.
 
-## Running on iOS
+Decks, cards, examples, and review history are stored in SQLite on the device. Core study modes work offline without an account. Optional downloads enable on-device speech recognition and automatic Korean example suggestions.
 
-Requires macOS, Xcode with iOS Simulator, CocoaPods, and Node.js. The project has been tested with Node.js 26.
+## Study modes
+
+| Mode | How it works |
+| --- | --- |
+| Spaced repetition | Review cards due today and rate your recall. FSRS uses those ratings to schedule future reviews. |
+| Review all cards | Practice the whole deck and restart the round whenever you like. This mode leaves the spaced repetition schedule unchanged. |
+| Multiple choice | Answer up to 20 questions using choices drawn from the same deck. Practice words, translations, or a mix of both directions. Mielo remembers your direction for each deck. |
+| Fill in the blank | Choose the missing word or phrase in an example sentence. The mode uses sentences with a usable blank and enough distinct answer choices. |
+
+In flashcard reviews, type or say your answer, swipe to assess your recall, or tap the card to reveal it. After revealing the answer, use the speaker button to hear it with an available system voice. Voice answers use live transcription via the downloadable multilingual Whisper model and are available for languages supported by that model.
+
+Cards can include a reading, notes, accepted alternative answers, an image, and multiple example sentences.
+
+## Import vocabulary
+
+Open a deck and choose **Импортировать слова** (Import words). Upload a UTF-8 CSV, TSV, or TXT file, or paste a list directly. Select a comma, semicolon, or tab as the delimiter.
+
+Use one record per entry, without a header. The columns are **word or phrase**, **translation**, **reading**, and **note**, in that order. The last two columns are optional.
+
+```csv
+고양이,cat
+도서관,library,,A place to borrow books
+학교에 가다,to go to school
+```
+
+Wrap fields that contain a delimiter, line break, or double quote in double quotes. Escape a double quote inside a quoted field as `""`. Each import accepts up to 5,000 records and 5 MiB. The preview reports invalid rows and skips duplicate words and phrases.
+
+## Automatic Korean examples
+
+On iOS, decks that teach Korean with English or Russian translations offer **Подобрать примеры** (Find examples). On first use, Mielo offers to download a roughly 32 MB SQLite corpus and starts searching after verifying the download. You can preview suggestions before adding them.
+
+Mielo checks for exact matches first. If some entries have no exact match, you can start a second pass that uses Kiwi to look up dictionary forms of words and phrases. The app integrates the native Core build of [kiwi-nlp-expo](https://github.com/endthesame/kiwi-nlp-expo) and downloads the Korean model on demand. The sentences come from the [Korean Learning Sentences dataset on Hugging Face](https://huggingface.co/datasets/endthesame/korean-learning-sentences), packaged as an indexed SQLite database.
+
+Imported examples highlight the matching word or phrase. Examples with a usable blank can also appear in **Fill in the blank** rounds. The corpus and Kiwi model can be removed separately in Settings. Saved examples stay with their cards.
+
+## Build and run on iOS
+
+### Requirements
+
+- macOS with Xcode and its command line tools
+- An iOS Simulator runtime installed in Xcode, or an iPhone for device testing
+- CocoaPods, Node.js, and npm. The project has been tested with Node.js 26.
+
+Mielo uses Expo SDK 58, React Native, TypeScript, and Expo Router. It requires its own development build because it uses native modules such as Whisper and Kiwi.
+
+### iOS Simulator
 
 ```sh
-npm install
+git clone https://github.com/endthesame/mielo.git
+cd mielo
+npm ci
 npm run ios
 ```
 
-`npm run ios` builds and installs a development build on the simulator. After the first build, start the development server with:
+The first run generates the native iOS project, builds and installs the app, and starts Metro. For everyday JavaScript and TypeScript changes, use `npm start` and press `i` to open the existing build in the simulator. Rebuild with `npm run ios` after changing native dependencies or configuration.
+
+### Physical iPhone
+
+Connect and trust the iPhone, enable Developer Mode, and select your Apple development team in Xcode if signing setup is required. If the bundle identifier is unavailable under your team, set a unique `expo.ios.bundleIdentifier` in `app.json`.
 
 ```sh
-npm start
+npm run ios -- --device
 ```
 
-Run `npm run ios` again after adding or changing native dependencies. Expo Go cannot run this project because Whisper requires a native module.
+Select your iPhone when prompted. The development build connects to Metro for JavaScript changes. To install a local Release build with the JavaScript bundle embedded for testing without Metro, use:
 
-Download the speech model once from the app settings to use voice input. After that, speech recognition runs locally without an internet connection. Answer playback uses system voices, whose availability depends on the language.
-
-## Importing words
-
-Import words into a deck from a UTF-8 CSV, TXT, or TSV file, or paste text directly. Supported delimiters are comma, semicolon, and tab. Each import is limited to 5,000 entries and 5 MiB; duplicate words in the deck are skipped.
-
-Fields without a header: **word; translation; reading; comment**. The last two fields are optional:
-
-```text
-食べる;to eat;たべる;about eating
-猫;cat;ねこ
+```sh
+npm run ios -- --device --configuration Release
 ```
 
-Enclose fields containing a delimiter or line break in double quotes. Escape a double quote inside a field as `""`.
+For more on signing and local builds, see [Expo's guide to building locally](https://docs.expo.dev/guides/local-app-development/).
 
-## Checks
+### Enable corpus downloads in local builds
+
+To enable automatic Korean examples, create `.env.local` in the project root using the public SQLite release values below. The URL points to a specific Hugging Face revision. The size in bytes and SHA-256 must match that exact file.
+
+```dotenv
+EXPO_PUBLIC_KOREAN_CORPUS_URL=https://huggingface.co/datasets/endthesame/korean-learning-sentences/resolve/9dc6522acdf478bda6aebb233425168c0642602e/packages/korean-learning-sentences.sqlite
+EXPO_PUBLIC_KOREAN_CORPUS_SIZE=31551488
+EXPO_PUBLIC_KOREAN_CORPUS_SHA256=861435f55365863f2e2efa159488c0a6333f9d544794e67b6dfd6637c0e05a89
+```
+
+Expo embeds these public values in the JavaScript bundle. Restart Metro and reload the app after editing the file, or rebuild if you are testing a Release build. Decks and study modes can be used without this configuration. See [Expo's environment variables guide](https://docs.expo.dev/guides/environment-variables/).
+
+## Development checks
 
 ```sh
 npm run typecheck
 npm test
 ```
 
-## Korean examples on iOS
+## License
 
-For Korean decks with English or Russian translations, use **Find examples** to preview and add sentences. On first use, Mielo offers to download the SQLite corpus from Hugging Face and starts searching once the download is verified. Mielo offers the Kiwi model download when a search needs dictionary forms. Both downloads can be removed from Settings. See the [corpus build and setup guide](docs/korean-example-import.md).
+See [LICENSE](LICENSE) for the repository's license. For details about the external sentence sources, see the [dataset card](https://huggingface.co/datasets/endthesame/korean-learning-sentences).

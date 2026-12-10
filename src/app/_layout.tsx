@@ -22,6 +22,7 @@ export default function RootLayout() {
     <Stack.Screen name="decks/[id]/review" options={{ title: 'Повторение' }} />
     <Stack.Screen name="decks/[id]/quiz" options={{ title: 'Выбор ответа' }} />
     <Stack.Screen name="decks/[id]/cloze" options={{ title: 'Заполни пропуск' }} />
+    <Stack.Screen name="decks/[id]/examples" options={{ title: 'Подобрать примеры' }} />
     <Stack.Screen name="settings" options={{ title: 'Настройки' }} />
     <Stack.Screen name="debug/speech" options={{ title: 'Отладка' }} />
   </Stack></GestureHandlerRootView>;

@@ -80,5 +80,5 @@ export function createGapMatcher(language: string) {
     return match;
   }
 
-  return { key, find, resolve };
+  return { key, find, matches, resolve };
 }

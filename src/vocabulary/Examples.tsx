@@ -3,6 +3,8 @@ import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import { createGapMatcher, splitGap, type ClozeGap } from '../cloze/cloze-gap';
 import GapSentence from '../cloze/gap-sentence';
 import Button from '../components/Button';
+import { useIsFocused } from 'expo-router/react-navigation';
+import { ExampleSentence, ExampleSource } from '../korean-examples/example-sentence';
 import { examplesRepository } from '../database/examples-repository';
 import { colors, fontSize, radius, spacing } from '../theme';
 import type { Example } from './example';
@@ -21,6 +23,7 @@ type Props = {
 };
 
 export default function Examples({ wordId, word, language, draft, revision, onDraftChange, onSaved, onChanged }: Props) {
+  const focused = useIsFocused();
   const [examples, setExamples] = useState<Example[]>([]);
   const { text, translation } = draft;
   const [editing, setEditing] = useState<{ id: string; fragment: string } | null>(null);
@@ -31,13 +34,13 @@ export default function Examples({ wordId, word, language, draft, revision, onDr
   const autoGap = useMemo(() => matcher.find(text.trim(), word, 'automatic'), [matcher, text, word]);
 
   useEffect(() => {
-    if (busy) return;
+    if (busy || !focused) return;
     let active = true;
     void examplesRepository.list(wordId)
       .then((items) => { if (active) setExamples(items); })
       .catch((err) => { console.error(err); if (active) setError('Не удалось загрузить примеры.'); });
     return () => { active = false; };
-  }, [wordId, revision, busy]);
+  }, [wordId, revision, busy, focused]);
 
   async function save(change: () => Promise<void>, errorMessage: string) {
     if (pending.current) return;
@@ -83,13 +86,14 @@ export default function Examples({ wordId, word, language, draft, revision, onDr
       <Text style={styles.heading} accessibilityRole="header">Примеры</Text>
       {examples.map((example) => {
         const editor = editing?.id === example.id ? editing : null;
-        const savedGap = matcher.resolve(example.text, word, example.gap);
+        const savedGap = example.corpus && !example.gap ? null : matcher.resolve(example.text, word, example.gap);
         const candidate = editor ? matcher.find(example.text, editor.fragment, 'manual') : null;
         const nextGap = candidate ? matcher.resolve(example.text, word, candidate) : null;
         return (
           <View key={example.id} style={styles.example}>
-            <Text selectable style={styles.sentence}>{example.text}</Text>
+            <ExampleSentence example={example} style={styles.sentence} />
             {example.translation && <Text style={styles.hint}>{example.translation}</Text>}
+            <ExampleSource example={example} style={styles.hint} />
             {editor ? <>
               <Text style={styles.label}>Текст пропуска</Text>
               <TextInput accessibilityLabel="Текст пропуска" style={styles.input} value={editor.fragment} editable={!busy}
@@ -103,7 +107,7 @@ export default function Examples({ wordId, word, language, draft, revision, onDr
                 onPress={() => { if (nextGap) saveGap(example, nextGap); }} />
               <View style={styles.actions}>
                 <Button title="Отмена" variant="text" disabled={busy} onPress={() => setEditing(null)} />
-                {example.gap && <Button title="Определять автоматически" variant="text" disabled={busy} onPress={() => saveGap(example, null)} />}
+                {example.gap && !example.corpus && <Button title="Определять автоматически" variant="text" disabled={busy} onPress={() => saveGap(example, null)} />}
               </View>
             </> : <>
               {savedGap && <Preview text={example.text} gap={savedGap} />}

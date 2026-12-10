@@ -1,7 +1,7 @@
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import { Directory, File, Paths } from 'expo-file-system';
 
-const DATABASE_VERSION = 8;
+const DATABASE_VERSION = 9;
 
 async function migrate(db: SQLiteDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = ON');
@@ -132,6 +132,22 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
           (gap_start IS NOT NULL AND gap_end IS NOT NULL AND gap_start >= 0 AND gap_end > gap_start)
         );
         PRAGMA user_version = 8;
+      `);
+    }
+    if (version < 9) {
+      await transaction.execAsync(`
+        ALTER TABLE examples ADD COLUMN highlight_start INTEGER;
+        ALTER TABLE examples ADD COLUMN highlight_end INTEGER;
+        ALTER TABLE examples ADD COLUMN corpus_revision TEXT;
+        ALTER TABLE examples ADD COLUMN corpus_sentence_id INTEGER;
+        ALTER TABLE examples ADD COLUMN translation_original INTEGER;
+        ALTER TABLE examples ADD COLUMN gap_grammar TEXT;
+        CREATE TABLE dismissed_corpus_examples (
+          vocabulary_id TEXT NOT NULL REFERENCES vocabulary_items(id),
+          normalized_text TEXT NOT NULL,
+          PRIMARY KEY (vocabulary_id, normalized_text)
+        );
+        PRAGMA user_version = 9;
       `);
     }
   });

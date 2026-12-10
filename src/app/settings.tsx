@@ -8,5 +8,5 @@ export default function SettingsRoute() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   usePreventRemove(busy, () => {});
-  return <><Stack.Screen options={{ gestureEnabled: !busy, headerBackVisible: !busy }} /><ScrollView><SettingsScreen onBusyChange={setBusy} onOpenDebug={() => router.push('/debug/speech')} /></ScrollView></>;
+  return <><Stack.Screen options={{ gestureEnabled: !busy, headerBackVisible: !busy }} /><ScrollView contentInsetAdjustmentBehavior="automatic"><SettingsScreen onBusyChange={setBusy} onOpenDebug={() => router.push('/debug/speech')} /></ScrollView></>;
 }

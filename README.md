@@ -40,3 +40,7 @@ Enclose fields containing a delimiter or line break in double quotes. Escape a d
 npm run typecheck
 npm test
 ```
+
+## Korean examples on iOS
+
+For Korean decks with English or Russian translations, use **Find examples** to preview and add sentences. On first use, Mielo offers to download the SQLite corpus from Hugging Face and starts searching once the download is verified. Mielo offers the Kiwi model download when a search needs dictionary forms. Both downloads can be removed from Settings. See the [corpus build and setup guide](docs/korean-example-import.md).

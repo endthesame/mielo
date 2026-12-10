@@ -20,6 +20,8 @@
     "expo-splash-screen": "~58.0.14",
     "expo-sqlite": "~58.0.15",
     "expo-status-bar": "~58.0.4",
+    "fflate": "^0.8.4",
+    "kiwi-nlp-expo": "https://github.com/endthesame/kiwi-nlp-expo/releases/download/v0.1.1/kiwi-nlp-expo-0.1.1-core.tgz",
     "papaparse": "^5.7.0",
     "react": "19.3.0",
     "react-native": "0.88.1",

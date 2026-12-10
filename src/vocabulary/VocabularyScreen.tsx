@@ -12,9 +12,9 @@ import { usePreventRemove } from 'expo-router/react-navigation';
 import type { ReviewMode } from '../review/review';
 import QuizLaunchRow from '../quiz/quiz-launch-row';
 
-type Props = { deck: Deck; repository: VocabularyRepository; onReview: (mode: ReviewMode) => void; onQuiz: () => void; onCloze: () => void };
+type Props = { deck: Deck; repository: VocabularyRepository; onReview: (mode: ReviewMode) => void; onQuiz: () => void; onCloze: () => void; onFindExamples?: () => void };
 
-export default function VocabularyScreen({ deck, repository, onReview, onQuiz, onCloze }: Props) {
+export default function VocabularyScreen({ deck, repository, onReview, onQuiz, onCloze, onFindExamples }: Props) {
   const [items, setItems] = useState<VocabularyItem[]>([]);
   const [text, setText] = useState('');
   const [translation, setTranslation] = useState('');
@@ -135,6 +135,8 @@ export default function VocabularyScreen({ deck, repository, onReview, onQuiz, o
         </View>
       </View>
       <Button title="Импортировать слова" variant="secondary" onPress={() => setImportOpen(true)} disabled={loading || saving} style={styles.secondaryButton} />
+      {onFindExamples && <Button title="Подобрать примеры" variant="secondary" onPress={onFindExamples}
+        disabled={loading || saving || !items.length} style={styles.secondaryButton} />}
       {!formOpen && <Button title="＋ Добавить слово" variant="secondary" onPress={() => setFormOpen(true)} style={styles.secondaryButton} />}
       {formOpen && <View style={styles.form}><Text style={styles.label}>{editingId ? 'Редактировать слово' : 'Добавить слово'}</Text>
       <Text style={styles.fieldLabel}>Слово *</Text><TextInput style={styles.input} placeholder="Слово или выражение *" value={text} onChangeText={setText} editable={!saving} />

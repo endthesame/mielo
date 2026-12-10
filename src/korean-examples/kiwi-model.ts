@@ -1,0 +1,69 @@
+import { Directory, File, Paths } from 'expo-file-system';
+import { Kiwi } from 'kiwi-nlp-expo';
+import { extractModel, modelFiles } from './model-archive';
+
+export const kiwiModelSize = 87_967_198;
+const archiveUrl = 'https://github.com/endthesame/kiwi-nlp-expo/releases/download/v0.1.1/kiwi_model_v0.25.0_base.tgz';
+const archiveHash = '2b32096ce9f48da6aaaf486db01ff46834e7e3dcb92f507879d35e3d2180a2dc';
+
+const modelRoot = () => new Directory(Paths.document, 'korean-examples');
+const installedModel = () => new Directory(modelRoot(), 'kiwi-cong-0.25.0');
+const engine = () => new Kiwi({ modelPath: installedModel().uri, modelType: 'cong' });
+let download: Promise<void> | undefined;
+
+export function getKiwiModelSize() {
+  const installed = installedModel();
+  if (!installed.exists) return null;
+  return Object.keys(modelFiles).reduce((size, name) => size + (new File(installed, name).size ?? 0), 0);
+}
+
+export function hasKiwiModel() {
+  const installed = installedModel();
+  return installed.exists && Object.entries(modelFiles).every(([name, size]) => new File(installed, name).size === size);
+}
+
+export function prepareKiwiModel(onStatus: (status: string) => void) {
+  if (hasKiwiModel()) return Promise.resolve();
+  if (download) return download;
+  download = installModel(onStatus).finally(() => { download = undefined; });
+  return download;
+}
+
+async function installModel(onStatus: (status: string) => void) {
+  const root = modelRoot();
+  const installed = installedModel();
+  const archive = new File(Paths.cache, 'mielo-kiwi-cong.tgz');
+  const staged = new Directory(root, 'kiwi-cong-staging');
+  try {
+    if (archive.exists) archive.delete();
+    if (staged.exists) staged.delete();
+    onStatus('Скачиваем модель Kiwi…');
+    await File.downloadFileAsync(archiveUrl, archive, {
+      onProgress: ({ bytesWritten }) => onStatus(`Скачиваем модель Kiwi… ${Math.min(100, Math.round(bytesWritten / kiwiModelSize * 100))}%`),
+    });
+    if (archive.size !== kiwiModelSize || await archive.digest('SHA-256') !== archiveHash) {
+      throw new Error('Kiwi archive verification failed');
+    }
+    onStatus('Устанавливаем модель Kiwi…');
+    staged.create({ intermediates: true });
+    await extractModel(archive, staged);
+    await unloadKiwi();
+    if (installed.exists) installed.delete();
+    staged.move(installed);
+  } finally {
+    if (archive.exists) archive.delete();
+    // move() updates the Directory instance URI. Check the original staging path.
+    const leftover = new Directory(root, 'kiwi-cong-staging');
+    if (leftover.exists) leftover.delete();
+  }
+}
+
+export const tokenizeKorean = (text: string) => engine().tokenize(text);
+export const unloadKiwi = () => engine().unload();
+
+export async function deleteKiwiModel() {
+  if (download) throw new Error('Kiwi download is in progress');
+  const installed = installedModel();
+  await unloadKiwi();
+  if (installed.exists) installed.delete();
+}

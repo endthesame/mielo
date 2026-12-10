@@ -48,3 +48,10 @@ plan
 skills-lock.json
 .codex
 .impeccable
+
+# Generated Korean corpus packages
+/datasets/*.sqlite
+/datasets/*.sqlite.tmp
+
+#dev docs
+/dev-docs

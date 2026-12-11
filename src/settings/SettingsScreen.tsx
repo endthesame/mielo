@@ -5,7 +5,7 @@ import { deleteWhisperModel, isWhisperModelDownloaded, prepareWhisperModel } fro
 import { Host, Picker, Switch } from '@expo/ui';
 import KoreanDownloadSettings from '../korean-examples/download-settings';
 import { colors, fontSize, radius, spacing } from '../theme';
-import Button from '../components/Button';
+import SettingsAction from './SettingsAction';
 import { getVoiceEnabled, saveLanguagePreference, setVoiceEnabled } from './settings-repository';
 import { getLanguagePreference, interfaceLanguages, parsePreference, subscribeLanguage, type LanguagePreference } from '../i18n/messages';
 
@@ -98,8 +98,8 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
           <Text style={styles.label}>{t("Whisper model")}</Text>
           <Text style={styles.caption}>{downloaded ? t("Downloaded · about 75 MB") : t("Not downloaded · about 75 MB")}</Text>
           <View style={styles.actions}>
-            <Button title={downloaded ? t("Verify") : t("Download model")} variant="text" disabled={blocked} busy={busy} onPress={loadModel} />
-            {downloaded && <Button title={t("Delete model")} variant="destructive" disabled={blocked} onPress={confirmDelete} />}
+            <SettingsAction title={downloaded ? t("Verify") : t("Download model")} disabled={blocked} busy={busy} onPress={loadModel} />
+            {downloaded && <SettingsAction title={t("Delete model")} variant="destructive" disabled={blocked} onPress={confirmDelete} />}
           </View>
           {message ? <Text style={styles.caption} accessibilityLiveRegion="polite">{message}</Text> : null}
           {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
@@ -108,7 +108,7 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
     </View>
     {process.env.EXPO_OS === 'ios' && <KoreanDownloadSettings disabled={blocked}
       onBusyChange={(value) => { setKoreanBusy(value); onBusyChange(value); }} />}
-    {__DEV__ && <Button title={t("Test speech recognition")} variant="text" align="start" onPress={onOpenDebug} disabled={blocked} />}
+    {__DEV__ && <SettingsAction title={t("Test speech recognition")} onPress={onOpenDebug} disabled={blocked} />}
   </View>;
 }
 const styles = StyleSheet.create({
@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
   heading: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700' },
   card: { padding: spacing.md, borderRadius: radius.card, backgroundColor: colors.surface, gap: spacing.xs },
   model: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.sm, marginTop: spacing.xs, gap: spacing.xs },
-  actions: { flexDirection: 'row', flexWrap: 'wrap' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.lg },
   label: { color: colors.text, fontSize: fontSize.body, fontWeight: '700' },
   caption: { color: colors.muted, fontSize: fontSize.caption },
   error: { color: colors.danger, fontSize: fontSize.caption },

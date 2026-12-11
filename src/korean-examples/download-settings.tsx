@@ -1,7 +1,7 @@
 import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
-import Button from '../components/Button';
+import SettingsAction from '../settings/SettingsAction';
 import { colors, fontSize, radius, spacing } from '../theme';
 import { deleteCorpus, formatMegabytes, getCorpusInfo } from './corpus';
 import { deleteKiwiModel, getKiwiModelSize } from './kiwi-model';
@@ -58,13 +58,13 @@ export default function KoreanDownloadSettings({ disabled, onBusyChange }: { dis
       <Text style={styles.label}>{t("Example data")}</Text>
       <Text style={styles.caption}>{corpusError ? t("Couldn’t open the downloaded data.") : corpus === undefined ? t("Checking…") : corpus
         ? t("Downloaded · {size}", { size: formatMegabytes(corpus.size) }) : t("Downloaded the first time you find examples for a deck.")}</Text>
-      {(corpus || corpusError) && <Button title={t("Delete data")} variant="destructive" align="start" disabled={disabled}
+      {(corpus || corpusError) && <SettingsAction title={t("Delete data")} variant="destructive" disabled={disabled}
         onPress={() => confirmDelete('corpus')} />}
     </View>
     <View style={styles.card}>
       <Text style={styles.label}>{t("Dictionary form search")}</Text>
       <Text style={styles.caption}>{model !== null ? t("Kiwi model downloaded · {model}", { model: formatMegabytes(model) }) : t("The Kiwi model downloads when you first search by dictionary form.")}</Text>
-      {model !== null && <Button title={t("Delete Kiwi model")} variant="destructive" align="start" disabled={disabled} onPress={() => confirmDelete('kiwi')} />}
+      {model !== null && <SettingsAction title={t("Delete Kiwi model")} variant="destructive" disabled={disabled} onPress={() => confirmDelete('kiwi')} />}
     </View>
     {disabled && pending.current && <Text style={styles.caption} accessibilityLiveRegion="polite">{t("Refreshing downloads…")}</Text>}
     {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}

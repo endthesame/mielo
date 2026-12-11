@@ -1,3 +1,4 @@
+import { t } from '../i18n/messages';
 import { Directory, File, Paths } from 'expo-file-system';
 import { Kiwi } from 'kiwi-nlp-expo';
 import { extractModel, modelFiles } from './model-archive';
@@ -37,14 +38,14 @@ async function installModel(onStatus: (status: string) => void) {
   try {
     if (archive.exists) archive.delete();
     if (staged.exists) staged.delete();
-    onStatus('Скачиваем модель Kiwi…');
+    onStatus(t("Downloading Kiwi model…"));
     await File.downloadFileAsync(archiveUrl, archive, {
-      onProgress: ({ bytesWritten }) => onStatus(`Скачиваем модель Kiwi… ${Math.min(100, Math.round(bytesWritten / kiwiModelSize * 100))}%`),
+      onProgress: ({ bytesWritten }) => onStatus(t("Downloading Kiwi model… {percent}%", { percent: Math.min(100, Math.round(bytesWritten / kiwiModelSize * 100)) })),
     });
     if (archive.size !== kiwiModelSize || await archive.digest('SHA-256') !== archiveHash) {
       throw new Error('Kiwi archive verification failed');
     }
-    onStatus('Устанавливаем модель Kiwi…');
+    onStatus(t("Installing Kiwi model…"));
     staged.create({ intermediates: true });
     await extractModel(archive, staged);
     await unloadKiwi();

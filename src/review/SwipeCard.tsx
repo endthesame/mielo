@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/use-translation';
 import { useLayoutEffect } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -13,6 +14,7 @@ type Props = { cue: string; image?: string; revealed: boolean; answer: string; l
 const flipTiming = { duration: 240, easing: Easing.bezier(0.65, 0, 0.35, 1), reduceMotion: ReduceMotion.System };
 
 export default function SwipeCard({ cue, image, revealed, answer, language, reading, note, example, onReveal, onRecall }: Props) {
+  const t = useTranslation();
   const x = useSharedValue(0);
   const flip = useSharedValue(revealed ? 1 : 0);
 
@@ -61,28 +63,28 @@ export default function SwipeCard({ cue, image, revealed, answer, language, read
         pointerEvents={revealed ? 'none' : 'auto'} accessibilityElementsHidden={revealed}
         importantForAccessibility={revealed ? 'no-hide-descendants' : 'auto'}>
         {!revealed && <>
-          <Animated.View pointerEvents="none" style={[styles.overlay, styles.known, left]}><Text style={styles.knownText}>ВСПОМНИЛ</Text></Animated.View>
-          <Animated.View pointerEvents="none" style={[styles.overlay, styles.unknown, right]}><Text style={styles.unknownText}>НЕ ВСПОМНИЛ</Text></Animated.View>
+          <Animated.View pointerEvents="none" style={[styles.overlay, styles.known, left]}><Text style={styles.knownText}>{t("REMEMBERED")}</Text></Animated.View>
+          <Animated.View pointerEvents="none" style={[styles.overlay, styles.unknown, right]}><Text style={styles.unknownText}>{t("FORGOT")}</Text></Animated.View>
         </>}
         <Pressable style={({ pressed }) => [styles.content, pressed && styles.pressed]} onPress={onReveal} disabled={revealed} accessibilityRole="button"
-          accessibilityLabel={`Подсказка: ${cue}. Показать ответ`}>
+          accessibilityLabel={t("Prompt: {cue}. Show answer", { cue })}>
           <View style={styles.mark} />
           {prompt}
-          <Text style={styles.hint}>Нажмите, чтобы открыть ответ, или смахните карточку</Text>
+          <Text style={styles.hint}>{t("Tap to reveal the answer, or swipe the card")}</Text>
         </Pressable>
       </Animated.View>
       {revealed && <Animated.View style={[styles.face, styles.content, back]}>
-        <View style={styles.mark} /><Text style={styles.label}>ОТВЕТ</Text>
+        <View style={styles.mark} /><Text style={styles.label}>{t("ANSWER")}</Text>
         {prompt}
         <PronunciationButton text={answer} language={language} />
         {reading && <Text style={styles.detail}>{reading}</Text>}
         {note && <Text style={styles.detail}>{note}</Text>}
-        {example && <Text style={styles.detail}>Пример: {example}</Text>}
+        {example && <Text style={styles.detail}>{t("Example: {value}", { value: example })}</Text>}
       </Animated.View>}
     </Animated.View></GestureDetector>
     {!revealed && <View style={styles.actions}>
-      <Button title="Вспомнил" variant="text" style={styles.action} onPress={() => onRecall('remembered')} />
-      <Button title="Не вспомнил" variant="text" style={styles.action} onPress={() => onRecall('not-remembered')} />
+      <Button title={t("Remembered")} variant="text" style={styles.action} onPress={() => onRecall('remembered')} />
+      <Button title={t("Forgot")} variant="text" style={styles.action} onPress={() => onRecall('not-remembered')} />
     </View>}
   </View>;
 }

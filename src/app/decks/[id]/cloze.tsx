@@ -1,3 +1,4 @@
+import { useTranslation } from '../../../i18n/use-translation';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Text, View } from 'react-native';
 import ClozeScreen from '@/cloze/cloze-screen';
@@ -15,6 +16,7 @@ async function loadContent(deckId: string) {
 }
 
 export default function ClozeRoute() {
+  const t = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { deck, loading, error } = useDeck(id);
@@ -22,7 +24,7 @@ export default function ClozeRoute() {
   if (!deck) {
     return (
       <View style={{ padding: spacing.screen }}>
-        <Text>{loading ? 'Загружаем колоду…' : error ? 'Не удалось загрузить колоду.' : 'Колода не найдена.'}</Text>
+        <Text>{loading ? t("Loading deck…") : error ? t("Couldn’t load the deck.") : t("Deck not found.")}</Text>
       </View>
     );
   }

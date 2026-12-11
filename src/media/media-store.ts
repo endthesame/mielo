@@ -1,3 +1,4 @@
+import { t } from '../i18n/messages';
 import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { getDatabase } from '../database/database';
@@ -6,7 +7,7 @@ const images = new Directory(Paths.document, 'media', 'images');
 
 export function imageUri(fileName: string): string {
   // Use the identifier stored in the database, not an absolute device path.
-  if (!/^[a-f0-9-]+\.(jpg|png|webp|heic)$/i.test(fileName)) throw new Error('Некорректное имя изображения.');
+  if (!/^[a-f0-9-]+\.(jpg|png|webp|heic)$/i.test(fileName)) throw new Error(t("Invalid image name."));
   return new File(images, fileName).uri;
 }
 
@@ -38,7 +39,7 @@ export async function replaceImage(wordId: string, sourceUri: string, mimeType: 
     const db = await getDatabase();
     await db.withExclusiveTransactionAsync(async (tx) => {
       const word = await tx.getFirstAsync('SELECT id FROM vocabulary_items WHERE id = ? AND deleted_at IS NULL', wordId);
-      if (!word) throw new Error('Слово не найдено.');
+      if (!word) throw new Error(t("Word not found."));
       const old = await tx.getFirstAsync<{ id: string; local_uri: string }>(`SELECT m.id, m.local_uri FROM media_assets m
         JOIN vocabulary_media vm ON vm.media_id = m.id WHERE vm.vocabulary_id = ?`, wordId);
       if (old) {

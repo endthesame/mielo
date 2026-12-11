@@ -1,6 +1,6 @@
 # Mielo
 
-Mielo is an iOS-first vocabulary app for building your own flashcard decks and practicing words and phrases in context. Choose the languages you study and translate into, then add cards individually or import a word list.
+Mielo is an iOS-first vocabulary app for building your own flashcard decks and practicing words and phrases in context. Choose a language to study, then add cards individually or import a word list.
 
 Decks, cards, examples, and review history are stored in SQLite on the device. Core study modes work offline without an account. Optional downloads enable on-device speech recognition and automatic Korean example suggestions.
 
@@ -17,11 +17,11 @@ In flashcard reviews, type or say your answer, swipe to assess your recall, or t
 
 Cards can include a reading, notes, accepted alternative answers, an image, and multiple example sentences.
 
-Open a deck for spaced repetition or expand **Другие режимы** (Other modes) for the other study modes. On iOS, tap the gear in the top-right corner of **Мои колоды** (My decks) to open Settings.
+Open a deck for spaced repetition or expand **Other modes** for the other study modes. On iOS, tap the gear in the top-right corner of **My decks** to open Settings. Under **App language**, choose **Use device language**, **English** or **Русский**. Mielo follows your device’s preferred languages by default and falls back to English. Your selection is saved on this device.
 
 ## Import vocabulary
 
-Open a deck and choose **Импорт слов** (Import words). Select a UTF-8 CSV, TSV, or TXT file, or paste a list directly. Select a comma, semicolon, or tab as the delimiter.
+Open a deck and choose **Import words**. Select a UTF-8 CSV, TSV, or TXT file, or paste a list directly. Select a comma, semicolon, or tab as the delimiter.
 
 Use one record per entry, without a header. The columns are **word or phrase**, **translation**, **reading**, and **note**, in that order. The last two columns are optional.
 
@@ -35,7 +35,7 @@ Wrap fields that contain a delimiter, line break, or double quote in double quot
 
 ## Automatic Korean examples
 
-On iOS, decks that teach Korean with English or Russian translations offer **Подобрать примеры** (Find examples). On first use, Mielo offers to download a roughly 32 MB SQLite corpus and starts searching after verifying the download. You can preview suggestions before adding them.
+On iOS, decks that teach Korean with English or Russian translations offer **Find examples**. On first use, Mielo offers to download a roughly 32 MB SQLite corpus and starts searching after verifying the download. You can preview suggestions before adding them.
 
 Mielo checks for exact matches first. If some entries have no exact match, you can start a second pass that uses Kiwi to look up dictionary forms of words and phrases. The app integrates the native Core build of [kiwi-nlp-expo](https://github.com/endthesame/kiwi-nlp-expo) and downloads the Korean model on demand. The sentences come from the [Korean Learning Sentences dataset on Hugging Face](https://huggingface.co/datasets/endthesame/korean-learning-sentences), packaged as an indexed SQLite database.
 

@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import { createGapMatcher, splitGap, type ClozeGap } from '../cloze/cloze-gap';
@@ -23,6 +24,7 @@ type Props = {
 };
 
 export default function Examples({ wordId, word, language, draft, revision, onDraftChange, onSaved, onChanged }: Props) {
+  const t = useTranslation();
   const focused = useIsFocused();
   const [examples, setExamples] = useState<Example[]>([]);
   const { text, translation } = draft;
@@ -38,7 +40,7 @@ export default function Examples({ wordId, word, language, draft, revision, onDr
     let active = true;
     void examplesRepository.list(wordId)
       .then((items) => { if (active) setExamples(items); })
-      .catch((err) => { console.error(err); if (active) setError('Не удалось загрузить примеры.'); });
+      .catch((err) => { console.error(err); if (active) setError(t("Couldn’t load examples.")); });
     return () => { active = false; };
   }, [wordId, revision, busy, focused]);
 
@@ -57,7 +59,7 @@ export default function Examples({ wordId, word, language, draft, revision, onDr
       const example = await examplesRepository.create(wordId, text, translation);
       setExamples((items) => [...items, example]);
       onSaved({ text, translation });
-    }, 'Не удалось сохранить пример.');
+    }, t("Couldn’t save the example."));
   }
 
   function saveGap(example: Example, gap: ClozeGap | null) {
@@ -65,25 +67,25 @@ export default function Examples({ wordId, word, language, draft, revision, onDr
       await examplesRepository.setGap({ id: wordId, text: word }, example, gap, language);
       setExamples((items) => items.map((item) => item.id === example.id ? { ...item, gap } : item));
       setEditing(null);
-    }, 'Не удалось сохранить пропуск.');
+    }, t("Couldn’t save the blank."));
   }
 
   function remove(example: Example) {
-    Alert.alert('Удалить пример?', example.text, [
-      { text: 'Отмена', style: 'cancel' },
-      { text: 'Удалить', style: 'destructive', onPress: () => {
+    Alert.alert(t("Delete example?"), example.text, [
+      { text: t("Cancel"), style: 'cancel' },
+      { text: t("Delete"), style: 'destructive', onPress: () => {
         void save(async () => {
           await examplesRepository.remove(wordId, example.id);
           setExamples((items) => items.filter((item) => item.id !== example.id));
           onChanged();
-        }, 'Не удалось удалить пример.');
+        }, t("Couldn’t delete the example."));
       } },
     ]);
   }
 
   return (
     <View style={styles.container}>
-      <Text style={styles.heading} accessibilityRole="header">Примеры</Text>
+      <Text style={styles.heading} accessibilityRole="header">{t("Examples")}</Text>
       {examples.map((example) => {
         const editor = editing?.id === example.id ? editing : null;
         const savedGap = example.corpus && !example.gap ? null : matcher.resolve(example.text, word, example.gap);
@@ -95,48 +97,49 @@ export default function Examples({ wordId, word, language, draft, revision, onDr
             {example.translation && <Text style={styles.hint}>{example.translation}</Text>}
             <ExampleSource example={example} style={styles.hint} />
             {editor ? <>
-              <Text style={styles.label}>Текст пропуска</Text>
-              <TextInput accessibilityLabel="Текст пропуска" style={styles.input} value={editor.fragment} editable={!busy}
+              <Text style={styles.label}>{t("Text to hide")}</Text>
+              <TextInput accessibilityLabel={t("Text to hide")} style={styles.input} value={editor.fragment} editable={!busy}
                 autoCorrect={false} autoCapitalize="none"
                 onChangeText={(fragment) => setEditing({ id: example.id, fragment })} />
               {nextGap ? <Preview text={example.text} gap={nextGap} />
                 : <Text style={styles.hint}>{candidate
-                  ? 'Ответ остаётся виден в предложении. Выберите другой фрагмент.'
-                  : 'Введите или вставьте фрагмент, который встречается в предложении один раз.'}</Text>}
-              <Button title={busy ? 'Сохраняем…' : 'Сохранить пропуск'} variant="secondary" disabled={!nextGap} busy={busy}
+                  ? t("The answer is still visible in the sentence. Choose a different passage.")
+                  : t("Enter or paste a passage that appears only once in the sentence.")}</Text>}
+              <Button title={busy ? t("Saving…") : t("Save blank")} variant="secondary" disabled={!nextGap} busy={busy}
                 onPress={() => { if (nextGap) saveGap(example, nextGap); }} />
               <View style={styles.actions}>
-                <Button title="Отмена" variant="text" disabled={busy} onPress={() => setEditing(null)} />
-                {example.gap && !example.corpus && <Button title="Определять автоматически" variant="text" disabled={busy} onPress={() => saveGap(example, null)} />}
+                <Button title={t("Cancel")} variant="text" disabled={busy} onPress={() => setEditing(null)} />
+                {example.gap && !example.corpus && <Button title={t("Detect automatically")} variant="text" disabled={busy} onPress={() => saveGap(example, null)} />}
               </View>
             </> : <>
               {savedGap && <Preview text={example.text} gap={savedGap} />}
               <View style={styles.actions}>
-                <Button title={savedGap ? 'Изменить пропуск' : 'Отметить пропуск'} variant="text" disabled={busy}
+                <Button title={savedGap ? t("Edit blank") : t("Mark blank")} variant="text" disabled={busy}
                   onPress={() => setEditing({ id: example.id, fragment: savedGap ? splitGap(example.text, savedGap).answer : '' })} />
-                <Button title="Удалить пример" variant="destructive" disabled={busy} onPress={() => remove(example)} />
+                <Button title={t("Delete example")} variant="destructive" disabled={busy} onPress={() => remove(example)} />
               </View>
             </>}
           </View>
         );
       })}
-      <Text style={styles.label}>Пример употребления</Text>
-      <TextInput accessibilityLabel="Пример употребления" style={styles.input} value={text} multiline
+      <Text style={styles.label}>{t("Example sentence")}</Text>
+      <TextInput accessibilityLabel={t("Example sentence")} style={styles.input} value={text} multiline
         onChangeText={(value) => onDraftChange({ ...draft, text: value })} editable={!busy} />
       {autoGap && <Preview text={text.trim()} gap={autoGap} />}
-      <Text style={styles.label}>Перевод примера (необязательно)</Text>
-      <TextInput accessibilityLabel="Перевод примера" style={styles.input} value={translation} multiline
+      <Text style={styles.label}>{t("Example translation (optional)")}</Text>
+      <TextInput accessibilityLabel={t("Example translation")} style={styles.input} value={translation} multiline
         onChangeText={(value) => onDraftChange({ ...draft, translation: value })} editable={!busy} />
-      <Button title="Добавить пример" variant="secondary" onPress={add} disabled={busy || !text.trim()} />
+      <Button title={t("Add example")} variant="secondary" onPress={add} disabled={busy || !text.trim()} />
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
     </View>
   );
 }
 
 function Preview({ text, gap }: { text: string; gap: ClozeGap }) {
+  const t = useTranslation();
   const { before, after } = splitGap(text, gap);
   return <View style={styles.previewBlock}>
-    <Text style={styles.hint}>В задании</Text>
+    <Text style={styles.hint}>{t("In the exercise")}</Text>
     <GapSentence before={before} after={after} style={styles.preview} />
   </View>;
 }

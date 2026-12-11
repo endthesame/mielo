@@ -53,9 +53,9 @@ test('разделители, ошибки, пустые строки и дуб�
 
 test('ограничения по размеру и числу записей', () => {
   assert.equal(parseImport(Array(5000).fill('a;b').join('\n'), ';', []).totalRows, 5000);
-  assert.throws(() => parseImport(Array(5001).fill('a;b').join('\n'), ';', []), /5000/);
-  assert.throws(() => parseImport('x'.repeat(MAX_IMPORT_BYTES + 1), ';', []), /5 МиБ/);
-  assert.throws(() => parseImport('\n\n', ';', []), /Нет данных/);
+  assert.throws(() => parseImport(Array(5001).fill('a;b').join('\n'), ';', []), /5,000/);
+  assert.throws(() => parseImport('x'.repeat(MAX_IMPORT_BYTES + 1), ';', []), /5 MiB/);
+  assert.throws(() => parseImport('\n\n', ';', []), /No data/);
   assert.throws(() => parseImport('a\0;b\0', ';', []), /UTF-8/);
 });
 

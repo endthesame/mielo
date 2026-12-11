@@ -1,3 +1,4 @@
+import { t } from '../i18n/messages';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import { Directory, File, Paths } from 'expo-file-system';
 
@@ -9,7 +10,7 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
     const row = await transaction.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
     const version = row?.user_version ?? 0;
     if (version > DATABASE_VERSION) {
-      throw new Error('База создана более новой версией приложения.');
+      throw new Error(t("This database was created by a newer version of the app."));
     }
     if (version === 0) {
       await transaction.execAsync(`

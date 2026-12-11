@@ -1,3 +1,4 @@
+import { useTranslation } from './i18n/use-translation';
 import { useRef, useState } from 'react';
 import {
   RecordingPresets,
@@ -28,6 +29,7 @@ const recordingOptions = {
 };
 
 export default function SpeechScreen() {
+  const t = useTranslation();
   const recorder = useAudioRecorder(recordingOptions);
   const player = useAudioPlayer();
   const [isRecording, setIsRecording] = useState(false);
@@ -35,7 +37,7 @@ export default function SpeechScreen() {
   const [recordingUri, setRecordingUri] = useState<string | null>(null);
   const [language, setLanguage] = useState<SpeechLanguage>('ko');
   const [transcription, setTranscription] = useState<string | null>(null);
-  const [message, setMessage] = useState('Нажмите кнопку и произнесите слово.');
+  const [message, setMessage] = useState(t("Tap the button and say a word."));
   const actionInProgress = useRef(false);
 
   async function toggleRecording() {
@@ -49,13 +51,13 @@ export default function SpeechScreen() {
         setIsRecording(false);
         const uri = recorder.uri;
         setRecordingUri(uri);
-        setMessage(uri ? 'Запись готова. Её можно прослушать.' : 'Не удалось сохранить запись.');
+        setMessage(uri ? t("Your recording is ready to play.") : t("Couldn’t save the recording."));
         return;
       }
 
       const permission = await requestRecordingPermissionsAsync();
       if (!permission.granted) {
-        setMessage('Нет доступа к микрофону. Разрешите его в настройках устройства.');
+        setMessage(t("Allow microphone access in your device settings."));
         return;
       }
 
@@ -66,9 +68,9 @@ export default function SpeechScreen() {
       await recorder.prepareToRecordAsync();
       recorder.record();
       setIsRecording(true);
-      setMessage('Идёт запись. Произнесите слово.');
+      setMessage(t("Recording. Say a word."));
     } catch {
-      setMessage('Не удалось выполнить запись. Попробуйте ещё раз.');
+      setMessage(t("Couldn’t record audio. Try again."));
     } finally {
       actionInProgress.current = false;
       setIsBusy(false);
@@ -82,11 +84,11 @@ export default function SpeechScreen() {
     setTranscription(null);
     try {
       const result = await speechEngine.transcribe(recordingUri, language, setMessage);
-      setTranscription(result || 'Речь не распознана.');
-      setMessage('Распознавание завершено.');
+      setTranscription(result || t("No speech detected."));
+      setMessage(t("Transcription complete."));
     } catch (error) {
       console.error('Speech recognition failed:', error);
-      setMessage(error instanceof Error ? error.message : 'Произошла ошибка распознавания. Попробуйте ещё раз.');
+      setMessage(error instanceof Error ? error.message : t("Couldn’t transcribe the recording. Try again."));
     } finally {
       actionInProgress.current = false;
       setIsBusy(false);
@@ -103,7 +105,7 @@ export default function SpeechScreen() {
       player.replace(recordingUri);
       player.play();
     } catch {
-      setMessage('Не удалось воспроизвести запись.');
+      setMessage(t("Couldn’t play the recording."));
     } finally {
       actionInProgress.current = false;
       setIsBusy(false);
@@ -112,33 +114,33 @@ export default function SpeechScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Отладка</Text>
-      <Text style={styles.subtitle}>Проверка записи голоса</Text>
+      <Text style={styles.title}>{t("Debug")}</Text>
+      <Text style={styles.subtitle}>{t("Test voice recording")}</Text>
       <View style={styles.languages}>
         {(['ko', 'ja'] as const).map((item) => (
           <Pressable key={item} disabled={isBusy || isRecording} onPress={() => { setLanguage(item); setTranscription(null); }}
             accessibilityRole="button" accessibilityState={{ selected: language === item, disabled: isBusy || isRecording }}>
             <Text style={[styles.language, language === item && styles.selectedLanguage]}>
-              {item === 'ko' ? 'Корейский' : 'Японский'}
+              {item === 'ko' ? t("Korean") : t("Japanese")}
             </Text>
           </Pressable>
         ))}
       </View>
       <Text style={styles.message} accessibilityLiveRegion="polite">{message}</Text>
       <Pressable style={styles.button} onPress={toggleRecording} disabled={isBusy}>
-        <Text style={styles.buttonText}>{isRecording ? 'Остановить запись' : 'Начать запись'}</Text>
+        <Text style={styles.buttonText}>{isRecording ? t("Stop recording") : t("Start recording")}</Text>
       </Pressable>
       {recordingUri && !isRecording && (
         <>
           <Pressable style={styles.secondaryButton} onPress={playRecording} disabled={isBusy}>
-            <Text style={styles.secondaryButtonText}>Прослушать запись</Text>
+            <Text style={styles.secondaryButtonText}>{t("Play recording")}</Text>
           </Pressable>
           <Pressable style={styles.secondaryButton} onPress={recognizeRecording} disabled={isBusy}>
-            <Text style={styles.secondaryButtonText}>Распознать слово</Text>
+            <Text style={styles.secondaryButtonText}>{t("Transcribe word")}</Text>
           </Pressable>
         </>
       )}
-      {transcription !== null && <Text style={styles.result}>Результат: {transcription}</Text>}
+      {transcription !== null && <Text style={styles.result}>{t("Result: {value}", { value: transcription })}</Text>}
       <StatusBar style="auto" />
     </View>
   );

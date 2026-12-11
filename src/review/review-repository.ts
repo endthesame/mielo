@@ -1,3 +1,4 @@
+import { t } from '../i18n/messages';
 import { randomUUID } from 'expo-crypto';
 import type { CardInput, Grade } from 'ts-fsrs';
 import { getDatabase } from '../database/database';
@@ -26,7 +27,7 @@ export async function submitReview(card: DueCard, rating: Grade, now: Date): Pro
         JOIN decks d ON d.id = v.deck_id WHERE c.id = review_states.card_id
         AND c.deleted_at IS NULL AND c.enabled = 1 AND v.deleted_at IS NULL AND d.deleted_at IS NULL
       )`, JSON.stringify(next), next.due.toISOString(), FSRS_VERSION, card.cardId, card.stateJson);
-    if (result.changes !== 1) throw new Error('Карточка уже изменена или удалена.');
+    if (result.changes !== 1) throw new Error(t("The card has already changed or been deleted."));
     await tx.runAsync(`INSERT INTO review_logs
       (id, card_id, rating, reviewed_at, fsrs_version, parameters_json, before_json, after_json, log_json)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, randomUUID(), card.cardId, rating, now.toISOString(), FSRS_VERSION,

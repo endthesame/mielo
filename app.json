@@ -26,14 +26,14 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Разрешите Mielo использовать микрофон для записи ответа."
+          "microphonePermission": "Allow Mielo to use your microphone to record your answer."
         }
       ],
       "expo-sqlite",
       [
         "expo-image-picker",
         {
-          "photosPermission": "Разрешите Mielo выбирать изображения для слов."
+          "photosPermission": "Allow Mielo to select images for your words."
         }
       ],
       "expo-router",
@@ -45,8 +45,31 @@
           "imageWidth": 320,
           "resizeMode": "contain"
         }
+      ],
+      [
+        "expo-localization",
+        {
+          "supportedLocales": [
+            "en",
+            "ru"
+          ]
+        }
       ]
     ],
-    "scheme": "mielo"
+    "scheme": "mielo",
+    "locales": {
+      "ru": {
+        "ios": {
+          "NSMicrophoneUsageDescription": "Разрешите Mielo использовать микрофон для записи ответа.",
+          "NSPhotoLibraryUsageDescription": "Разрешите Mielo выбирать изображения для слов."
+        }
+      },
+      "en": {
+        "ios": {
+          "NSMicrophoneUsageDescription": "Allow Mielo to use your microphone to record your answer.",
+          "NSPhotoLibraryUsageDescription": "Allow Mielo to select images for your words."
+        }
+      }
+    }
   }
 }

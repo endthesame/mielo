@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/use-translation';
 import { Text, type StyleProp, type TextStyle } from 'react-native';
 import { splitGap } from '../cloze/cloze-gap';
 import { colors } from '../theme';
@@ -11,7 +12,8 @@ export function ExampleSentence({ example, style }: { example: Example; style?: 
 }
 
 export function ExampleSource({ example, style }: { example: Example; style?: StyleProp<TextStyle> }) {
+  const t = useTranslation();
   if (!example.corpus) return null;
   return <Text style={style}>Korean Learning Sentences · {example.corpus.source}
-    {example.corpus.translationOriginal === false ? ' · Машинный перевод' : ''}</Text>;
+    {example.corpus.translationOriginal === false ? t(" · Machine translation") : ''}</Text>;
 }

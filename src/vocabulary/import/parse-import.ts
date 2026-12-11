@@ -1,3 +1,4 @@
+import { t } from '../../i18n/messages';
 import Papa from 'papaparse';
 import { Buffer } from 'buffer';
 
@@ -13,9 +14,9 @@ export function importWordKey(text: string): string {
 }
 
 export function parseImport(text: string, delimiter: ImportDelimiter, existingWords: string[]): ImportPreview {
-  if (![';', ',', '\t'].includes(delimiter)) throw new Error('Неподдерживаемый разделитель.');
-  if (Buffer.byteLength(text, 'utf8') > MAX_IMPORT_BYTES) throw new Error('Текст больше 5 МиБ.');
-  if (text.includes('\uFFFD') || text.includes('\0')) throw new Error('Не удалось прочитать текст в UTF-8.');
+  if (![';', ',', '\t'].includes(delimiter)) throw new Error(t("Unsupported delimiter."));
+  if (Buffer.byteLength(text, 'utf8') > MAX_IMPORT_BYTES) throw new Error(t("Text exceeds 5 MiB."));
+  if (text.includes('\uFFFD') || text.includes('\0')) throw new Error(t("Couldn’t read the text as UTF-8."));
   const rows: ImportRow[] = [];
   const errors: ImportError[] = [];
   const duplicates: { line: number; text: string }[] = [];
@@ -35,17 +36,17 @@ export function parseImport(text: string, delimiter: ImportDelimiter, existingWo
       if (fields.every((field) => !field) && fields.length === 1 && result.errors.length === 0) return;
       totalRows++;
       if (totalRows > MAX_IMPORT_ROWS) { parser.abort(); return; }
-      if (result.errors.length) { errors.push({ line, message: 'Некорректные кавычки в CSV.' }); return; }
-      if (fields.length < 2 || fields.length > 4) { errors.push({ line, message: 'Нужно от 2 до 4 полей: слово, перевод, чтение, комментарий.' }); return; }
+      if (result.errors.length) { errors.push({ line, message: t("Invalid CSV quotation marks.") }); return; }
+      if (fields.length < 2 || fields.length > 4) { errors.push({ line, message: t("Provide 2 to 4 fields: word, translation, reading and note.") }); return; }
       const [word, translation, reading = '', meaningNote = ''] = fields;
-      if (!word || !translation) { errors.push({ line, message: 'Слово и перевод обязательны.' }); return; }
+      if (!word || !translation) { errors.push({ line, message: t("A word and translation are required.") }); return; }
       const key = importWordKey(word);
       if (seen.has(key)) { duplicateCount++; duplicates.push({ line, text: word }); return; }
       seen.add(key);
       rows.push({ line, text: word, translation, reading, meaningNote });
     },
   });
-  if (totalRows > MAX_IMPORT_ROWS) throw new Error('За один раз можно импортировать не более 5000 записей.');
-  if (totalRows === 0) throw new Error('Нет данных для импорта.');
+  if (totalRows > MAX_IMPORT_ROWS) throw new Error(t("Import up to 5,000 entries at a time."));
+  if (totalRows === 0) throw new Error(t("No data to import."));
   return { rows, errors, duplicates, duplicateCount, totalRows };
 }

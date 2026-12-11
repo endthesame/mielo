@@ -1,9 +1,10 @@
+import { useTranslation } from '../i18n/use-translation';
 import { Host, Icon, Picker } from '@expo/ui';
 import { MenuView } from '@expo/ui/community/menu';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, fontSize, radius, spacing } from '../theme';
 import type { QuizMode } from './quiz';
-import { quizModes } from './quiz-preferences';
+import { quizModes as directions } from './quiz-preferences';
 
 type Props = {
   value: QuizMode;
@@ -14,8 +15,10 @@ type Props = {
 };
 
 export default function QuizDirectionMenu({ value, onChange, disabled, allowsMode, compact }: Props) {
-  const label = quizModes.find(({ key }) => key === value)?.label;
-  const accessibilityLabel = `Направление тренировки: ${label}`;
+  const t = useTranslation();
+  const quizModes = directions.map((mode) => ({ ...mode, label: t(mode.label) }));
+  const label = quizModes.find(({ key }) => key === value)?.label ?? t('Mixed');
+  const accessibilityLabel = t("Practice direction: {label}", { label });
   const choices = quizModes.filter(({ key }) => !allowsMode || allowsMode(key));
   const chevron = (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -66,7 +69,7 @@ export default function QuizDirectionMenu({ value, onChange, disabled, allowsMod
   if (disabled) return trigger;
 
   return (
-    <MenuView title="Направление" style={styles.menu}
+    <MenuView title={t("Direction")} style={styles.menu}
       actions={quizModes.map(({ key, label: title }) => ({
         id: key,
         title,

@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/use-translation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Host, Icon } from '@expo/ui';
@@ -6,6 +7,7 @@ import { pronunciationEngine } from '../pronunciation';
 import { colors } from '../theme';
 
 export default function PronunciationButton({ text, language }: { text: string; language: string }) {
+  const t = useTranslation();
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState(false);
   const request = useRef(0);
@@ -45,14 +47,14 @@ export default function PronunciationButton({ text, language }: { text: string; 
   return <View style={styles.container}>
     <View style={styles.answerRow}><Text style={styles.answer}>{text}</Text>
     <Pressable onPress={() => { void play(); }} accessibilityRole="button"
-      accessibilityLabel={`Прослушать произношение: ${text}`}
-      accessibilityHint="Повторное нажатие воспроизведёт слово заново"
+      accessibilityLabel={t("Hear pronunciation: {text}", { text })}
+      accessibilityHint={t("Tap again to replay the word")}
       accessibilityState={{ busy: playing }}
       style={({ pressed }) => [styles.button, playing && styles.playing, pressed && styles.pressed]}>
       <Host matchContents pointerEvents="none"><Icon name={playing ? 'speaker.wave.3.fill' : 'speaker.wave.2'} size={22} color={colors.primaryDark} /></Host>
     </Pressable>
     </View>
-    {error && <Text style={styles.error} accessibilityLiveRegion="polite">Не удалось озвучить слово. Проверьте доступность голоса и попробуйте снова.</Text>}
+    {error && <Text style={styles.error} accessibilityLiveRegion="polite">{t("Couldn’t play the word. Check that a voice is available and try again.")}</Text>}
   </View>;
 }
 

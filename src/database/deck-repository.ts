@@ -1,3 +1,4 @@
+import { t } from '../i18n/messages';
 import { randomUUID } from 'expo-crypto';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/expo-sqlite';
@@ -39,7 +40,7 @@ export const deckRepository: DeckRepository = {
     const targetLanguage = input.targetLanguage.trim();
     const translationLanguage = input.translationLanguage.trim();
     if (!name || !targetLanguage || !translationLanguage) {
-      throw new Error('Укажите название и языки колоды.');
+      throw new Error(t("Enter a deck name and its languages."));
     }
     const now = new Date().toISOString();
     const deck: Deck = { id: randomUUID(), name, targetLanguage, translationLanguage, createdAt: now, updatedAt: now };
@@ -49,11 +50,11 @@ export const deckRepository: DeckRepository = {
   },
   async rename(id, name) {
     const trimmed = name.trim();
-    if (!trimmed) throw new Error('Введите название колоды.');
+    if (!trimmed) throw new Error(t("Enter a deck name."));
     const db = drizzle(await getDatabase());
     const rows = await db.update(decks).set({ name: trimmed, updatedAt: new Date().toISOString() })
       .where(and(eq(decks.id, id), isNull(decks.deletedAt))).returning();
-    if (!rows[0]) throw new Error('Колода не найдена.');
+    if (!rows[0]) throw new Error(t("Deck not found."));
     const { deletedAt: _deletedAt, ...deck } = rows[0];
     return deck;
   },
@@ -63,7 +64,7 @@ export const deckRepository: DeckRepository = {
     let files: string[] = [];
     await db.withExclusiveTransactionAsync(async (tx) => {
       const result = await tx.runAsync('UPDATE decks SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL', now, now, id);
-      if (result.changes !== 1) throw new Error('Колода не найдена.');
+      if (result.changes !== 1) throw new Error(t("Deck not found."));
       await tx.runAsync('UPDATE learning_cards SET deleted_at = ?, enabled = 0 WHERE deleted_at IS NULL AND vocabulary_id IN (SELECT id FROM vocabulary_items WHERE deck_id = ? AND deleted_at IS NULL)', now, id);
       await tx.runAsync('UPDATE vocabulary_items SET deleted_at = ?, updated_at = ? WHERE deck_id = ? AND deleted_at IS NULL', now, now, id);
       const media = await tx.getAllAsync<{ id: string; local_uri: string }>(`SELECT m.id, m.local_uri FROM media_assets m

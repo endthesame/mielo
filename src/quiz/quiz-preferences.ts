@@ -1,13 +1,14 @@
+import type { Message } from '../i18n/messages';
 import { getDatabase } from '../database/database';
 import type { QuizMode } from './quiz';
 
 export const defaultQuizMode: QuizMode = 'mixed';
 
 export const quizModes = [
-  { key: 'word-to-translation', label: 'Слово → перевод' },
-  { key: 'translation-to-word', label: 'Перевод → слово' },
-  { key: 'mixed', label: 'Вперемешку' },
-] as const satisfies readonly { key: QuizMode; label: string }[];
+  { key: 'word-to-translation', label: "Word → translation" },
+  { key: 'translation-to-word', label: "Translation → word" },
+  { key: 'mixed', label: "Mixed" },
+] as const satisfies readonly { key: QuizMode; label: Message }[];
 
 function preferenceKey(deckId: string): string {
   return `quiz_direction:${deckId}`;

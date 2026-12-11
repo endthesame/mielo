@@ -1,3 +1,5 @@
+import type { Message } from '../i18n/messages';
+import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useReducer, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Rating, type Grade } from 'ts-fsrs';
@@ -16,9 +18,9 @@ import SwipeCard from './SwipeCard';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { Stack } from 'expo-router';
 
-const ratings: { title: string; value: Grade }[] = [
-  { title: 'Снова', value: Rating.Again }, { title: 'Трудно', value: Rating.Hard },
-  { title: 'Хорошо', value: Rating.Good }, { title: 'Легко', value: Rating.Easy },
+const ratings: { title: Message; value: Grade }[] = [
+  { title: "Again", value: Rating.Again }, { title: "Hard", value: Rating.Hard },
+  { title: "Good", value: Rating.Good }, { title: "Easy", value: Rating.Easy },
 ];
 
 type ReviewSession =
@@ -28,6 +30,7 @@ type ReviewSession =
 type Props = { deck: Deck; mode: ReviewMode; repository: ReviewRepository; onClose?: () => void };
 
 export default function ReviewScreen({ deck, mode, repository, onClose }: Props) {
+  const t = useTranslation();
   const [session, setSession] = useState<ReviewSession | null>(null);
   const [position, setPosition] = useState(0);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -52,7 +55,7 @@ export default function ReviewScreen({ deck, mode, repository, onClose }: Props)
       } catch (err) {
         if (!active) return;
         console.error('Failed to load reviews:', err);
-        setError('Не удалось загрузить карточки.');
+        setError(t("Couldn’t load cards."));
       }
     }
     void load();
@@ -108,39 +111,39 @@ export default function ReviewScreen({ deck, mode, repository, onClose }: Props)
     try {
       await repository.submitReview(dueCard, rating, new Date());
       advance();
-    } catch (err) { console.error('Failed to submit review:', err); setError('Не удалось сохранить оценку. Обновите очередь и попробуйте ещё раз.'); }
+    } catch (err) { console.error('Failed to submit review:', err); setError(t("Couldn’t save your rating. Refresh the queue and try again.")); }
     finally { busy.current = false; setSaving(false); }
   }
   const alternatives = card ? JSON.parse(card.acceptedAnswers) as string[] : [];
   const variants = card ? [card.text, card.reading, ...alternatives] : [];
   const feedback = card && answer.trim() ? (
-    matchesAnswer(answer, card.text, card.reading, alternatives) ? 'Ответ совпал.'
-      : matchLiveAnswer(answer, variants) === 'fuzzy' ? 'Ответ похож на правильный. Сравните с карточкой.'
-      : 'Ответ отличается. Сравните с карточкой.'
+    matchesAnswer(answer, card.text, card.reading, alternatives) ? t("Your answer matches.")
+      : matchLiveAnswer(answer, variants) === 'fuzzy' ? t("Close match. Compare your answer with the card.")
+      : t("Your answer differs. Compare it with the card.")
   ) : null;
 
   return <>
-    <Stack.Screen options={{ title: isPractice ? 'Все карточки' : 'Интервальное повторение', gestureEnabled: !saving, headerBackVisible: !saving }} />
+    <Stack.Screen options={{ title: isPractice ? t("All cards") : t("Spaced repetition"), gestureEnabled: !saving, headerBackVisible: !saving }} />
     <ScrollView ref={scroll} contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={styles.container}>
-    {onClose && <Button title="К колоде" variant="text" onPress={onClose} disabled={saving} style={styles.textButton} />}
+    {onClose && <Button title={t("Back to the deck")} variant="text" onPress={onClose} disabled={saving} style={styles.textButton} />}
     <Text style={styles.deckName}>{deck.name}</Text>
-    {!session && !error && <Text>Загружаем…</Text>}
+    {!session && !error && <Text>{t("Loading…")}</Text>}
     {session && !card && !error && <>
       <View style={styles.card}>
         <Text style={styles.cue} accessibilityRole="header">
-          {isPractice ? (finishedPractice ? 'Все карточки пройдены' : 'В колоде пока нет карточек') : 'На сегодня всё'}
+          {isPractice ? (finishedPractice ? t("All cards reviewed") : t("This deck has no cards yet")) : t("All done for today")}
         </Text>
-        {!isPractice && <Text style={styles.hint}>Карточек к повторению сейчас нет.</Text>}
+        {!isPractice && <Text style={styles.hint}>{t("No cards are due right now.")}</Text>}
       </View>
-      {finishedPractice && <Button title="Начать заново" onPress={reload} />}
-      {!isPractice && <Button title="Обновить" variant="text" onPress={reload} />}
+      {finishedPractice && <Button title={t("Start again")} onPress={reload} />}
+      {!isPractice && <Button title={t("Refresh")} variant="text" onPress={reload} />}
     </>}
     {session && card && <>
-      {!isPractice && <Text style={styles.hint}>Осталось в этой сессии: {session.cards.length - position}</Text>}
+      {!isPractice && <Text style={styles.hint}>{t("Left in this session: {value}", { value: session.cards.length - position })}</Text>}
       <SwipeCard key={card.cardId} cue={card.translation} image={card.imageName ? imageUri(card.imageName) : undefined} revealed={flow.revealed} answer={card.text} language={deck.targetLanguage} reading={card.reading} note={card.meaningNote} example={card.example} onReveal={showAnswer} onRecall={selfAssess} />
       {!flow.revealed ? <>
-        <View style={styles.entry}><TextInput style={[styles.input, styles.entryInput]} placeholder="Введите ответ" placeholderTextColor={colors.muted} value={answer} onChangeText={setAnswer} onSubmitEditing={showAnswer} returnKeyType="done" accessibilityLabel="Введите ответ" />
+        <View style={styles.entry}><TextInput style={[styles.input, styles.entryInput]} placeholder={t("Enter your answer")} placeholderTextColor={colors.muted} value={answer} onChangeText={setAnswer} onSubmitEditing={showAnswer} returnKeyType="done" accessibilityLabel={t("Enter your answer")} />
         {voiceEnabled && voiceSupported && <VoiceAnswer key={card.cardId}
           language={deck.targetLanguage} variants={variants}
           onResult={(text) => { if (!revealLocked.current) setAnswer(text); }} onMatch={(text, kind) => {
@@ -150,28 +153,28 @@ export default function ReviewScreen({ deck, mode, repository, onClose }: Props)
             setShowAnswerEditor(true);
             dispatch({ type: 'speech-match', kind });
           }} />}</View>
-        {voiceEnabled && !voiceSupported && <Text style={styles.hint}>Текущая модель не поддерживает голосовой ответ на этом языке. Вы можете ответить текстом или отметить, вспомнили ли слово.</Text>}
-        {answer.trim() !== '' && <Pressable style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={showAnswer}><Text style={styles.link}>Проверить ответ</Text></Pressable>}
+        {voiceEnabled && !voiceSupported && <Text style={styles.hint}>{t("The current model doesn’t support voice answers in this language. Type your answer or mark whether you remembered it.")}</Text>}
+        {answer.trim() !== '' && <Pressable style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={showAnswer}><Text style={styles.link}>{t("Check answer")}</Text></Pressable>}
       </> : <>
-        {flow.recall && <Text style={styles.hint}>{flow.recall === 'remembered' ? 'Вы отметили, что вспомнили слово.' : 'Вы отметили, что не вспомнили слово.'}</Text>}
-        {showAnswerEditor && <><Text style={styles.hint}>Ваш ответ · можно исправить</Text>
-          <TextInput accessibilityLabel="Ваш ответ" style={styles.input} value={answer} onChangeText={(value) => { setAnswer(value); dispatch({ type: 'edit-answer' }); }} />
+        {flow.recall && <Text style={styles.hint}>{flow.recall === 'remembered' ? t("You marked this word as remembered.") : t("You marked this word as forgotten.")}</Text>}
+        {showAnswerEditor && <><Text style={styles.hint}>{t("Your answer · tap to edit")}</Text>
+          <TextInput accessibilityLabel={t("Your answer")} style={styles.input} value={answer} onChangeText={(value) => { setAnswer(value); dispatch({ type: 'edit-answer' }); }} />
           {feedback && <Text style={styles.hint}>{feedback}</Text>}</>}
         {!isPractice && <>
-          <Text style={styles.hint}>Как хорошо вы вспомнили слово?</Text>
-          <Text style={styles.hint}>Снова — не вспомнил · Трудно — с усилием{ '\n' }Хорошо — уверенно · Легко — без усилий</Text>
+          <Text style={styles.hint}>{t("How easily did you recall the word?")}</Text>
+          <Text style={styles.hint}>{t("Again — forgot · Hard — with effort")}{ '\n' }{t("Good — confidently · Easy — effortlessly")}</Text>
         </>}
         {isPractice ? (
-          <Button title={position === session.cards.length - 1 ? 'Завершить' : 'Дальше'} onPress={nextPracticeCard} />
+          <Button title={position === session.cards.length - 1 ? t("Finish") : t("Next")} onPress={nextPracticeCard} />
         ) : (
-          <View style={styles.ratings}>{ratings.map((rating) => <Pressable key={rating.value} accessibilityRole="button" accessibilityState={{ disabled: saving, busy: saving }} style={({ pressed }) => [styles.rating, saving && styles.disabled, pressed && styles.pressed]} disabled={saving} onPress={() => submit(rating.value)}><Text style={styles.ratingText}>{rating.title}</Text></Pressable>)}</View>
+          <View style={styles.ratings}>{ratings.map((rating) => <Pressable key={rating.value} accessibilityRole="button" accessibilityState={{ disabled: saving, busy: saving }} style={({ pressed }) => [styles.rating, saving && styles.disabled, pressed && styles.pressed]} disabled={saving} onPress={() => submit(rating.value)}><Text style={styles.ratingText}>{t(rating.title)}</Text></Pressable>)}</View>
         )}
-        <Button title="Ответить заново" variant="text" onPress={() => { Keyboard.dismiss(); setAnswer(''); resetAnswer(); }} disabled={saving} style={styles.textButton} />
+        <Button title={t("Answer again")} variant="text" onPress={() => { Keyboard.dismiss(); setAnswer(''); resetAnswer(); }} disabled={saving} style={styles.textButton} />
       </>}
     </>}
     {error && <>
       <Text style={styles.error} accessibilityRole="alert">{error}</Text>
-      <Button title={session ? 'Обновить очередь' : 'Повторить загрузку'} variant="text" onPress={reload} />
+      <Button title={session ? t("Refresh queue") : t("Try loading again")} variant="text" onPress={reload} />
     </>}
     </ScrollView>
   </>;

@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Button from '../components/Button';
@@ -16,6 +17,7 @@ type Props = { deck: Deck; loadContent: (deckId: string) => Promise<ClozeContent
 type Round = { questions: ClozeQuestion[]; index: number; answers: string[] };
 
 export default function ClozeScreen({ deck, loadContent, onBack }: Props) {
+  const t = useTranslation();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState(false);
@@ -23,7 +25,7 @@ export default function ClozeScreen({ deck, loadContent, onBack }: Props) {
   const question = round?.questions[round.index];
   const selected = round?.answers[round.index];
   const correct = selected !== undefined && selected === question?.answerKey;
-  const feedback = selected === undefined ? null : correct ? 'Верно' : 'Неверно';
+  const feedback = selected === undefined ? null : correct ? t("Correct") : t("Incorrect");
 
   useEffect(() => {
     if (Platform.OS === 'ios' && feedback && question) {
@@ -68,26 +70,26 @@ export default function ClozeScreen({ deck, loadContent, onBack }: Props) {
   let content;
   if (error) {
     content = <>
-      <Text style={styles.wrong} accessibilityRole="alert">Не удалось загрузить примеры.</Text>
-      <Button title="Повторить загрузку" onPress={reload} />
+      <Text style={styles.wrong} accessibilityRole="alert">{t("Couldn’t load examples.")}</Text>
+      <Button title={t("Try loading again")} onPress={reload} />
     </>;
   } else if (!round) {
-    content = <View style={styles.loading} accessibilityRole="progressbar" accessibilityLabel="Загружаем примеры">
+    content = <View style={styles.loading} accessibilityRole="progressbar" accessibilityLabel={t("Loading examples")}>
       <ActivityIndicator color={colors.primary} />
-      <Text style={styles.hint}>Загружаем примеры…</Text>
+      <Text style={styles.hint}>{t("Loading examples…")}</Text>
     </View>;
   } else if (!round.questions.length) {
     content = <>
       <View style={styles.panel}>
-        <Text style={styles.heading} accessibilityRole="header">Пока нет подходящих заданий</Text>
-        <Text style={styles.hint}>Для упражнения нужны пример с пропуском и хотя бы два разных варианта ответа. Добавьте пример или отметьте пропуск в «Материалах» у слова.</Text>
+        <Text style={styles.heading} accessibilityRole="header">{t("No exercises available yet")}</Text>
+        <Text style={styles.hint}>{t("You need a sentence with a blank and at least two distinct answers. Add an example or mark a blank under Materials for a word.")}</Text>
       </View>
-      <Button title="Вернуться к колоде" onPress={onBack} />
+      <Button title={t("Back to deck")} onPress={onBack} />
     </>;
   } else if (question) {
     content = <>
       <View style={styles.panel}>
-        <Text style={styles.progress}>Задание {round.index + 1} из {round.questions.length}</Text>
+        <Text style={styles.progress}>{t("Exercise {current} of {total}", { current: round.index + 1, total: round.questions.length })}</Text>
         <GapSentence before={question.before} after={question.after} answer={feedback ? question.answer : undefined}
           style={styles.sentence} heading />
       </View>
@@ -103,16 +105,16 @@ export default function ClozeScreen({ deck, loadContent, onBack }: Props) {
     const missed = round.questions.filter(({ answerKey }, index) => round.answers[index] !== answerKey);
     content = <>
       <View style={styles.panel}>
-        <Text style={styles.heading} accessibilityRole="header">Раунд завершён</Text>
-        <Text style={styles.sentence}>{round.questions.length - missed.length} из {round.questions.length}</Text>
-        <Text style={styles.hint}>Правильные ответы</Text>
+        <Text style={styles.heading} accessibilityRole="header">{t("Round complete")}</Text>
+        <Text style={styles.sentence}>{t("{current} of {total}", { current: round.questions.length - missed.length, total: round.questions.length })}</Text>
+        <Text style={styles.hint}>{t("Correct answers")}</Text>
       </View>
-      {missed.length > 0 && <Button title="Повторить ошибки" onPress={() => { setRound({
+      {missed.length > 0 && <Button title={t("Review mistakes")} onPress={() => { setRound({
         questions: shuffle(missed).map((question) => ({ ...question, options: shuffle(question.options) })),
         index: 0,
         answers: [],
       }); scroll.current?.scrollTo({ y: 0, animated: false }); }} />}
-      <Button title="Новый раунд" variant={missed.length > 0 ? 'secondary' : 'primary'} onPress={reload} />
+      <Button title={t("New round")} variant={missed.length > 0 ? 'secondary' : 'primary'} onPress={reload} />
     </>;
   }
 
@@ -122,7 +124,7 @@ export default function ClozeScreen({ deck, loadContent, onBack }: Props) {
         {content}
       </ScrollView>
       {round && feedback && (
-        <RoundFooter title={round.index + 1 === round.questions.length ? 'Показать результат' : 'Дальше'} onPress={next} />
+        <RoundFooter title={round.index + 1 === round.questions.length ? t("Show results") : t("Next")} onPress={next} />
       )}
     </View>
   );

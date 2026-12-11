@@ -1,17 +1,28 @@
+import { useTranslation } from '../i18n/use-translation';
 import { Stack } from 'expo-router/stack';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { colors } from '../theme';
 import { useEffect, useState } from 'react';
 import * as SplashScreen from 'expo-splash-screen';
-import { getDatabase } from '../database/database';
+import { useLocales } from 'expo-localization';
+import { deviceLanguage, getLanguagePreference, updateLanguage } from '../i18n/messages';
+import { readLanguagePreference } from '../settings/settings-repository';
 
 void SplashScreen.preventAutoHideAsync().catch((error) => console.warn('Не удалось удержать заставку:', error));
 
 export default function RootLayout() {
+  const t = useTranslation();
+  const locales = useLocales();
+  useEffect(() => {
+    updateLanguage(getLanguagePreference(), deviceLanguage(locales.map((locale) => locale.languageTag)));
+  }, [locales]);
   const [ready, setReady] = useState(false);
   useEffect(() => {
     let active = true;
-    getDatabase().catch((error) => console.error('Не удалось подготовить базу:', error)).finally(() => { if (active) setReady(true); });
+    readLanguagePreference()
+      .then((preference) => { if (active) updateLanguage(preference); })
+      .catch((error) => console.warn('Could not restore the interface language:', error))
+      .finally(() => { if (active) setReady(true); });
     return () => { active = false; };
   }, []);
   if (!ready) return null;
@@ -19,14 +30,14 @@ export default function RootLayout() {
     headerTintColor: colors.primaryDark, headerTitleStyle: { color: colors.text },
     headerBackButtonDisplayMode: 'minimal', contentStyle: { backgroundColor: colors.background },
   }}>
-    <Stack.Screen name="index" options={{ title: 'Мои колоды' }} />
-    <Stack.Screen name="decks/index" options={{ title: 'Мои колоды' }} />
-    <Stack.Screen name="decks/[id]/index" options={{ title: 'Колода' }} />
-    <Stack.Screen name="decks/[id]/review" options={{ title: 'Повторение' }} />
-    <Stack.Screen name="decks/[id]/quiz" options={{ title: 'Выбор ответа' }} />
-    <Stack.Screen name="decks/[id]/cloze" options={{ title: 'Заполни пропуск' }} />
-    <Stack.Screen name="decks/[id]/examples" options={{ title: 'Подобрать примеры' }} />
-    <Stack.Screen name="settings" options={{ title: 'Настройки' }} />
-    <Stack.Screen name="debug/speech" options={{ title: 'Отладка' }} />
+    <Stack.Screen name="index" options={{ title: t("My decks") }} />
+    <Stack.Screen name="decks/index" options={{ title: t("My decks") }} />
+    <Stack.Screen name="decks/[id]/index" options={{ title: t("Deck") }} />
+    <Stack.Screen name="decks/[id]/review" options={{ title: t("Review") }} />
+    <Stack.Screen name="decks/[id]/quiz" options={{ title: t("Multiple choice") }} />
+    <Stack.Screen name="decks/[id]/cloze" options={{ title: t("Fill in the blank") }} />
+    <Stack.Screen name="decks/[id]/examples" options={{ title: t("Find examples") }} />
+    <Stack.Screen name="settings" options={{ title: t("Settings") }} />
+    <Stack.Screen name="debug/speech" options={{ title: t("Debug") }} />
   </Stack></GestureHandlerRootView>;
 }

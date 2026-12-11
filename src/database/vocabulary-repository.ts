@@ -1,3 +1,4 @@
+import { t } from '../i18n/messages';
 import { randomUUID } from 'expo-crypto';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/expo-sqlite';
@@ -26,7 +27,7 @@ export const vocabularyRepository: VocabularyRepository = {
   async create(input: NewVocabularyItem): Promise<VocabularyItem> {
     const text = input.text.trim();
     const translation = input.translation.trim();
-    if (!text || !translation || !input.deckId) throw new Error('Укажите слово и перевод.');
+    if (!text || !translation || !input.deckId) throw new Error(t("Enter a word and its translation."));
 
     const now = new Date();
     const timestamp = now.toISOString();
@@ -43,7 +44,7 @@ export const vocabularyRepository: VocabularyRepository = {
       const db = drizzle(tx);
       const deck = await db.select({ id: decks.id }).from(decks)
         .where(and(eq(decks.id, input.deckId), isNull(decks.deletedAt))).get();
-      if (!deck) throw new Error('Колода не найдена.');
+      if (!deck) throw new Error(t("Deck not found."));
       await db.insert(vocabularyItems).values(item);
       await tx.runAsync(
         'INSERT INTO learning_cards (id, vocabulary_id, exercise_type, cue_mode, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -60,14 +61,14 @@ export const vocabularyRepository: VocabularyRepository = {
   async update(id: string, input: UpdateVocabularyItem): Promise<VocabularyItem> {
     const text = input.text.trim();
     const translation = input.translation.trim();
-    if (!text || !translation) throw new Error('Укажите слово и перевод.');
+    if (!text || !translation) throw new Error(t("Enter a word and its translation."));
     const db = drizzle(await getDatabase());
     const rows = await db.update(vocabularyItems).set({
       text, translation, reading: input.reading?.trim() || null,
       acceptedAnswers: input.acceptedAnswers?.map((value) => value.trim()).filter(Boolean) ?? [],
       meaningNote: input.meaningNote?.trim() || null, updatedAt: new Date().toISOString(),
     }).where(and(eq(vocabularyItems.id, id), isNull(vocabularyItems.deletedAt))).returning();
-    if (!rows[0]) throw new Error('Слово не найдено.');
+    if (!rows[0]) throw new Error(t("Word not found."));
     const { deletedAt: _deletedAt, ...item } = rows[0];
     return item;
   },
@@ -80,7 +81,7 @@ export const vocabularyRepository: VocabularyRepository = {
       const result = await tx.runAsync(
         'UPDATE vocabulary_items SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL', now, now, id,
       );
-      if (result.changes !== 1) throw new Error('Слово не найдено.');
+      if (result.changes !== 1) throw new Error(t("Word not found."));
       await tx.runAsync('UPDATE learning_cards SET deleted_at = ?, enabled = 0 WHERE vocabulary_id = ? AND deleted_at IS NULL', now, id);
       const media = await tx.getAllAsync<{ id: string; local_uri: string }>('SELECT m.id, m.local_uri FROM media_assets m JOIN vocabulary_media vm ON vm.media_id = m.id WHERE vm.vocabulary_id = ?', id);
       files = media.map((item) => item.local_uri);

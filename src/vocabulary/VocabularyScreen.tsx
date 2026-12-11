@@ -1,3 +1,4 @@
+import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Host, Icon } from '@expo/ui';
@@ -17,6 +18,8 @@ import QuizLaunchRow from '../quiz/quiz-launch-row';
 type Props = { deck: Deck; repository: VocabularyRepository; onReview: (mode: ReviewMode) => void; onQuiz: () => void; onCloze: () => void; onFindExamples?: () => void };
 
 export default function VocabularyScreen({ deck, repository, onReview, onQuiz, onCloze, onFindExamples }: Props) {
+  const t = useTranslation();
+  const locale = useInterfaceLanguage();
   const [items, setItems] = useState<VocabularyItem[]>([]);
   const [text, setText] = useState('');
   const [translation, setTranslation] = useState('');
@@ -45,18 +48,18 @@ export default function VocabularyScreen({ deck, repository, onReview, onQuiz, o
   usePreventRemove(importOpen || saving || hasDraft, ({ repeat }) => {
     if (saving || importBusy) return;
     if (importOpen) { closeImport(); return; }
-    Alert.alert('Закрыть редактор?', 'Несохранённые изменения будут потеряны.', [
-      { text: 'Продолжить редактирование', style: 'cancel' },
-      { text: 'Закрыть', style: 'destructive', onPress: repeat },
+    Alert.alert(t("Close editor?"), t("Unsaved changes will be lost."), [
+      { text: t("Keep editing"), style: 'cancel' },
+      { text: t("Close"), style: 'destructive', onPress: repeat },
     ]);
   });
 
   function closeImport() {
     if (importBusy) return;
     if (!importDraft) { setImportOpen(false); return; }
-    Alert.alert('Закрыть импорт?', 'Введённый текст будет потерян.', [
-      { text: 'Продолжить импорт', style: 'cancel' },
-      { text: 'Закрыть', style: 'destructive', onPress: () => { setImportDraft(false); setImportOpen(false); } },
+    Alert.alert(t("Close import?"), t("Your entered text will be lost."), [
+      { text: t("Continue importing"), style: 'cancel' },
+      { text: t("Close"), style: 'destructive', onPress: () => { setImportDraft(false); setImportOpen(false); } },
     ]);
   }
 
@@ -76,7 +79,7 @@ export default function VocabularyScreen({ deck, repository, onReview, onQuiz, o
   async function createWord() {
     if (savingRef.current || loading || loadError) return;
     if (!text.trim() || !translation.trim()) {
-      setError('Введите слово и перевод.');
+      setError(t("Enter a word and a translation."));
       return;
     }
     savingRef.current = true;
@@ -90,7 +93,7 @@ export default function VocabularyScreen({ deck, repository, onReview, onQuiz, o
       setEditingId(null); setFormOpen(false);
     } catch (err) {
       console.error('Failed to save vocabulary:', err);
-      setError('Не удалось сохранить слово. Попробуйте ещё раз.');
+      setError(t("Couldn’t save the word. Try again."));
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -106,9 +109,9 @@ export default function VocabularyScreen({ deck, repository, onReview, onQuiz, o
   }
 
   function confirmRemove(item: VocabularyItem) {
-    Alert.alert('Удалить слово?', `«${item.text}» и его карточка будут удалены.`, [
-      { text: 'Отмена', style: 'cancel' },
-      { text: 'Удалить', style: 'destructive', onPress: async () => {
+    Alert.alert(t("Delete word?"), t("“{text}” and its card will be deleted.", { text: item.text }), [
+      { text: t("Cancel"), style: 'cancel' },
+      { text: t("Delete"), style: 'destructive', onPress: async () => {
         if (savingRef.current) return;
         savingRef.current = true;
         setSaving(true);
@@ -121,7 +124,7 @@ export default function VocabularyScreen({ deck, repository, onReview, onQuiz, o
           setError(null);
         } catch (err) {
           console.error('Failed to remove vocabulary:', err);
-          setError('Не удалось удалить слово. Попробуйте ещё раз.');
+          setError(t("Couldn’t delete the word. Try again."));
         } finally { savingRef.current = false; setSaving(false); }
       } },
     ]);
@@ -135,63 +138,63 @@ export default function VocabularyScreen({ deck, repository, onReview, onQuiz, o
 
   return (
     <>
-    <Stack.Screen options={{ title: importOpen ? 'Импорт слов' : 'Колода', gestureEnabled: !importOpen && !saving, headerBackVisible: !importBusy && !saving }} />
+    <Stack.Screen options={{ title: importOpen ? t("Import words") : t("Deck"), gestureEnabled: !importOpen && !saving, headerBackVisible: !importBusy && !saving }} />
     <View style={{ flex: 1, display: importOpen ? 'none' : 'flex' }}>
     <FlatList ref={listRef} data={visibleItems} keyExtractor={(item) => item.id} contentContainerStyle={styles.container}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets
       ListHeaderComponent={<View>
       <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={2}>{deck.name}</Text>
-      <Text style={styles.language}>{languageName(deck.targetLanguage)}</Text>
+      <Text style={styles.language}>{languageName(deck.targetLanguage, locale)}</Text>
       {items.length > 0 && <View style={styles.reviewModes}>
-        <Button title="Интервальное повторение" align="start" onPress={() => onReview('spaced')} disabled={saving} />
+        <Button title={t("Spaced repetition")} align="start" onPress={() => onReview('spaced')} disabled={saving} />
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: extraModesOpen }}
           onPress={() => setExtraModesOpen((open) => !open)}
           style={({ pressed }) => [styles.disclosure, pressed && styles.pressed]}>
-          <Text style={styles.disclosureLabel}>Другие режимы</Text>
+          <Text style={styles.disclosureLabel}>{t("Other modes")}</Text>
           <Host matchContents pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <Icon name={extraModesOpen ? 'chevron.up' : 'chevron.down'} size={14} color={colors.primaryDark} />
           </Host>
         </Pressable>
         {extraModesOpen && <>
-          <Button title="Повторить все карточки" variant="secondary" align="start" onPress={() => onReview('practice')} disabled={saving} />
+          <Button title={t("Review all cards")} variant="secondary" align="start" onPress={() => onReview('practice')} disabled={saving} />
           <QuizLaunchRow deckId={deck.id} onStart={onQuiz} disabled={saving} />
-          <Button title="Заполни пропуск" variant="secondary" align="start" onPress={onCloze} disabled={saving} />
+          <Button title={t("Fill in the blank")} variant="secondary" align="start" onPress={onCloze} disabled={saving} />
         </>}
       </View>}
-      <Text style={styles.label} accessibilityRole="header">Слова</Text>
-      {!loading && !loadError && items.length === 0 && <Text style={styles.hint}>Добавьте первое слово или импортируйте список, чтобы начать повторение.</Text>}
+      <Text style={styles.label} accessibilityRole="header">{t("Words")}</Text>
+      {!loading && !loadError && items.length === 0 && <Text style={styles.hint}>{t("Add your first word or import a list to start reviewing.")}</Text>}
       {!formOpen && <View style={styles.deckActions}>
-        <Button title="Добавить слово" variant={items.length ? 'secondary' : 'primary'} onPress={() => setFormOpen(true)} disabled={loading || saving || loadError} />
+        <Button title={t("Add word")} variant={items.length ? 'secondary' : 'primary'} onPress={() => setFormOpen(true)} disabled={loading || saving || loadError} />
         <View style={styles.wordTools}>
-          <Button title="Импорт слов" variant="text" onPress={() => setImportOpen(true)} disabled={loading || saving || loadError} style={styles.toolButton} />
-          {onFindExamples && items.length > 0 && <Button title="Подобрать примеры" variant="text" onPress={onFindExamples} disabled={saving} style={styles.toolButton} />}
+          <Button title={t("Import words")} variant="text" onPress={() => setImportOpen(true)} disabled={loading || saving || loadError} style={styles.toolButton} />
+          {onFindExamples && items.length > 0 && <Button title={t("Find examples")} variant="text" onPress={onFindExamples} disabled={saving} style={styles.toolButton} />}
         </View>
       </View>}
-      {formOpen && <View style={styles.form}><Text style={styles.label}>{editingId ? 'Редактировать слово' : 'Добавить слово'}</Text>
-      <Text style={styles.fieldLabel}>Слово *</Text><TextInput accessibilityLabel="Слово или выражение, обязательное поле" style={styles.input} value={text} onChangeText={setText} editable={!saving} />
-      <Text style={styles.fieldLabel}>Перевод *</Text><TextInput accessibilityLabel="Перевод, обязательное поле" style={styles.input} value={translation} onChangeText={setTranslation} editable={!saving} />
-      <Text style={styles.fieldLabel}>Чтение</Text><TextInput accessibilityLabel="Чтение" style={styles.input} value={reading} onChangeText={setReading} editable={!saving} />
-      <Text style={styles.fieldLabel}>Комментарий</Text><TextInput accessibilityLabel="Комментарий" style={styles.input} value={note} onChangeText={setNote} editable={!saving} />
-      <Text style={styles.fieldLabel}>Другие допустимые ответы</Text><TextInput accessibilityLabel="Другие допустимые ответы" style={styles.input} placeholder="По одному на строку" value={alternatives} onChangeText={setAlternatives} editable={!saving} multiline />
+      {formOpen && <View style={styles.form}><Text style={styles.label}>{editingId ? t("Edit word") : t("Add word")}</Text>
+      <Text style={styles.fieldLabel}>{t("Word *")}</Text><TextInput accessibilityLabel={t("Word or phrase, required")} style={styles.input} value={text} onChangeText={setText} editable={!saving} />
+      <Text style={styles.fieldLabel}>{t("Translation *")}</Text><TextInput accessibilityLabel={t("Translation, required")} style={styles.input} value={translation} onChangeText={setTranslation} editable={!saving} />
+      <Text style={styles.fieldLabel}>{t("Reading")}</Text><TextInput accessibilityLabel={t("Reading")} style={styles.input} value={reading} onChangeText={setReading} editable={!saving} />
+      <Text style={styles.fieldLabel}>{t("Note")}</Text><TextInput accessibilityLabel={t("Note")} style={styles.input} value={note} onChangeText={setNote} editable={!saving} />
+      <Text style={styles.fieldLabel}>{t("Other accepted answers")}</Text><TextInput accessibilityLabel={t("Other accepted answers")} style={styles.input} placeholder={t("One per line")} value={alternatives} onChangeText={setAlternatives} editable={!saving} multiline />
       {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
-      <Button title={saving ? 'Сохраняем…' : editingId ? 'Сохранить изменения' : 'Добавить слово'} onPress={createWord} disabled={loading || loadError} busy={saving} style={styles.mainButton} />
-      <Pressable style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={() => { setEditingId(null); setText(''); setTranslation(''); setReading(''); setNote(''); setAlternatives(''); setError(null); setFormOpen(false); }} disabled={saving}><Text style={styles.action}>Отменить</Text></Pressable></View>}
+      <Button title={saving ? t("Saving…") : editingId ? t("Save changes") : t("Add word")} onPress={createWord} disabled={loading || loadError} busy={saving} style={styles.mainButton} />
+      <Pressable style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={() => { setEditingId(null); setText(''); setTranslation(''); setReading(''); setNote(''); setAlternatives(''); setError(null); setFormOpen(false); }} disabled={saving}><Text style={styles.action}>{t("Cancel editing")}</Text></Pressable></View>}
       {error && !formOpen && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
-      {items.length > 0 && <TextInput accessibilityLabel="Поиск по словам" style={styles.input} placeholder="Поиск по словам" placeholderTextColor={colors.muted} value={query} onChangeText={setQuery} clearButtonMode="while-editing" />}
+      {items.length > 0 && <TextInput accessibilityLabel={t("Search words")} style={styles.input} placeholder={t("Search words")} placeholderTextColor={colors.muted} value={query} onChangeText={setQuery} clearButtonMode="while-editing" />}
       </View>}
-      ListEmptyComponent={loading ? <Text style={styles.hint}>Загружаем слова…</Text> : loadError ? <>
-        <Text style={styles.error} accessibilityRole="alert">Не удалось загрузить слова.</Text>
-        <Button title="Повторить загрузку" variant="text" onPress={() => setLoadAttempt((value) => value + 1)} />
-      </> : items.length > 0 ? <Text style={styles.hint}>Ничего не найдено.</Text> : undefined}
+      ListEmptyComponent={loading ? <Text style={styles.hint}>{t("Loading words…")}</Text> : loadError ? <>
+        <Text style={styles.error} accessibilityRole="alert">{t("Couldn’t load words.")}</Text>
+        <Button title={t("Try loading again")} variant="text" onPress={() => setLoadAttempt((value) => value + 1)} />
+      </> : items.length > 0 ? <Text style={styles.hint}>{t("No matches.")}</Text> : undefined}
       renderItem={({ item }) => (
         <View style={styles.word} key={item.id}>
           <Text style={styles.wordText}>{item.text} — {item.translation}</Text>
           {item.reading && <Text style={styles.hint}>{item.reading}</Text>}
           {item.meaningNote && <Text style={styles.hint}>{item.meaningNote}</Text>}
           <View style={styles.actions}>
-            <Pressable style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={() => edit(item)} disabled={saving}><Text style={styles.action}>Изменить</Text></Pressable>
-            <Pressable style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={() => confirmRemove(item)} disabled={saving}><Text style={[styles.action, styles.errorAction]}>Удалить</Text></Pressable>
-            <Pressable style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" accessibilityState={{ expanded: examplesFor === item.id }} onPress={() => setExamplesFor(examplesFor === item.id ? null : item.id)}><Text style={styles.action}>{examplesFor === item.id ? 'Скрыть материалы' : 'Материалы'}</Text></Pressable>
+            <Pressable style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={() => edit(item)} disabled={saving}><Text style={styles.action}>{t("Edit")}</Text></Pressable>
+            <Pressable style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={() => confirmRemove(item)} disabled={saving}><Text style={[styles.action, styles.errorAction]}>{t("Delete")}</Text></Pressable>
+            <Pressable style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" accessibilityState={{ expanded: examplesFor === item.id }} onPress={() => setExamplesFor(examplesFor === item.id ? null : item.id)}><Text style={styles.action}>{examplesFor === item.id ? t("Hide materials") : t("Materials")}</Text></Pressable>
           </View>
           {examplesFor === item.id && <><WordImage wordId={item.id} revision={exampleRevisions[item.id] ?? 0} onChanged={() => setExampleRevisions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 }))} /><Examples wordId={item.id} word={item.text} language={deck.targetLanguage} revision={exampleRevisions[item.id] ?? 0} onChanged={() => setExampleRevisions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 }))} draft={drafts[item.id] ?? { text: '', translation: '' }} onDraftChange={(draft) => setDrafts((current) => ({ ...current, [item.id]: draft }))} onSaved={(saved) => { setExampleRevisions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 })); setDrafts((current) => {
             const draft = current[item.id];

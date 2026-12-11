@@ -1,3 +1,4 @@
+import { t } from '../i18n/messages';
 import { randomUUID } from 'expo-crypto';
 import { createGapMatcher, type ClozeGap } from '../cloze/cloze-gap';
 import type { DeckExample, Example } from '../vocabulary/example';
@@ -42,12 +43,12 @@ export const examplesRepository = {
   },
   async create(wordId: string, text: string, translation: string): Promise<Example> {
     const value = text.trim();
-    if (!value) throw new Error('Введите текст примера.');
+    if (!value) throw new Error(t("Enter an example sentence."));
     const example = { id: randomUUID(), text: value, translation: translation.trim() || null, gap: null };
     const db = await getDatabase();
     const result = await db.runAsync(`INSERT INTO examples (id, vocabulary_id, text, translation)
       SELECT ?, id, ?, ? FROM vocabulary_items WHERE id = ? AND deleted_at IS NULL`, example.id, example.text, example.translation, wordId);
-    if (result.changes !== 1) throw new Error('Слово не найдено.');
+    if (result.changes !== 1) throw new Error(t("Word not found."));
     return example;
   },
   async setGap(word: { id: string; text: string }, example: Example, gap: ClozeGap | null, language: string): Promise<void> {

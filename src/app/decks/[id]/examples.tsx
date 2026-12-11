@@ -1,3 +1,4 @@
+import { useTranslation } from '../../../i18n/use-translation';
 import { useState } from 'react';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
@@ -8,6 +9,7 @@ import { useDeck } from '../../../navigation/use-deck';
 import { spacing } from '../../../theme';
 
 export default function DeckExamplesRoute() {
+  const t = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { deck, loading, error } = useDeck(id);
   const router = useRouter();
@@ -15,7 +17,7 @@ export default function DeckExamplesRoute() {
   usePreventRemove(busy, () => {});
 
   if (!deck || !supportsKoreanExamples(deck)) return <Text style={{ padding: spacing.screen }}>
-    {loading ? 'Загружаем колоду…' : error ? 'Не удалось загрузить колоду.' : 'Подбор недоступен для этой колоды.'}
+    {loading ? t("Loading deck…") : error ? t("Couldn’t load the deck.") : t("Example suggestions are unavailable for this deck.")}
   </Text>;
 
   return <>

@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 import Button from '../components/Button';
@@ -11,6 +12,7 @@ import { countReadyExamples, saveKoreanExamples, searchKoreanExamples, type Sear
 type Props = { deck: Deck; onBusyChange: (busy: boolean) => void; onClose: () => void; onOpenSettings: () => void };
 
 export default function SuggestionsScreen({ deck, onBusyChange, onClose, onOpenSettings }: Props) {
+  const t = useTranslation();
   const [corpus, setCorpus] = useState<'checking' | 'missing' | 'ready' | 'unreadable'>('checking');
   const [downloadPercent, setDownloadPercent] = useState<number | null>(null);
   const [status, setStatus] = useState('');
@@ -41,26 +43,26 @@ export default function SuggestionsScreen({ deck, onBusyChange, onClose, onOpenS
   }
 
   async function findExamples(withKiwi: boolean) {
-    setStatus('Готовим поиск…');
+    setStatus(t("Preparing search…"));
     if (withKiwi) await prepareKiwiModel(setStatus);
     const next = await searchKoreanExamples(deck, withKiwi ? result : undefined, (done, total) => {
-      if (done === total || done % 10 === 0) setStatus(`Проверяем слова… ${done} из ${total}`);
+      if (done === total || done % 10 === 0) setStatus(t("Checking words… {done} of {total}", { done, total }));
     });
     setReady(await countReadyExamples(deck, next.suggestions));
     setResult(next);
   }
 
   function downloadAndSearch() {
-    void run('Скачиваем данные…', 'Не удалось подобрать примеры. Попробуйте ещё раз.', async () => {
+    void run(t("Downloading data…"), t("Couldn’t find examples. Try again."), async () => {
       setDownloadPercent(0);
       try {
         await installCorpus((percent) => {
           setDownloadPercent(percent);
-          if (percent === null) setStatus('Проверяем скачанные данные…');
+          if (percent === null) setStatus(t("Checking downloaded data…"));
         });
       } catch (reason) {
         console.error(reason);
-        setError('Не удалось скачать данные для подбора. Проверьте интернет и попробуйте ещё раз.');
+        setError(t("Couldn’t download the example data. Check your connection and try again."));
         return;
       }
       setCorpus('ready');
@@ -69,7 +71,7 @@ export default function SuggestionsScreen({ deck, onBusyChange, onClose, onOpenS
   }
 
   function search(withKiwi: boolean) {
-    void run('Готовим поиск…', 'Не удалось подобрать примеры. Попробуйте ещё раз.', () => findExamples(withKiwi));
+    void run(t("Preparing search…"), t("Couldn’t find examples. Try again."), () => findExamples(withKiwi));
   }
 
   const busy = Boolean(status);
@@ -79,43 +81,43 @@ export default function SuggestionsScreen({ deck, onBusyChange, onClose, onOpenS
     contentContainerStyle={styles.layout}
     ListHeaderComponent={<View style={styles.group}>
       {added !== undefined ? <>
-        <Text style={styles.heading} accessibilityRole="header">{added ? `Добавлено: ${added}` : 'Примеры уже не актуальны'}</Text>
-        <Text style={styles.body}>{added ? 'Примеры доступны в «Материалах» у слов.' : 'Слова или примеры изменились. Можно запустить подбор заново.'}</Text>
-        <Button title="Вернуться к колоде" onPress={onClose} />
+        <Text style={styles.heading} accessibilityRole="header">{added ? t("Added: {added}", { added }) : t("Suggestions are out of date")}</Text>
+        <Text style={styles.body}>{added ? t("Find your examples under Materials for each word.") : t("Words or examples have changed. Run the search again.")}</Text>
+        <Button title={t("Back to deck")} onPress={onClose} />
       </> : corpus === 'missing' ? <View style={styles.panel}>
-        <Text style={styles.heading} accessibilityRole="header">Примеры для этой колоды</Text>
+        <Text style={styles.heading} accessibilityRole="header">{t("Examples for this deck")}</Text>
         {remoteCorpus ? <>
-          <Text style={styles.body}>Для подбора нужно скачать корейские предложения ({formatMegabytes(remoteCorpus.size)}). Понадобится интернет. После загрузки точный поиск будет работать офлайн.</Text>
-          <Button title={error ? 'Повторить загрузку' : 'Скачать и подобрать'} busy={busy} onPress={downloadAndSearch} />
-        </> : <Text style={styles.error} accessibilityRole="alert">Скачивание данных пока недоступно.</Text>}
+          <Text style={styles.body}>{t("Download the Korean sentence collection ({size}) using an internet connection. Once downloaded, exact search works offline.", { size: formatMegabytes(remoteCorpus.size) })}</Text>
+          <Button title={error ? t("Try loading again") : t("Download and find examples")} busy={busy} onPress={downloadAndSearch} />
+        </> : <Text style={styles.error} accessibilityRole="alert">{t("Downloads are currently unavailable.")}</Text>}
       </View> : corpus === 'unreadable' ? <View style={styles.errorPanel}>
-        <Text style={styles.error} accessibilityRole="alert">Не удалось открыть скачанные данные. Удалите их в настройках и скачайте заново.</Text>
-        <Button title="Открыть настройки" variant="text" align="start" onPress={onOpenSettings} />
+        <Text style={styles.error} accessibilityRole="alert">{t("Couldn’t open the downloaded data. Delete it in Settings and download it again.")}</Text>
+        <Button title={t("Open settings")} variant="text" align="start" onPress={onOpenSettings} />
       </View> : corpus === 'ready' && !result ? <>
-        <Text style={styles.heading} accessibilityRole="header">Найдите примеры для слов</Text>
-        <Text style={styles.body}>Сначала ищем точные совпадения. Предложения можно просмотреть перед добавлением.</Text>
-        <Button title="Найти примеры" busy={busy} onPress={() => search(false)} />
+        <Text style={styles.heading} accessibilityRole="header">{t("Find examples for your words")}</Text>
+        <Text style={styles.body}>{t("Check exact matches first. You can preview the sentences before adding them.")}</Text>
+        <Button title={t("Find sentences")} busy={busy} onPress={() => search(false)} />
       </> : result ? <>
-        <Text style={styles.heading} accessibilityRole="header">{suggestions.length ? `Найдено примеров: ${suggestions.length}`
-          : result.eligible ? 'Подходящих примеров пока нет' : 'Нет слов для подбора'}</Text>
-        <Text style={styles.body}>{suggestions.length ? `Готовых заданий «Заполни пропуск»: ${ready}`
-          : result.eligible ? 'В корпусе пока нет подходящих совпадений для этих слов.' : 'Добавьте слова в колоду или проверьте примеры в «Материалах».'}</Text>
+        <Text style={styles.heading} accessibilityRole="header">{suggestions.length ? t("Examples found: {length}", { length: suggestions.length })
+          : result.eligible ? t("No matching examples yet") : t("No words to search for")}</Text>
+        <Text style={styles.body}>{suggestions.length ? t("Fill-in-the-blank exercises ready: {ready}", { ready })
+          : result.eligible ? t("The collection has no matching examples for these words yet.") : t("Add words to the deck or check their examples under Materials.")}</Text>
         {result.unresolved.length > 0 && <View style={styles.panel}>
-          <Text style={styles.body}>Для {result.unresolved.length} слов можно попробовать поиск по словарным формам.</Text>
-          <Button title={hasModel ? 'Искать по словарным формам' : `Скачать модель и продолжить · ${formatMegabytes(kiwiModelSize)}`}
+          <Text style={styles.body}>{t("Words to try with dictionary form search: {count}.", { count: result.unresolved.length })}</Text>
+          <Button title={hasModel ? t("Search by dictionary form") : t("Download model and continue · {kiwiModelSize}", { kiwiModelSize: formatMegabytes(kiwiModelSize) })}
             variant="secondary" busy={busy} onPress={() => search(true)} />
         </View>}
-        {suggestions.length > 0 && <Button title={`Добавить примеры · ${suggestions.length}`} busy={busy}
-          onPress={() => void run('Сохраняем примеры…', 'Не удалось сохранить примеры. Попробуйте ещё раз.', async () => {
+        {suggestions.length > 0 && <Button title={t("Add examples · {length}", { length: suggestions.length })} busy={busy}
+          onPress={() => void run(t("Saving examples…"), t("Couldn’t save examples. Try again."), async () => {
             setAdded(await saveKoreanExamples(deck, suggestions));
           })} />}
       </> : null}
       {downloadPercent !== null ? <View style={styles.download} accessibilityRole="progressbar"
-        accessibilityLabel="Скачиваем данные" accessibilityValue={{ min: 0, max: 100, now: downloadPercent }}>
-        <Text style={styles.body}>Скачиваем данные… {downloadPercent}%</Text>
+        accessibilityLabel={t("Downloading data")} accessibilityValue={{ min: 0, max: 100, now: downloadPercent }}>
+        <Text style={styles.body}>{t("Downloading data… {value}", { value: downloadPercent })}%</Text>
         <View style={styles.track}><View style={[styles.fill, { width: `${downloadPercent}%` }]} /></View>
-      </View> : (busy || corpus === 'checking') && <View style={styles.progress} accessibilityRole="progressbar" accessibilityLabel={status || 'Проверяем данные'}>
-        <ActivityIndicator color={colors.primary} /><Text style={styles.body} accessibilityLiveRegion="polite">{status || 'Проверяем данные…'}</Text>
+      </View> : (busy || corpus === 'checking') && <View style={styles.progress} accessibilityRole="progressbar" accessibilityLabel={status || t("Verifying data")}>
+        <ActivityIndicator color={colors.primary} /><Text style={styles.body} accessibilityLiveRegion="polite">{status || t("Verifying data…")}</Text>
       </View>}
       {error ? <View style={styles.errorPanel}><Text style={styles.error} accessibilityRole="alert">{error}</Text></View> : null}
     </View>}

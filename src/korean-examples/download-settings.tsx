@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import Button from '../components/Button';
@@ -6,6 +7,7 @@ import { deleteCorpus, formatMegabytes, getCorpusInfo } from './corpus';
 import { deleteKiwiModel, getKiwiModelSize } from './kiwi-model';
 
 export default function KoreanDownloadSettings({ disabled, onBusyChange }: { disabled: boolean; onBusyChange: (busy: boolean) => void }) {
+  const t = useTranslation();
   const [corpus, setCorpus] = useState<Awaited<ReturnType<typeof getCorpusInfo>>>();
   const [corpusError, setCorpusError] = useState(false);
   const [model, setModel] = useState(getKiwiModelSize);
@@ -34,10 +36,10 @@ export default function KoreanDownloadSettings({ disabled, onBusyChange }: { dis
 
   function confirmDelete(type: 'corpus' | 'kiwi') {
     const isCorpus = type === 'corpus';
-    Alert.alert(isCorpus ? 'Удалить данные для подбора?' : 'Удалить модель Kiwi?',
-      isCorpus ? 'Добавленные примеры останутся в колодах.' : 'Для нового поиска по словарным формам модель можно скачать снова.', [
-        { text: 'Отмена', style: 'cancel' },
-        { text: 'Удалить', style: 'destructive', onPress: () => run(async () => {
+    Alert.alert(isCorpus ? t("Delete example data?") : t("Delete the Kiwi model?"),
+      isCorpus ? t("Saved examples will stay in your decks.") : t("You can download the model again to search by dictionary form."), [
+        { text: t("Cancel"), style: 'cancel' },
+        { text: t("Delete"), style: 'destructive', onPress: () => run(async () => {
           if (isCorpus) {
             deleteCorpus();
             setCorpus(null);
@@ -46,25 +48,25 @@ export default function KoreanDownloadSettings({ disabled, onBusyChange }: { dis
             await deleteKiwiModel();
             setModel(null);
           }
-        }, 'Не удалось удалить загрузку.') },
+        }, t("Couldn’t delete the download.")) },
       ]);
   }
 
   return <View style={styles.section}>
-    <Text style={styles.heading} accessibilityRole="header" maxFontSizeMultiplier={2}>Корейские примеры</Text>
+    <Text style={styles.heading} accessibilityRole="header" maxFontSizeMultiplier={2}>{t("Korean examples")}</Text>
     <View style={styles.card}>
-      <Text style={styles.label}>Данные для подбора</Text>
-      <Text style={styles.caption}>{corpusError ? 'Не удалось открыть скачанные данные.' : corpus === undefined ? 'Проверяем…' : corpus
-        ? `Скачаны · ${formatMegabytes(corpus.size)}` : 'Скачиваются при первом подборе примеров в колоде.'}</Text>
-      {(corpus || corpusError) && <Button title="Удалить данные" variant="destructive" align="start" disabled={disabled}
+      <Text style={styles.label}>{t("Example data")}</Text>
+      <Text style={styles.caption}>{corpusError ? t("Couldn’t open the downloaded data.") : corpus === undefined ? t("Checking…") : corpus
+        ? t("Downloaded · {size}", { size: formatMegabytes(corpus.size) }) : t("Downloaded the first time you find examples for a deck.")}</Text>
+      {(corpus || corpusError) && <Button title={t("Delete data")} variant="destructive" align="start" disabled={disabled}
         onPress={() => confirmDelete('corpus')} />}
     </View>
     <View style={styles.card}>
-      <Text style={styles.label}>Поиск по словарным формам</Text>
-      <Text style={styles.caption}>{model !== null ? `Модель Kiwi скачана · ${formatMegabytes(model)}` : 'Модель Kiwi скачивается при расширенном поиске примеров.'}</Text>
-      {model !== null && <Button title="Удалить модель Kiwi" variant="destructive" align="start" disabled={disabled} onPress={() => confirmDelete('kiwi')} />}
+      <Text style={styles.label}>{t("Dictionary form search")}</Text>
+      <Text style={styles.caption}>{model !== null ? t("Kiwi model downloaded · {model}", { model: formatMegabytes(model) }) : t("The Kiwi model downloads when you first search by dictionary form.")}</Text>
+      {model !== null && <Button title={t("Delete Kiwi model")} variant="destructive" align="start" disabled={disabled} onPress={() => confirmDelete('kiwi')} />}
     </View>
-    {disabled && pending.current && <Text style={styles.caption} accessibilityLiveRegion="polite">Обновляем загрузки…</Text>}
+    {disabled && pending.current && <Text style={styles.caption} accessibilityLiveRegion="polite">{t("Refreshing downloads…")}</Text>}
     {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
   </View>;
 }

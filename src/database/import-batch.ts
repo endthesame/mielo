@@ -1,12 +1,13 @@
+import { t } from '../i18n/messages';
 import type { SQLiteDatabase, SQLiteStatement } from 'expo-sqlite';
 import { createEmptyCard } from 'ts-fsrs';
 import { importWordKey, MAX_IMPORT_ROWS, type ImportRow } from '../vocabulary/import/parse-import';
 
 // Called inside a transaction. Recheck the deck and duplicates immediately before writing.
 export async function insertImportBatch(tx: SQLiteDatabase, deckId: string, rows: ImportRow[], createId: () => string, now: Date): Promise<{ added: number; skipped: number }> {
-  if (!deckId || rows.length === 0 || rows.length > MAX_IMPORT_ROWS) throw new Error('Недопустимое количество записей.');
+  if (!deckId || rows.length === 0 || rows.length > MAX_IMPORT_ROWS) throw new Error(t("Invalid number of entries."));
   const deck = await tx.getFirstAsync<{ id: string }>('SELECT id FROM decks WHERE id = ? AND deleted_at IS NULL', deckId);
-  if (!deck) throw new Error('Колода не найдена.');
+  if (!deck) throw new Error(t("Deck not found."));
   const existing = await tx.getAllAsync<{ text: string }>('SELECT text FROM vocabulary_items WHERE deck_id = ? AND deleted_at IS NULL', deckId);
   const seen = new Set(existing.map((item) => importWordKey(item.text)));
   const statements: SQLiteStatement[] = [];
@@ -25,7 +26,7 @@ export async function insertImportBatch(tx: SQLiteDatabase, deckId: string, rows
     const state = JSON.stringify(createEmptyCard(now));
     for (const row of rows) {
       const text = row.text.trim(), translation = row.translation.trim();
-      if (!text || !translation) throw new Error(`Строка ${row.line}: слово и перевод обязательны.`);
+      if (!text || !translation) throw new Error(t("Row {line}: a word and translation are required.", { line: row.line }));
       const key = importWordKey(text);
       if (seen.has(key)) { skipped++; continue; }
       seen.add(key);

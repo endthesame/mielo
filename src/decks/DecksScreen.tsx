@@ -1,4 +1,6 @@
-import { useCallback, useRef, useState } from 'react';
+import { t } from '../i18n/messages';
+import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Deck, DeckRepository } from './deck';
 import { colors, spacing, radius, fontSize } from '../theme';
@@ -9,6 +11,10 @@ import { loadDeckCounts, type DeckCounts } from './deck-counts';
 import { useFocusEffect } from 'expo-router';
 
 export default function DecksScreen({ repository, onOpenDeck }: { repository: DeckRepository; onOpenDeck: (deck: Deck) => void }) {
+  const t = useTranslation();
+  const locale = useInterfaceLanguage();
+  const options = useMemo(() => languages.map(({ code }) => ({ code, name: languageName(code, locale) }))
+    .sort((left, right) => left.name.localeCompare(right.name, locale)), [locale]);
   const [decks, setDecks] = useState<Deck[]>([]);
   const [counts, setCounts] = useState<Record<string, DeckCounts>>({});
   const [listError, setListError] = useState(false);
@@ -44,12 +50,12 @@ export default function DecksScreen({ repository, onOpenDeck }: { repository: De
   async function createDeck() {
     if (savingRef.current || loading) return;
     if (!name.trim()) {
-      setError('Введите название колоды.');
+      setError(t("Enter a deck name."));
       return;
     }
     const targetLanguage = language === 'other' ? normalizeLanguageCode(customLanguage) : language;
     if (!editingId && !targetLanguage) {
-      setError('Введите код языка из двух или трёх латинских букв.');
+      setError(t("Enter a two- or three-letter language code."));
       return;
     }
     savingRef.current = true;
@@ -64,7 +70,7 @@ export default function DecksScreen({ repository, onOpenDeck }: { repository: De
       setFormOpen(false);
     } catch (err) {
       console.error('Failed to create deck:', err);
-      setError('Не удалось сохранить колоду. Попробуйте ещё раз.');
+      setError(t("Couldn’t save the deck. Try again."));
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -72,9 +78,9 @@ export default function DecksScreen({ repository, onOpenDeck }: { repository: De
   }
 
   function confirmRemove(deck: Deck) {
-    Alert.alert('Удалить колоду?', `«${deck.name}» и все её слова будут удалены.`, [
-      { text: 'Отмена', style: 'cancel' },
-      { text: 'Удалить', style: 'destructive', onPress: async () => {
+    Alert.alert(t("Delete deck?"), t("“{name}” and all its words will be deleted.", { name: deck.name }), [
+      { text: t("Cancel"), style: 'cancel' },
+      { text: t("Delete"), style: 'destructive', onPress: async () => {
         if (savingRef.current) return;
         savingRef.current = true; setSaving(true);
         try {
@@ -82,7 +88,7 @@ export default function DecksScreen({ repository, onOpenDeck }: { repository: De
           setDecks((current) => current.filter((item) => item.id !== deck.id));
           if (editingId === deck.id) { setEditingId(null); setName(''); }
           setError(null);
-        } catch (err) { console.error('Failed to remove deck:', err); setError('Не удалось удалить колоду.'); }
+        } catch (err) { console.error('Failed to remove deck:', err); setError(t("Couldn’t delete the deck.")); }
         finally { savingRef.current = false; setSaving(false); }
       } },
     ]);
@@ -90,49 +96,49 @@ export default function DecksScreen({ repository, onOpenDeck }: { repository: De
 
   return (
     <View style={styles.container}>
-      {!formOpen && <Button title="Создать колоду" onPress={() => setFormOpen(true)} style={styles.createButton} />}
-      {formOpen && <View style={styles.form}><Text style={styles.label}>{editingId ? 'Переименовать колоду' : 'Новая колода'}</Text>
-      <TextInput accessibilityLabel="Название колоды" style={styles.input} placeholder="Название колоды" value={name} onChangeText={setName} editable={!saving} />
-      {!editingId && <><Text style={styles.label}>Язык изучения</Text>
+      {!formOpen && <Button title={t("Create deck")} onPress={() => setFormOpen(true)} style={styles.createButton} />}
+      {formOpen && <View style={styles.form}><Text style={styles.label}>{editingId ? t("Rename deck") : t("New deck")}</Text>
+      <TextInput accessibilityLabel={t("Deck name")} style={styles.input} placeholder={t("Deck name")} value={name} onChangeText={setName} editable={!saving} />
+      {!editingId && <><Text style={styles.label}>{t("Language to learn")}</Text>
       <View style={styles.picker}><Host matchContents colorScheme="light"><Picker selectedValue={language} onValueChange={setLanguage} enabled={!saving}>
-        {languages.map((item) => <Picker.Item key={item.code} label={item.name} value={item.code} />)}
-        <Picker.Item label="Другой язык (указать код)" value="other" />
+        {options.map((item) => <Picker.Item key={item.code} label={item.name} value={item.code} />)}
+        <Picker.Item label={t("Other language (enter code)")} value="other" />
       </Picker></Host></View>
-      {language === 'other' && <><Text style={styles.label}>Код языка</Text><Text style={styles.hint}>Введите двухбуквенный код ISO 639-1, а если его нет — трёхбуквенный код ISO 639-3.</Text><TextInput style={styles.input} value={customLanguage} onChangeText={setCustomLanguage} autoCapitalize="none" autoCorrect={false} placeholder="Например, sco" maxLength={3} editable={!saving} /></>}
-      <Text style={styles.hint}>Язык перевода: русский</Text></>}
-      <Button title={saving ? 'Сохраняем…' : editingId ? 'Сохранить название' : 'Создать колоду'} onPress={createDeck} disabled={loading} busy={saving} style={styles.createButton} />
-      <Pressable style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={() => { setEditingId(null); setName(''); setError(null); setFormOpen(false); }} disabled={saving}><Text style={styles.link}>Отменить</Text></Pressable></View>}
+      {language === 'other' && <><Text style={styles.label}>{t("Language code")}</Text><Text style={styles.hint}>{t("Enter the two-letter ISO 639-1 code or, if unavailable, the three-letter ISO 639-3 code.")}</Text><TextInput style={styles.input} value={customLanguage} onChangeText={setCustomLanguage} autoCapitalize="none" autoCorrect={false} placeholder={t("For example, sco")} maxLength={3} editable={!saving} /></>}
+      <Text style={styles.hint}>{t("Translation language: Russian")}</Text></>}
+      <Button title={saving ? t("Saving…") : editingId ? t("Save name") : t("Create deck")} onPress={createDeck} disabled={loading} busy={saving} style={styles.createButton} />
+      <Pressable style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={() => { setEditingId(null); setName(''); setError(null); setFormOpen(false); }} disabled={saving}><Text style={styles.link}>{t("Cancel editing")}</Text></Pressable></View>}
       {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
-      {listError && <><Text style={styles.error} accessibilityRole="alert">Не удалось загрузить колоды.</Text><Button title="Повторить" variant="text" onPress={() => setLoadAttempt((value) => value + 1)} /></>}
-      {loading ? <Text style={styles.hint}>Загружаем колоды…</Text> : decks.length === 0 && !formOpen && !listError ? (
-        <View style={styles.empty}><View style={styles.emptyMark}><Host matchContents pointerEvents="none"><Icon name="rectangle.stack" color={colors.primaryDark} size={27} /></Host></View><Text style={styles.emptyTitle}>Здесь появятся ваши колоды</Text><Text style={styles.hint}>Создайте первую и добавьте слова для изучения.</Text></View>
+      {listError && <><Text style={styles.error} accessibilityRole="alert">{t("Couldn’t load decks.")}</Text><Button title={t("Try again")} variant="text" onPress={() => setLoadAttempt((value) => value + 1)} /></>}
+      {loading ? <Text style={styles.hint}>{t("Loading decks…")}</Text> : decks.length === 0 && !formOpen && !listError ? (
+        <View style={styles.empty}><View style={styles.emptyMark}><Host matchContents pointerEvents="none"><Icon name="rectangle.stack" color={colors.primaryDark} size={27} /></Host></View><Text style={styles.emptyTitle}>{t("Your decks will appear here")}</Text><Text style={styles.hint}>{t("Create your first deck and add words to study.")}</Text></View>
       ) : !formOpen && decks.map((deck) => (
         <View key={deck.id} style={styles.deckCard}>
-          <Pressable style={({ pressed }) => pressed && styles.pressed} onPress={() => onOpenDeck(deck)} accessibilityRole="button" accessibilityLabel={`Открыть колоду ${deck.name}. Всего слов: ${countLabel(counts[deck.id]?.words)}. К повторению: ${countLabel(counts[deck.id]?.due)}`}>
-            <View style={styles.deckHeader}><View style={styles.deckMark}><Host matchContents pointerEvents="none"><Icon name="rectangle.stack" size={19} color={colors.primaryDark} /></Host></View><Text style={styles.deckLanguage} maxFontSizeMultiplier={2}>{languageName(deck.targetLanguage)}</Text></View>
+          <Pressable style={({ pressed }) => pressed && styles.pressed} onPress={() => onOpenDeck(deck)} accessibilityRole="button" accessibilityLabel={t("Open {name}. Total words: {words}. Due: {due}", { name: deck.name, words: countLabel(counts[deck.id]?.words), due: countLabel(counts[deck.id]?.due) })}>
+            <View style={styles.deckHeader}><View style={styles.deckMark}><Host matchContents pointerEvents="none"><Icon name="rectangle.stack" size={19} color={colors.primaryDark} /></Host></View><Text style={styles.deckLanguage} maxFontSizeMultiplier={2}>{languageName(deck.targetLanguage, locale)}</Text></View>
             <Text style={styles.deck}>{deck.name}</Text>
             <View style={styles.stats}>
-              <Text style={styles.dueText}>Всего слов: {countLabel(counts[deck.id]?.words)}</Text>
+              <Text style={styles.dueText}>{t("Total words: {value}", { value: countLabel(counts[deck.id]?.words) })}</Text>
               <View style={styles.dueRow}>
                 {(counts[deck.id]?.due ?? 0) > 0 && <View style={styles.dueDot} />}
-                <Text style={[styles.dueText, styles.dueCount]}>К повторению: {countLabel(counts[deck.id]?.due)}</Text>
+                <Text style={[styles.dueText, styles.dueCount]}>{t("Due: {value}", { value: countLabel(counts[deck.id]?.due) })}</Text>
               </View>
             </View>
           </Pressable>
           <View style={styles.actions}>
-            <Pressable style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Переименовать колоду ${deck.name}`} disabled={saving} onPress={() => { setEditingId(deck.id); setFormOpen(true); setName(deck.name); setError(null); }}><Host matchContents pointerEvents="none"><Icon name="pencil" size={18} color={colors.muted} /></Host></Pressable>
-            <Pressable style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Удалить колоду ${deck.name}`} disabled={saving} onPress={() => confirmRemove(deck)}><Host matchContents pointerEvents="none"><Icon name="trash" size={18} color={colors.muted} /></Host></Pressable>
+            <Pressable style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t("Rename {name}", { name: deck.name })} disabled={saving} onPress={() => { setEditingId(deck.id); setFormOpen(true); setName(deck.name); setError(null); }}><Host matchContents pointerEvents="none"><Icon name="pencil" size={18} color={colors.muted} /></Host></Pressable>
+            <Pressable style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t("Delete {name}", { name: deck.name })} disabled={saving} onPress={() => confirmRemove(deck)}><Host matchContents pointerEvents="none"><Icon name="trash" size={18} color={colors.muted} /></Host></Pressable>
           </View>
         </View>
       ))}
       {!loading && !listError && !formOpen && decks.some((deck) => counts[deck.id]?.due === null || counts[deck.id]?.words === null) &&
-        <Button title="Обновить счётчики" variant="text" onPress={() => setLoadAttempt((value) => value + 1)} />}
+        <Button title={t("Refresh counts")} variant="text" onPress={() => setLoadAttempt((value) => value + 1)} />}
     </View>
   );
 }
 
 function countLabel(count: number | null | undefined): string {
-  return count === undefined ? 'загрузка…' : count === null ? 'недоступно' : String(count);
+  return count === undefined ? t("loading…") : count === null ? t("unavailable") : String(count);
 }
 
 const styles = StyleSheet.create({

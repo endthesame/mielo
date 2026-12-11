@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/use-translation';
 import { Host, Icon } from '@expo/ui';
 import { Platform, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { Link, Stack, useRouter } from 'expo-router';
@@ -8,7 +9,7 @@ import { colors, fontSize } from '../../theme';
 export default function DecksRoute() {
   const router = useRouter();
   return <>
-    <Stack.Screen options={{ headerRight: SettingsLink }} />
+    <Stack.Screen options={{ headerRight: () => <SettingsLink /> }} />
     <ScrollView contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
       <DecksScreen repository={deckRepository} onOpenDeck={(deck) => router.push({ pathname: '/decks/[id]', params: { id: deck.id } })} />
@@ -17,14 +18,15 @@ export default function DecksRoute() {
 }
 
 function SettingsLink() {
+  const t = useTranslation();
   return <Link href="/settings" asChild>
-    <Pressable accessibilityRole="button" accessibilityLabel="Настройки"
+    <Pressable accessibilityRole="button" accessibilityLabel={t("Settings")}
       style={({ pressed }) => [styles.settings, pressed && styles.pressed]}>
       {Platform.OS === 'ios' ? (
         <Host matchContents pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Icon name="gearshape" size={22} color={colors.primaryDark} />
         </Host>
-      ) : <Text style={styles.label} maxFontSizeMultiplier={1.5}>Настройки</Text>}
+      ) : <Text style={styles.label} maxFontSizeMultiplier={1.5}>{t("Settings")}</Text>}
     </Pressable>
   </Link>;
 }

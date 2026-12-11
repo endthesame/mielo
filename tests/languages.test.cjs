@@ -8,7 +8,7 @@ test('языки приложения не ограничиваются моде
   assert.ok(languages.some(({ code }) => code === 'ko'));
   assert.ok(languages.some(({ code }) => code === 'ja'));
   assert.ok(languages.some(({ code }) => code === 'eo'));
-  assert.equal(languageName('ko'), 'корейский');
+  assert.equal(languageName('ko', 'ru'), 'корейский');
   assert.equal(languageName('sco'), 'sco');
   assert.equal(normalizeLanguageCode(' SCO '), 'sco');
   assert.equal(normalizeLanguageCode('no!'), null);

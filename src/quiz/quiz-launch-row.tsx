@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/use-translation';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -10,6 +11,7 @@ import { defaultQuizMode, getQuizMode, setQuizMode } from './quiz-preferences';
 type Props = { deckId: string; onStart: () => void; disabled?: boolean };
 
 export default function QuizLaunchRow({ deckId, onStart, disabled }: Props) {
+  const t = useTranslation();
   const [mode, setMode] = useState<QuizMode>(defaultQuizMode);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -24,7 +26,7 @@ export default function QuizLaunchRow({ deckId, onStart, disabled }: Props) {
       if (active) setMode(value);
     }).catch((err) => {
       console.error('Failed to load quiz direction:', err);
-      if (active) setError('Не удалось загрузить направление.');
+      if (active) setError(t("Couldn’t load the practice direction."));
     }).finally(() => {
       if (active) setLoading(false);
     });
@@ -41,7 +43,7 @@ export default function QuizLaunchRow({ deckId, onStart, disabled }: Props) {
       setMode(value);
     } catch (err) {
       console.error('Failed to save quiz direction:', err);
-      setError('Не удалось сохранить направление. Попробуйте ещё раз.');
+      setError(t("Couldn’t save the direction. Try again."));
     } finally {
       writePending.current = false;
       setSaving(false);
@@ -52,7 +54,7 @@ export default function QuizLaunchRow({ deckId, onStart, disabled }: Props) {
   return (
     <View style={styles.container}>
       <View style={styles.row}>
-        <Button title="Выбор ответа" variant="secondary" align="start" disabled={inactive} style={styles.launch} onPress={onStart} />
+        <Button title={t("Multiple choice")} variant="secondary" align="start" disabled={inactive} style={styles.launch} onPress={onStart} />
         <View style={styles.direction}>
           <View pointerEvents="none" style={styles.divider} />
           <QuizDirectionMenu compact value={mode} disabled={inactive}

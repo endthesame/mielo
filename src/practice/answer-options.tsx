@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/use-translation';
 import { Host, Icon } from '@expo/ui';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, fontSize, radius, spacing } from '../theme';
@@ -10,6 +11,7 @@ type Props = {
 };
 
 export default function AnswerOptions({ options, answerKey, selected, onChoose }: Props) {
+  const t = useTranslation();
   const answered = selected !== undefined;
   const nativeMarks = Platform.OS === 'ios';
   return (
@@ -17,7 +19,7 @@ export default function AnswerOptions({ options, answerKey, selected, onChoose }
       {options.map(({ key, label }) => {
         const correct = answered && key === answerKey;
         const wrong = selected === key && !correct;
-        const status = correct ? 'Правильный ответ' : wrong ? 'Ваш ответ, неверно' : '';
+        const status = correct ? t("Correct answer") : wrong ? t("Your answer, incorrect") : '';
         return (
           <Pressable key={key} accessibilityRole="button"
             accessibilityLabel={status ? `${label}. ${status}` : label}

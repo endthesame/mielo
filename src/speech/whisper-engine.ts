@@ -1,3 +1,4 @@
+import { t } from '../i18n/messages';
 import { File, Paths } from 'expo-file-system';
 import { initWhisper } from 'whisper.rn/index';
 import type { SpeechEngine, SpeechLanguage } from './speech-engine';
@@ -12,7 +13,7 @@ const integrity = createModelIntegrity(MODEL_SIZE, MODEL_SHA256);
 
 function whisperLanguage(language: SpeechLanguage): string {
   if (!whisperTinyMultilingual.supportedLanguages.includes(language)) {
-    throw new Error('Текущая модель не поддерживает этот язык.');
+    throw new Error(t("The current model doesn’t support this language."));
   }
   return language === 'jv' ? 'jw' : language;
 }
@@ -21,7 +22,7 @@ async function getModel(onStatus: (message: string) => void): Promise<File> {
   const model = new File(Paths.document, 'ggml-tiny.bin');
   const temporary = new File(Paths.cache, 'ggml-tiny-download.bin');
 
-  onStatus('Проверяем модель…');
+  onStatus(t("Checking model…"));
   if (await integrity.verify(model)) return model;
   integrity.clear();
   if (model.exists) model.delete();
@@ -29,19 +30,19 @@ async function getModel(onStatus: (message: string) => void): Promise<File> {
 
   let moved = false;
   try {
-    onStatus('Загружаем модель (около 75 МБ). Это может занять несколько минут…');
+    onStatus(t("Downloading model (about 75 MB). This may take a few minutes…"));
     try {
       await File.downloadFileAsync(MODEL_URL, temporary, {
         onProgress: ({ bytesWritten, totalBytes }) => {
-          if (totalBytes > 0) onStatus(`Загрузка модели: ${Math.min(100, Math.round(bytesWritten / totalBytes * 100))}%`);
+          if (totalBytes > 0) onStatus(t("Downloading model: {percent}%", { percent: Math.min(100, Math.round(bytesWritten / totalBytes * 100)) }));
         },
       });
     } catch (error) {
       console.error('Model download failed:', error);
-      throw new Error('Не удалось скачать модель. Проверьте доступ к интернету в симуляторе и повторите попытку.');
+      throw new Error(t("Couldn’t download the model. Check your internet connection and try again."));
     }
-    onStatus('Проверяем целостность модели…');
-    if (!(await integrity.verify(temporary))) throw new Error('Модель скачана с ошибкой. Попробуйте ещё раз.');
+    onStatus(t("Verifying model integrity…"));
+    if (!(await integrity.verify(temporary))) throw new Error(t("The downloaded model is damaged. Try again."));
     const verifiedTemporary = integrity.fingerprint(temporary);
     temporary.move(model);
     integrity.moved(verifiedTemporary, model);
@@ -74,19 +75,19 @@ async function transcribeRecording(
 ): Promise<string> {
   const modelLanguage = whisperLanguage(language);
   const model = await getModel(onStatus);
-  onStatus('Загружаем модель в память…');
+  onStatus(t("Loading model into memory…"));
   let context;
   try {
     context = await initWhisper({ filePath: model.uri, useGpu: false });
   } catch (error) {
     console.error('Model initialization failed:', error);
-    throw new Error('Не удалось запустить модель распознавания.');
+    throw new Error(t("Couldn’t start the speech recognition model."));
   }
   try {
-    onStatus('Распознаём запись…');
+    onStatus(t("Transcribing recording…"));
     const { result } = await context.transcribe(audioUri, { language: modelLanguage, translate: false }).promise.catch((error) => {
       console.error('Transcription failed:', error);
-      throw new Error('Не удалось распознать запись. Попробуйте записать слово ещё раз.');
+      throw new Error(t("Couldn’t transcribe the recording. Try recording the word again."));
     });
     return result.trim();
   } finally {
@@ -100,7 +101,7 @@ export const whisperEngine: SpeechEngine = {
   async startLive(language, onText, onError, onStatus) {
     const modelLanguage = whisperLanguage(language);
     const model = await getModel(onStatus);
-    onStatus('Загружаем модель в память…');
+    onStatus(t("Loading model into memory…"));
     const context = await initWhisper({ filePath: model.uri, useGpu: false });
     const transcriber = new LiveTranscriber(async (audio) => {
       const { result } = await context.transcribeData(audio, { language: modelLanguage, translate: false }).promise;

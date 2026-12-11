@@ -1,3 +1,4 @@
+import { t } from '../i18n/messages';
 import { Directory, File, Paths } from 'expo-file-system';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
@@ -96,4 +97,4 @@ export function deleteCorpus() {
   if (installed.exists) installed.delete();
 }
 
-export const formatMegabytes = (bytes: number) => `${Math.ceil(bytes / 1_000_000)} МБ`;
+export const formatMegabytes = (bytes: number) => t("{size} MB", { size: Math.ceil(bytes / 1_000_000) });

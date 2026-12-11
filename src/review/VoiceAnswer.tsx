@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/use-translation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { requestRecordingPermissionsAsync, setAudioModeAsync, useAudioStream } from 'expo-audio';
@@ -18,6 +19,7 @@ type Props = {
 type Phase = 'idle' | 'preparing' | 'listening' | 'stopping';
 
 export default function VoiceAnswer({ language, variants, onResult, onMatch }: Props) {
+  const t = useTranslation();
   const [phase, setPhase] = useState<Phase>('idle');
   const [message, setMessage] = useState('');
   const alive = useRef(false);
@@ -35,7 +37,7 @@ export default function VoiceAnswer({ language, variants, onResult, onMatch }: P
     sampleRate: 16000, channels: 1, encoding: 'int16',
     onBuffer: (buffer) => {
       if (buffer.sampleRate !== 16000 || buffer.channels !== 1) {
-        if (alive.current) setMessage('Формат микрофона не поддерживается. Можно ответить вручную.');
+        if (alive.current) setMessage(t("Unsupported microphone format. You can type your answer instead."));
         stopRef.current();
         return;
       }
@@ -67,13 +69,13 @@ export default function VoiceAnswer({ language, variants, onResult, onMatch }: P
     const attempt = ++generation.current;
     matched.current = false;
     lastCandidate.current = '';
-    setPhase('preparing'); setMessage('Подготавливаем микрофон…');
+    setPhase('preparing'); setMessage(t("Preparing microphone…"));
     try {
       if (pending.current) await pending.current;
       if (!alive.current || attempt !== generation.current) return;
       const permission = await requestRecordingPermissionsAsync();
       if (!alive.current || attempt !== generation.current) return;
-      if (!permission.granted) { setMessage('Нет доступа к микрофону. Можно ответить вручную.'); setPhase('idle'); return; }
+      if (!permission.granted) { setMessage(t("Microphone access is unavailable. You can type your answer instead.")); setPhase('idle'); return; }
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       if (!alive.current || attempt !== generation.current) return;
       const created = await speechEngine.startLive(language, (text) => {
@@ -93,7 +95,7 @@ export default function VoiceAnswer({ language, variants, onResult, onMatch }: P
       }, (error) => {
         console.error('Live transcription failed:', error);
         if (alive.current && attempt === generation.current) {
-          setMessage('Не удалось распознать речь. Попробуйте ещё раз или ответьте вручную.');
+          setMessage(t("Couldn’t recognize speech. Try again or type your answer."));
           stopRef.current();
         }
       }, (status) => { if (alive.current && attempt === generation.current) setMessage(status); });
@@ -106,11 +108,11 @@ export default function VoiceAnswer({ language, variants, onResult, onMatch }: P
         await created.close();
         return;
       }
-      setPhase('listening'); setMessage('Слушаю…');
+      setPhase('listening'); setMessage(t("Listening…"));
     } catch (error) {
       console.error('Failed to start live speech:', error);
       if (alive.current && attempt === generation.current) {
-        setMessage('Не удалось запустить микрофон. Попробуйте ещё раз или ответьте вручную.');
+        setMessage(t("Couldn’t start the microphone. Try again or type your answer."));
         stopRef.current();
       }
     } finally {
@@ -123,7 +125,7 @@ export default function VoiceAnswer({ language, variants, onResult, onMatch }: P
     alive.current = true;
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') {
-        if (alive.current) setMessage('Прослушивание остановлено.');
+        if (alive.current) setMessage(t("Listening stopped."));
         stopRef.current();
       }
     });
@@ -133,8 +135,8 @@ export default function VoiceAnswer({ language, variants, onResult, onMatch }: P
   return <View>
     <Pressable disabled={phase === 'stopping'} onPress={() => {
       if (phase === 'idle') void start();
-      else { setMessage('Прослушивание остановлено.'); stop(); }
-    }} style={({ pressed }) => [styles.button, phase !== 'idle' && styles.active, phase === 'stopping' && styles.disabled, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={phase === 'idle' ? 'Включить голосовой ввод' : 'Остановить голосовой ввод'} accessibilityState={{ disabled: phase === 'stopping', selected: phase === 'listening' }}>
+      else { setMessage(t("Listening stopped.")); stop(); }
+    }} style={({ pressed }) => [styles.button, phase !== 'idle' && styles.active, phase === 'stopping' && styles.disabled, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={phase === 'idle' ? t("Start voice input") : t("Stop voice input")} accessibilityState={{ disabled: phase === 'stopping', selected: phase === 'listening' }}>
       <Host matchContents pointerEvents="none"><Icon name={phase === 'idle' ? 'mic' : 'mic.fill'} size={22} color={colors.primaryDark} /></Host>
     </Pressable>
     {message ? <Text style={styles.message} accessibilityLiveRegion="polite">{message}</Text> : null}

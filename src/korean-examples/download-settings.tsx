@@ -51,18 +51,18 @@ export default function KoreanDownloadSettings({ disabled, onBusyChange }: { dis
   }
 
   return <View style={styles.section}>
-    <Text style={styles.heading} accessibilityRole="header">Корейские примеры</Text>
+    <Text style={styles.heading} accessibilityRole="header" maxFontSizeMultiplier={2}>Корейские примеры</Text>
     <View style={styles.card}>
       <Text style={styles.label}>Данные для подбора</Text>
       <Text style={styles.caption}>{corpusError ? 'Не удалось открыть скачанные данные.' : corpus === undefined ? 'Проверяем…' : corpus
-        ? `${formatMegabytes(corpus.size)} · версия ${corpus.revision.slice(0, 8)}` : 'Данные можно скачать при подборе примеров в колоде.'}</Text>
-      {(corpus || corpusError) && <Button title="Удалить данные" variant="text" align="start" disabled={disabled}
+        ? `Скачаны · ${formatMegabytes(corpus.size)}` : 'Скачиваются при первом подборе примеров в колоде.'}</Text>
+      {(corpus || corpusError) && <Button title="Удалить данные" variant="destructive" align="start" disabled={disabled}
         onPress={() => confirmDelete('corpus')} />}
     </View>
     <View style={styles.card}>
-      <Text style={styles.label}>Модель Kiwi CoNg</Text>
-      <Text style={styles.caption}>{model !== null ? `${formatMegabytes(model)} · версия 0.25.0` : 'Загружается при поиске по словарным формам.'}</Text>
-      {model !== null && <Button title="Удалить модель Kiwi" variant="text" align="start" disabled={disabled} onPress={() => confirmDelete('kiwi')} />}
+      <Text style={styles.label}>Поиск по словарным формам</Text>
+      <Text style={styles.caption}>{model !== null ? `Модель Kiwi скачана · ${formatMegabytes(model)}` : 'Модель Kiwi скачивается при расширенном поиске примеров.'}</Text>
+      {model !== null && <Button title="Удалить модель Kiwi" variant="destructive" align="start" disabled={disabled} onPress={() => confirmDelete('kiwi')} />}
     </View>
     {disabled && pending.current && <Text style={styles.caption} accessibilityLiveRegion="polite">Обновляем загрузки…</Text>}
     {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
@@ -70,7 +70,7 @@ export default function KoreanDownloadSettings({ disabled, onBusyChange }: { dis
 }
 
 const styles = StyleSheet.create({
-  section: { paddingTop: spacing.screen, gap: spacing.sm },
+  section: { gap: spacing.sm },
   heading: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700' },
   card: { padding: spacing.md, borderRadius: radius.card, backgroundColor: colors.surface, gap: spacing.xs },
   label: { color: colors.text, fontSize: fontSize.body, fontWeight: '700' },

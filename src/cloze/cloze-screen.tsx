@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import Button from '../components/Button';
 import type { Deck } from '../decks/deck';
 import AnswerOptions from '../practice/answer-options';
+import RoundFooter from '../practice/round-footer';
 import { shuffle } from '../practice/shuffle';
 import { colors, fontSize, radius, spacing } from '../theme';
 import type { DeckExample } from '../vocabulary/example';
@@ -107,11 +107,11 @@ export default function ClozeScreen({ deck, loadContent, onBack }: Props) {
         <Text style={styles.sentence}>{round.questions.length - missed.length} из {round.questions.length}</Text>
         <Text style={styles.hint}>Правильные ответы</Text>
       </View>
-      {missed.length > 0 && <Button title="Повторить ошибки" onPress={() => setRound({
+      {missed.length > 0 && <Button title="Повторить ошибки" onPress={() => { setRound({
         questions: shuffle(missed).map((question) => ({ ...question, options: shuffle(question.options) })),
         index: 0,
         answers: [],
-      })} />}
+      }); scroll.current?.scrollTo({ y: 0, animated: false }); }} />}
       <Button title="Новый раунд" variant={missed.length > 0 ? 'secondary' : 'primary'} onPress={reload} />
     </>;
   }
@@ -122,11 +122,7 @@ export default function ClozeScreen({ deck, loadContent, onBack }: Props) {
         {content}
       </ScrollView>
       {round && feedback && (
-        <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.footer}>
-          <View style={styles.footerContent}>
-            <Button title={round.index + 1 === round.questions.length ? 'Показать результат' : 'Дальше'} onPress={next} />
-          </View>
-        </SafeAreaView>
+        <RoundFooter title={round.index + 1 === round.questions.length ? 'Показать результат' : 'Дальше'} onPress={next} />
       )}
     </View>
   );
@@ -145,6 +141,4 @@ const styles = StyleSheet.create({
   translation: { color: colors.muted, fontSize: fontSize.body },
   correct: { color: colors.primaryDark, fontSize: fontSize.caption, fontWeight: '700' },
   wrong: { color: colors.danger, fontSize: fontSize.caption, fontWeight: '700' },
-  footer: { backgroundColor: colors.background, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  footerContent: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: spacing.screen, paddingVertical: spacing.sm },
 });

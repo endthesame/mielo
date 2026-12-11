@@ -1,4 +1,4 @@
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useIsFocused } from 'expo-router/react-navigation';
 import { useDeck } from '../../../navigation/use-deck';
@@ -14,11 +14,7 @@ export default function ReviewRoute() {
   if (!focused) return null;
   if (!deck) return <View style={{ padding: 24 }}><Text>{loading ? 'Загружаем колоду…' : error ? 'Не удалось загрузить колоду.' : 'Колода не найдена.'}</Text>{!loading && <Button title="Мои колоды" variant="text" onPress={() => router.replace('/decks')} />}</View>;
   const reviewMode = mode === 'practice' ? 'practice' : 'spaced';
-  return (
-    <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
-      <ReviewScreen key={`${deck.id}:${reviewMode}`} deck={deck} mode={reviewMode}
-        repository={reviewRepository}
-        onClose={() => router.canGoBack() ? router.back() : router.replace({ pathname: '/decks/[id]', params: { id: deck.id } })} />
-    </ScrollView>
-  );
+  return <ReviewScreen key={`${deck.id}:${reviewMode}`} deck={deck} mode={reviewMode}
+    repository={reviewRepository}
+    onClose={router.canGoBack() ? undefined : () => router.replace({ pathname: '/decks/[id]', params: { id: deck.id } })} />;
 }

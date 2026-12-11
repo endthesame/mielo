@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Deck, DeckRepository } from './deck';
 import { colors, spacing, radius, fontSize } from '../theme';
@@ -6,6 +6,7 @@ import Button from '../components/Button';
 import { Host, Icon, Picker } from '@expo/ui';
 import { languageName, languages, normalizeLanguageCode } from '../languages/languages';
 import { loadDeckCounts, type DeckCounts } from './deck-counts';
+import { useFocusEffect } from 'expo-router';
 
 export default function DecksScreen({ repository, onOpenDeck }: { repository: DeckRepository; onOpenDeck: (deck: Deck) => void }) {
   const [decks, setDecks] = useState<Deck[]>([]);
@@ -22,14 +23,12 @@ export default function DecksScreen({ repository, onOpenDeck }: { repository: De
   const [error, setError] = useState<string | null>(null);
   const savingRef = useRef(false);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let active = true;
-    setLoading(true);
     setListError(false);
     repository.list().then(async (items) => {
       if (!active) return;
       setDecks(items);
-      setCounts({});
       setLoading(false);
       const loadedCounts = await loadDeckCounts(repository, items, new Date());
       if (active) setCounts((current) => ({ ...current, ...loadedCounts }));
@@ -40,7 +39,7 @@ export default function DecksScreen({ repository, onOpenDeck }: { repository: De
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [repository, loadAttempt]);
+  }, [repository, loadAttempt]));
 
   async function createDeck() {
     if (savingRef.current || loading) return;
@@ -91,11 +90,9 @@ export default function DecksScreen({ repository, onOpenDeck }: { repository: De
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Мои колоды</Text>
-      <Text style={styles.intro}>Слова, к которым хочется возвращаться.</Text>
-      {!formOpen && <Button title="＋  Создать колоду" onPress={() => setFormOpen(true)} style={styles.createButton} />}
+      {!formOpen && <Button title="Создать колоду" onPress={() => setFormOpen(true)} style={styles.createButton} />}
       {formOpen && <View style={styles.form}><Text style={styles.label}>{editingId ? 'Переименовать колоду' : 'Новая колода'}</Text>
-      <TextInput style={styles.input} placeholder="Название колоды" value={name} onChangeText={setName} editable={!saving} />
+      <TextInput accessibilityLabel="Название колоды" style={styles.input} placeholder="Название колоды" value={name} onChangeText={setName} editable={!saving} />
       {!editingId && <><Text style={styles.label}>Язык изучения</Text>
       <View style={styles.picker}><Host matchContents colorScheme="light"><Picker selectedValue={language} onValueChange={setLanguage} enabled={!saving}>
         {languages.map((item) => <Picker.Item key={item.code} label={item.name} value={item.code} />)}
@@ -105,17 +102,21 @@ export default function DecksScreen({ repository, onOpenDeck }: { repository: De
       <Text style={styles.hint}>Язык перевода: русский</Text></>}
       <Button title={saving ? 'Сохраняем…' : editingId ? 'Сохранить название' : 'Создать колоду'} onPress={createDeck} disabled={loading} busy={saving} style={styles.createButton} />
       <Pressable style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={() => { setEditingId(null); setName(''); setError(null); setFormOpen(false); }} disabled={saving}><Text style={styles.link}>Отменить</Text></Pressable></View>}
-      {error && <Text style={styles.error}>{error}</Text>}
-      {loading ? <Text style={styles.hint}>Загружаем колоды…</Text> : listError ? <><Text style={styles.error}>Не удалось загрузить колоды.</Text><Button title="Повторить" variant="text" onPress={() => setLoadAttempt((value) => value + 1)} /></> : decks.length === 0 ? (
+      {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
+      {listError && <><Text style={styles.error} accessibilityRole="alert">Не удалось загрузить колоды.</Text><Button title="Повторить" variant="text" onPress={() => setLoadAttempt((value) => value + 1)} /></>}
+      {loading ? <Text style={styles.hint}>Загружаем колоды…</Text> : decks.length === 0 && !formOpen && !listError ? (
         <View style={styles.empty}><View style={styles.emptyMark}><Host matchContents pointerEvents="none"><Icon name="rectangle.stack" color={colors.primaryDark} size={27} /></Host></View><Text style={styles.emptyTitle}>Здесь появятся ваши колоды</Text><Text style={styles.hint}>Создайте первую и добавьте слова для изучения.</Text></View>
       ) : !formOpen && decks.map((deck) => (
         <View key={deck.id} style={styles.deckCard}>
           <Pressable style={({ pressed }) => pressed && styles.pressed} onPress={() => onOpenDeck(deck)} accessibilityRole="button" accessibilityLabel={`Открыть колоду ${deck.name}. Всего слов: ${countLabel(counts[deck.id]?.words)}. К повторению: ${countLabel(counts[deck.id]?.due)}`}>
-            <View style={styles.deckHeader}><View style={styles.deckMark}><Host matchContents pointerEvents="none"><Icon name="rectangle.stack" size={19} color={colors.primaryDark} /></Host></View><Text style={styles.deckLanguage}>{languageName(deck.targetLanguage).toLocaleUpperCase()}</Text></View>
+            <View style={styles.deckHeader}><View style={styles.deckMark}><Host matchContents pointerEvents="none"><Icon name="rectangle.stack" size={19} color={colors.primaryDark} /></Host></View><Text style={styles.deckLanguage} maxFontSizeMultiplier={2}>{languageName(deck.targetLanguage)}</Text></View>
             <Text style={styles.deck}>{deck.name}</Text>
             <View style={styles.stats}>
               <Text style={styles.dueText}>Всего слов: {countLabel(counts[deck.id]?.words)}</Text>
-              <View style={styles.dueRow}><View style={styles.dueDot} /><Text style={styles.dueText}>К повторению: {countLabel(counts[deck.id]?.due)}</Text></View>
+              <View style={styles.dueRow}>
+                {(counts[deck.id]?.due ?? 0) > 0 && <View style={styles.dueDot} />}
+                <Text style={[styles.dueText, styles.dueCount]}>К повторению: {countLabel(counts[deck.id]?.due)}</Text>
+              </View>
             </View>
           </Pressable>
           <View style={styles.actions}>
@@ -135,8 +136,7 @@ function countLabel(count: number | null | undefined): string {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: spacing.screen },
-  title: { color: colors.text, fontSize: 34, fontWeight: '800', marginTop: 8 }, intro: { color: colors.muted, fontSize: 16, marginTop: 8, marginBottom: 24 },
+  container: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: spacing.screen },
   form: { backgroundColor: colors.surface, padding: 20, borderRadius: 20, marginBottom: 20 },
   label: { color: colors.text, fontSize: 16, fontWeight: '600', marginBottom: 8 },
   input: { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, borderRadius: radius.input, padding: 14, marginBottom: 20, fontSize: fontSize.body, color: colors.text },
@@ -145,9 +145,10 @@ const styles = StyleSheet.create({
   createButton: { marginBottom: spacing.lg }, error: { color: colors.danger, marginVertical: 8 },
   deckCard: { backgroundColor: colors.surface, borderRadius: radius.card, padding: spacing.lg, marginBottom: 12, borderBottomWidth: 3, borderBottomColor: colors.border },
   deckHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 96 }, deckMark: { backgroundColor: colors.softBlue, width: 36, height: 36, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  deckLanguage: { color: colors.muted, fontSize: 11, fontWeight: '700', letterSpacing: 1, flexShrink: 1 }, deck: { color: colors.text, fontSize: 21, fontWeight: '700', marginTop: 14 },
+  deckLanguage: { color: colors.muted, fontSize: fontSize.caption, fontWeight: '600', flexShrink: 1 }, deck: { color: colors.text, fontSize: 21, fontWeight: '700', marginTop: 14 },
   stats: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 20, rowGap: 8, marginTop: 10 },
   dueRow: { flexDirection: 'row', alignItems: 'center', gap: 8 }, dueDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.orange }, dueText: { color: colors.muted, fontSize: 14 },
+  dueCount: { flexShrink: 1 },
   actions: { position: 'absolute', right: 12, top: 12, flexDirection: 'row' }, iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, pressed: { opacity: 0.55 }, link: { color: colors.primaryDark, paddingVertical: 10, fontWeight: '600' },
   empty: { backgroundColor: colors.surface, borderRadius: 20, padding: 24, marginTop: 8 }, emptyMark: { width: 52, height: 52, backgroundColor: colors.peach, borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginBottom: 16 }, emptyTitle: { color: colors.text, fontWeight: '700', fontSize: 19 },
 });

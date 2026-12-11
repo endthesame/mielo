@@ -15,8 +15,11 @@ export default function RootLayout() {
     return () => { active = false; };
   }, []);
   if (!ready) return null;
-  return <GestureHandlerRootView style={{ flex: 1 }} onLayout={() => { void SplashScreen.hideAsync().catch((error) => console.warn('Не удалось скрыть заставку:', error)); }}><Stack screenOptions={{ headerTintColor: colors.primaryDark, contentStyle: { backgroundColor: colors.background } }}>
-    <Stack.Screen name="index" options={{ headerShown: false }} />
+  return <GestureHandlerRootView style={{ flex: 1 }} onLayout={() => { void SplashScreen.hideAsync().catch((error) => console.warn('Не удалось скрыть заставку:', error)); }}><Stack screenOptions={{
+    headerTintColor: colors.primaryDark, headerTitleStyle: { color: colors.text },
+    headerBackButtonDisplayMode: 'minimal', contentStyle: { backgroundColor: colors.background },
+  }}>
+    <Stack.Screen name="index" options={{ title: 'Мои колоды' }} />
     <Stack.Screen name="decks/index" options={{ title: 'Мои колоды' }} />
     <Stack.Screen name="decks/[id]/index" options={{ title: 'Колода' }} />
     <Stack.Screen name="decks/[id]/review" options={{ title: 'Повторение' }} />

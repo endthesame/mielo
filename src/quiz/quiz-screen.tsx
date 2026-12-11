@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Button from '../components/Button';
 import AnswerOptions from '../practice/answer-options';
+import RoundFooter from '../practice/round-footer';
 import type { Deck } from '../decks/deck';
 import PronunciationButton from '../review/PronunciationButton';
 import type { ReviewCard } from '../review/review';
@@ -44,6 +45,13 @@ export default function QuizScreen({ deck, loadCards }: Props) {
 
   const question = round?.questions[round.index];
   const selected = round?.answers[round.index];
+  useEffect(() => {
+    if (Platform.OS === 'ios' && question && selected !== undefined) {
+      const correct = selected === question.answerKey;
+      const answer = question.direction === 'word-to-translation' ? question.card.translation : question.card.text;
+      AccessibilityInfo.announceForAccessibility(correct ? 'Верно.' : `Неверно. Правильный ответ: ${answer}`);
+    }
+  }, [question, selected]);
 
   function showRound(mode: QuizMode, questions: QuizQuestion[]) {
     setDirectionError(false);
@@ -120,7 +128,6 @@ export default function QuizScreen({ deck, loadCards }: Props) {
           </Text>
           <PronunciationButton key={question.card.cardId} text={question.card.text} language={deck.targetLanguage} />
           <Text style={styles.optionLabel}>{question.card.translation}</Text>
-          <Button title={round.index + 1 === round.questions.length ? 'Показать результат' : 'Дальше'} onPress={next} />
         </View>
       )}
     </>;
@@ -147,13 +154,19 @@ export default function QuizScreen({ deck, loadCards }: Props) {
   }
 
   return (
-    <ScrollView ref={scroll} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.container}>
-      {content}
-    </ScrollView>
+    <View style={styles.screen}>
+      <ScrollView ref={scroll} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.container}>
+        {content}
+      </ScrollView>
+      {round && question && selected !== undefined && (
+        <RoundFooter title={round.index + 1 === round.questions.length ? 'Показать результат' : 'Дальше'} onPress={next} />
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1 },
   container: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: spacing.screen, gap: spacing.sm },
   panel: { padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.softBlue, gap: spacing.xs },
   heading: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700' },

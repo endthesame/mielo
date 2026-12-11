@@ -1,16 +1,36 @@
-import { useCallback, useState } from 'react';
-import { ScrollView } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Host, Icon } from '@expo/ui';
+import { Platform, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { Link, Stack, useRouter } from 'expo-router';
 import DecksScreen from '../../decks/DecksScreen';
 import { deckRepository } from '../../database/deck-repository';
-import Button from '../../components/Button';
+import { colors, fontSize } from '../../theme';
 
 export default function DecksRoute() {
   const router = useRouter();
-  const [revision, setRevision] = useState(0);
-  useFocusEffect(useCallback(() => { setRevision((value) => value + 1); }, []));
-  return <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
-    <Button title="Настройки" variant="text" onPress={() => router.push('/settings')} />
-    <DecksScreen key={revision} repository={deckRepository} onOpenDeck={(deck) => router.push({ pathname: '/decks/[id]', params: { id: deck.id } })} />
-  </ScrollView>;
+  return <>
+    <Stack.Screen options={{ headerRight: SettingsLink }} />
+    <ScrollView contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+      <DecksScreen repository={deckRepository} onOpenDeck={(deck) => router.push({ pathname: '/decks/[id]', params: { id: deck.id } })} />
+    </ScrollView>
+  </>;
 }
+
+function SettingsLink() {
+  return <Link href="/settings" asChild>
+    <Pressable accessibilityRole="button" accessibilityLabel="Настройки"
+      style={({ pressed }) => [styles.settings, pressed && styles.pressed]}>
+      {Platform.OS === 'ios' ? (
+        <Host matchContents pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Icon name="gearshape" size={22} color={colors.primaryDark} />
+        </Host>
+      ) : <Text style={styles.label} maxFontSizeMultiplier={1.5}>Настройки</Text>}
+    </Pressable>
+  </Link>;
+}
+
+const styles = StyleSheet.create({
+  settings: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  pressed: { opacity: 0.6 },
+  label: { color: colors.primaryDark, fontSize: fontSize.body, fontWeight: '600' },
+});

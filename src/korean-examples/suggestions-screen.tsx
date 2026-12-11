@@ -8,9 +8,9 @@ import { ExampleSentence, ExampleSource } from './example-sentence';
 import { hasKiwiModel, kiwiModelSize, prepareKiwiModel } from './kiwi-model';
 import { countReadyExamples, saveKoreanExamples, searchKoreanExamples, type SearchResult } from './suggestions';
 
-type Props = { deck: Deck; onBusyChange: (busy: boolean) => void; onClose: () => void };
+type Props = { deck: Deck; onBusyChange: (busy: boolean) => void; onClose: () => void; onOpenSettings: () => void };
 
-export default function SuggestionsScreen({ deck, onBusyChange, onClose }: Props) {
+export default function SuggestionsScreen({ deck, onBusyChange, onClose, onOpenSettings }: Props) {
   const [corpus, setCorpus] = useState<'checking' | 'missing' | 'ready' | 'unreadable'>('checking');
   const [downloadPercent, setDownloadPercent] = useState<number | null>(null);
   const [status, setStatus] = useState('');
@@ -90,6 +90,7 @@ export default function SuggestionsScreen({ deck, onBusyChange, onClose }: Props
         </> : <Text style={styles.error} accessibilityRole="alert">Скачивание данных пока недоступно.</Text>}
       </View> : corpus === 'unreadable' ? <View style={styles.errorPanel}>
         <Text style={styles.error} accessibilityRole="alert">Не удалось открыть скачанные данные. Удалите их в настройках и скачайте заново.</Text>
+        <Button title="Открыть настройки" variant="text" align="start" onPress={onOpenSettings} />
       </View> : corpus === 'ready' && !result ? <>
         <Text style={styles.heading} accessibilityRole="header">Найдите примеры для слов</Text>
         <Text style={styles.body}>Сначала ищем точные совпадения. Предложения можно просмотреть перед добавлением.</Text>
@@ -101,7 +102,7 @@ export default function SuggestionsScreen({ deck, onBusyChange, onClose }: Props
           : result.eligible ? 'В корпусе пока нет подходящих совпадений для этих слов.' : 'Добавьте слова в колоду или проверьте примеры в «Материалах».'}</Text>
         {result.unresolved.length > 0 && <View style={styles.panel}>
           <Text style={styles.body}>Для {result.unresolved.length} слов можно попробовать поиск по словарным формам.</Text>
-          <Button title={hasModel ? 'Искать по словарным формам' : `Скачать Kiwi · ${formatMegabytes(kiwiModelSize)}`}
+          <Button title={hasModel ? 'Искать по словарным формам' : `Скачать модель и продолжить · ${formatMegabytes(kiwiModelSize)}`}
             variant="secondary" busy={busy} onPress={() => search(true)} />
         </View>}
         {suggestions.length > 0 && <Button title={`Добавить примеры · ${suggestions.length}`} busy={busy}

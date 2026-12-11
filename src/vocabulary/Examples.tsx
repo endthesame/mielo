@@ -114,7 +114,7 @@ export default function Examples({ wordId, word, language, draft, revision, onDr
               <View style={styles.actions}>
                 <Button title={savedGap ? 'Изменить пропуск' : 'Отметить пропуск'} variant="text" disabled={busy}
                   onPress={() => setEditing({ id: example.id, fragment: savedGap ? splitGap(example.text, savedGap).answer : '' })} />
-                <Button title="Удалить пример" variant="text" disabled={busy} onPress={() => remove(example)} />
+                <Button title="Удалить пример" variant="destructive" disabled={busy} onPress={() => remove(example)} />
               </View>
             </>}
           </View>

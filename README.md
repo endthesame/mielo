@@ -17,9 +17,11 @@ In flashcard reviews, type or say your answer, swipe to assess your recall, or t
 
 Cards can include a reading, notes, accepted alternative answers, an image, and multiple example sentences.
 
+Open a deck for spaced repetition or expand **Другие режимы** (Other modes) for the other study modes. On iOS, tap the gear in the top-right corner of **Мои колоды** (My decks) to open Settings.
+
 ## Import vocabulary
 
-Open a deck and choose **Импортировать слова** (Import words). Upload a UTF-8 CSV, TSV, or TXT file, or paste a list directly. Select a comma, semicolon, or tab as the delimiter.
+Open a deck and choose **Импорт слов** (Import words). Select a UTF-8 CSV, TSV, or TXT file, or paste a list directly. Select a comma, semicolon, or tab as the delimiter.
 
 Use one record per entry, without a header. The columns are **word or phrase**, **translation**, **reading**, and **note**, in that order. The last two columns are optional.
 

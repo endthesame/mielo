@@ -104,7 +104,7 @@ export default function SuggestionsScreen({ deck, onBusyChange, onClose, onOpenS
           : result.eligible ? t("The collection has no matching examples for these words yet.") : t("Add words to the deck or check their examples under Materials.")}</Text>
         {result.unresolved.length > 0 && <View style={styles.panel}>
           <Text style={styles.body}>{t("Words to try with dictionary form search: {count}.", { count: result.unresolved.length })}</Text>
-          <Button title={hasModel ? t("Search by dictionary form") : t("Download model and continue · {kiwiModelSize}", { kiwiModelSize: formatMegabytes(kiwiModelSize) })}
+          <Button title={hasModel ? t("Search by dictionary form") : !Number.isSafeInteger(kiwiModelSize) || kiwiModelSize <= 0 ? t("Download model and continue") : t("Download model and continue · {kiwiModelSize}", { kiwiModelSize: formatMegabytes(kiwiModelSize) })}
             variant="secondary" busy={busy} onPress={() => search(true)} />
         </View>}
         {suggestions.length > 0 && <Button title={t("Add examples · {length}", { length: suggestions.length })} busy={busy}

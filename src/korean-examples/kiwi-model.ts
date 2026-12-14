@@ -3,9 +3,9 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { Kiwi } from 'kiwi-nlp-expo';
 import { extractModel, modelFiles } from './model-archive';
 
-export const kiwiModelSize = 87_967_198;
-const archiveUrl = 'https://github.com/endthesame/kiwi-nlp-expo/releases/download/v0.1.1/kiwi_model_v0.25.0_base.tgz';
-const archiveHash = '2b32096ce9f48da6aaaf486db01ff46834e7e3dcb92f507879d35e3d2180a2dc';
+export const kiwiModelSize = Number(process.env.EXPO_PUBLIC_KIWI_MODEL_SIZE);
+const archiveUrl = process.env.EXPO_PUBLIC_KIWI_MODEL_URL;
+const archiveHash = process.env.EXPO_PUBLIC_KIWI_MODEL_SHA256 ?? '';
 
 const modelRoot = () => new Directory(Paths.document, 'korean-examples');
 const installedModel = () => new Directory(modelRoot(), 'kiwi-cong-0.25.0');
@@ -31,6 +31,7 @@ export function prepareKiwiModel(onStatus: (status: string) => void) {
 }
 
 async function installModel(onStatus: (status: string) => void) {
+  if (!archiveUrl?.startsWith('https://') || !Number.isSafeInteger(kiwiModelSize) || kiwiModelSize <= 0 || !/^[a-f0-9]{64}$/u.test(archiveHash)) throw new Error(t("Model download is unavailable in this build."));
   const root = modelRoot();
   const installed = installedModel();
   const archive = new File(Paths.cache, 'mielo-kiwi-cong.tgz');

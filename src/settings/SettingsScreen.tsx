@@ -96,7 +96,7 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
         <Text style={styles.caption}>{t("Speech recognition runs on your device after the model downloads.")}</Text>
         <View style={styles.model}>
           <Text style={styles.label}>{t("Whisper model")}</Text>
-          <Text style={styles.caption}>{downloaded ? t("Downloaded · about 75 MB") : t("Not downloaded · about 75 MB")}</Text>
+          <Text style={styles.caption}>{downloaded ? t("Downloaded") : t("Not downloaded")}</Text>
           <View style={styles.actions}>
             <SettingsAction title={downloaded ? t("Verify") : t("Download model")} disabled={blocked} busy={busy} onPress={loadModel} />
             {downloaded && <SettingsAction title={t("Delete model")} variant="destructive" disabled={blocked} onPress={confirmDelete} />}

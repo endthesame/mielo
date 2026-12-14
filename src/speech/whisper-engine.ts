@@ -6,9 +6,9 @@ import { LiveTranscriber } from './live-transcriber';
 import { whisperTinyMultilingual } from './whisper-models';
 import { createModelIntegrity } from './model-integrity';
 
-const MODEL_URL = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.bin';
-const MODEL_SHA256 = 'be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21';
-const MODEL_SIZE = 77691713;
+const MODEL_URL = process.env.EXPO_PUBLIC_WHISPER_MODEL_URL;
+const MODEL_SHA256 = process.env.EXPO_PUBLIC_WHISPER_MODEL_SHA256 ?? '';
+const MODEL_SIZE = Number(process.env.EXPO_PUBLIC_WHISPER_MODEL_SIZE);
 const integrity = createModelIntegrity(MODEL_SIZE, MODEL_SHA256);
 
 function whisperLanguage(language: SpeechLanguage): string {
@@ -24,13 +24,14 @@ async function getModel(onStatus: (message: string) => void): Promise<File> {
 
   onStatus(t("Checking model…"));
   if (await integrity.verify(model)) return model;
+  if (!MODEL_URL?.startsWith('https://') || !Number.isSafeInteger(MODEL_SIZE) || MODEL_SIZE <= 0 || !/^[a-f0-9]{64}$/u.test(MODEL_SHA256)) throw new Error(t("Model download is unavailable in this build."));
   integrity.clear();
   if (model.exists) model.delete();
   if (temporary.exists) temporary.delete();
 
   let moved = false;
   try {
-    onStatus(t("Downloading model (about 75 MB). This may take a few minutes…"));
+    onStatus(t("Downloading model. This may take a few minutes…"));
     try {
       await File.downloadFileAsync(MODEL_URL, temporary, {
         onProgress: ({ bytesWritten, totalBytes }) => {

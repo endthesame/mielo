@@ -78,7 +78,18 @@ npm run ios -- --device --configuration Release
 
 For more on signing and local builds, see [Expo's guide to building locally](https://docs.expo.dev/guides/local-app-development/).
 
-### Enable corpus downloads in local builds
+### Configure model and corpus downloads
+
+Add these model download settings to `.env.local` in the project root. Each URL must serve the pinned model artifact expected by the app. The app verifies the file size and SHA-256 before installation.
+
+```dotenv
+EXPO_PUBLIC_WHISPER_MODEL_URL=https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.bin
+EXPO_PUBLIC_WHISPER_MODEL_SIZE=77691713
+EXPO_PUBLIC_WHISPER_MODEL_SHA256=be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21
+EXPO_PUBLIC_KIWI_MODEL_URL=https://github.com/endthesame/kiwi-nlp-expo/releases/download/v0.1.1/kiwi_model_v0.25.0_base.tgz
+EXPO_PUBLIC_KIWI_MODEL_SIZE=87967198
+EXPO_PUBLIC_KIWI_MODEL_SHA256=2b32096ce9f48da6aaaf486db01ff46834e7e3dcb92f507879d35e3d2180a2dc
+```
 
 To enable automatic Korean examples, create `.env.local` in the project root using the public SQLite release values below. The URL points to a specific Hugging Face revision. The size in bytes and SHA-256 must match that exact file.
 
@@ -88,7 +99,7 @@ EXPO_PUBLIC_KOREAN_CORPUS_SIZE=31551488
 EXPO_PUBLIC_KOREAN_CORPUS_SHA256=861435f55365863f2e2efa159488c0a6333f9d544794e67b6dfd6637c0e05a89
 ```
 
-Expo embeds these public values in the JavaScript bundle. Restart Metro and reload the app after editing the file, or rebuild if you are testing a Release build. Decks and study modes can be used without this configuration. See [Expo's environment variables guide](https://docs.expo.dev/guides/environment-variables/).
+Expo embeds these public values in the JavaScript bundle. Restart Metro and reload the app after editing the file, or rebuild if you are testing a Release build. Decks and study modes remain available without downloads. For cloud App Store builds, set the same public variables in the [EAS production environment](https://docs.expo.dev/eas/environment-variables/usage/). See [Expo's environment variables guide](https://docs.expo.dev/guides/environment-variables/).
 
 ## Development checks
 

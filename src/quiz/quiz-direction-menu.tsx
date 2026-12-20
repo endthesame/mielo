@@ -1,6 +1,6 @@
 import { useTranslation } from '../i18n/use-translation';
 import { Host, Icon, Picker } from '@expo/ui';
-import { MenuView } from '@expo/ui/community/menu';
+import ActionMenu from '../components/ActionMenu';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, fontSize, radius, spacing } from '../theme';
 import type { QuizMode } from './quiz';
@@ -69,19 +69,19 @@ export default function QuizDirectionMenu({ value, onChange, disabled, allowsMod
   if (disabled) return trigger;
 
   return (
-    <MenuView title={t("Direction")} style={styles.menu}
-      actions={quizModes.map(({ key, label: title }) => ({
+    <ActionMenu label={accessibilityLabel} title={t("Direction")} style={styles.menu}
+      items={quizModes.map(({ key, label: title }) => ({
         id: key,
         title,
         state: key === value ? 'on' : 'off',
         attributes: { disabled: allowsMode ? !allowsMode(key) : false },
       }))}
-      onPressAction={({ nativeEvent }) => {
-        const mode = quizModes.find(({ key }) => key === nativeEvent.event)?.key;
+      onSelect={(id) => {
+        const mode = quizModes.find(({ key }) => key === id)?.key;
         if (mode && (!allowsMode || allowsMode(mode))) onChange(mode);
       }}>
       {trigger}
-    </MenuView>
+    </ActionMenu>
   );
 }
 

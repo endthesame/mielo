@@ -71,3 +71,27 @@ test('cloze rounds sample at most twenty words, with at most four choices each',
     assert.equal(options.filter(({ key }) => key === answerKey).length, 1);
   }
 });
+
+test('combined cloze shares choices only among decks studying the same language', () => {
+  const { prepareStudyCloze } = require('../src/cloze/cloze-study.ts');
+  const decks = [
+    { id: 'one', name: 'Lesson 1', targetLanguage: 'en' },
+    { id: 'two', name: 'Lesson 2', targetLanguage: 'en' },
+    { id: 'three', name: 'Japanese', targetLanguage: 'ja' },
+  ];
+  const words = [
+    { ...word('w1', 'dog', 'собака'), deckId: 'one' },
+    { ...word('w2', 'dog', 'собака'), deckId: 'two' },
+    { ...word('w3', 'cat', 'кошка'), deckId: 'two' },
+    { ...word('w4', '猫', 'кошка'), deckId: 'three' },
+  ];
+  const examples = [
+    example('e1', 'w1', 'That dog is fast.'),
+    example('e2', 'w2', 'My dog sleeps.'),
+    example('e4', 'w4', '猫が眠い。'),
+  ];
+  const questions = prepareStudyCloze(decks, { words, examples }, Infinity).sort((a, b) => a.exampleId.localeCompare(b.exampleId));
+  assert.deepEqual(questions.map(({ exampleId, deckName }) => [exampleId, deckName]), [['e1', 'Lesson 1'], ['e2', 'Lesson 2']]);
+  for (const { options } of questions) assert.deepEqual(options.map(({ key }) => key).sort(), ['cat', 'dog']);
+  assert.deepEqual(prepareStudyCloze([], { words, examples }), []);
+});

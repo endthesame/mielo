@@ -1,13 +1,22 @@
 import { t } from '../i18n/messages';
 import { randomUUID } from 'expo-crypto';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/expo-sqlite';
 import type { Deck, DeckRepository, NewDeck } from '../decks/deck';
 import { getDatabase } from './database';
 import { decks } from './schema';
+import { requireActiveFolder } from './folder-repository';
 import { deleteImageFiles } from '../media/media-store';
 
-export const deckRepository: DeckRepository = {
+export const deckRepository = {
+  async listByIds(ids: readonly string[]): Promise<Deck[]> {
+    if (!ids.length) return [];
+    const db = drizzle(await getDatabase());
+    const rows = await db.select().from(decks)
+      .where(and(sql`${decks.id} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`, isNull(decks.deletedAt)));
+    const byId = new Map(rows.map(({ deletedAt: _deletedAt, ...deck }) => [deck.id, deck]));
+    return [...new Set(ids)].flatMap((id) => byId.get(id) ?? []);
+  },
   async getById(id) {
     const db = drizzle(await getDatabase());
     const row = await db.select().from(decks).where(and(eq(decks.id, id), isNull(decks.deletedAt))).get();
@@ -43,20 +52,37 @@ export const deckRepository: DeckRepository = {
       throw new Error(t("Enter a deck name and its languages."));
     }
     const now = new Date().toISOString();
-    const deck: Deck = { id: randomUUID(), name, targetLanguage, translationLanguage, createdAt: now, updatedAt: now };
-    const db = drizzle(await getDatabase());
-    await db.insert(decks).values(deck);
+    const deck: Deck = { id: randomUUID(), name, targetLanguage, translationLanguage, folderId: input.folderId ?? null, createdAt: now, updatedAt: now };
+    await (await getDatabase()).withExclusiveTransactionAsync(async (tx) => {
+      await requireActiveFolder(tx, deck.folderId);
+      await drizzle(tx).insert(decks).values(deck);
+    });
     return deck;
   },
-  async rename(id, name) {
+  async rename(id, name, folderId) {
     const trimmed = name.trim();
     if (!trimmed) throw new Error(t("Enter a deck name."));
-    const db = drizzle(await getDatabase());
-    const rows = await db.update(decks).set({ name: trimmed, updatedAt: new Date().toISOString() })
-      .where(and(eq(decks.id, id), isNull(decks.deletedAt))).returning();
-    if (!rows[0]) throw new Error(t("Deck not found."));
-    const { deletedAt: _deletedAt, ...deck } = rows[0];
-    return deck;
+    let updated: Deck | undefined;
+    await (await getDatabase()).withExclusiveTransactionAsync(async (tx) => {
+      if (folderId !== undefined) await requireActiveFolder(tx, folderId);
+      const [row] = await drizzle(tx).update(decks).set({ name: trimmed, folderId, updatedAt: new Date().toISOString() })
+        .where(and(eq(decks.id, id), isNull(decks.deletedAt))).returning();
+      if (!row) throw new Error(t("Deck not found."));
+      const { deletedAt: _deletedAt, ...deck } = row;
+      updated = deck;
+    });
+    return updated!;
+  },
+  async moveToFolder(ids, folderId) {
+    const selected = [...new Set(ids)];
+    if (!selected.length) return;
+    await (await getDatabase()).withExclusiveTransactionAsync(async (tx) => {
+      await requireActiveFolder(tx, folderId);
+      const result = await tx.runAsync(`UPDATE decks SET folder_id = ?, updated_at = ?
+        WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))`,
+      folderId, new Date().toISOString(), JSON.stringify(selected));
+      if (result.changes !== selected.length) throw new Error(t("Deck not found."));
+    });
   },
   async remove(id) {
     const now = new Date().toISOString();
@@ -76,4 +102,4 @@ export const deckRepository: DeckRepository = {
     });
     deleteImageFiles(files);
   },
-};
+} satisfies DeckRepository & { listByIds(ids: readonly string[]): Promise<Deck[]> };

@@ -10,7 +10,7 @@ function makeDb() {
   db.exec('PRAGMA foreign_keys = ON');
   const source = readFileSync('src/database/database.ts', 'utf8');
   for (const match of source.matchAll(/await transaction\.execAsync\(`([\s\S]*?)`\);/g)) db.exec(match[1]);
-  db.prepare('INSERT INTO decks VALUES (?, ?, ?, ?, ?, ?, ?)').run('d', 'Колода', 'ko', 'ru', 't', 't', null);
+  db.prepare('INSERT INTO decks (id, name, target_language, translation_language, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('d', 'Колода', 'ko', 'ru', 't', 't', null);
   return db;
 }
 function adapter(db, failOnCard = false) {

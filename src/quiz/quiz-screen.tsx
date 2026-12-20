@@ -4,7 +4,6 @@ import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View } from 
 import Button from '../components/Button';
 import AnswerOptions from '../practice/answer-options';
 import RoundFooter from '../practice/round-footer';
-import type { Deck } from '../decks/deck';
 import PronunciationButton from '../review/PronunciationButton';
 import type { ReviewCard } from '../review/review';
 import { colors, fontSize, radius, spacing } from '../theme';
@@ -13,9 +12,15 @@ import QuizDirectionMenu from './quiz-direction-menu';
 import { defaultQuizMode, getQuizMode, setQuizMode } from './quiz-preferences';
 
 type Round = { mode: QuizMode; questions: QuizQuestion[]; index: number; answers: string[]; usedFallback?: boolean };
-type Props = { deck: Deck; loadCards: (deckId: string) => Promise<ReviewCard[]> };
+type Props = {
+  deckIds: readonly string[];
+  loadCards: (deckIds: readonly string[]) => Promise<ReviewCard[]>;
+  preferenceDeckId?: string;
+  initialMode?: QuizMode;
+  onModeChange?: (mode: QuizMode) => void;
+};
 
-export default function QuizScreen({ deck, loadCards }: Props) {
+export default function QuizScreen({ deckIds, loadCards, preferenceDeckId, initialMode = defaultQuizMode, onModeChange }: Props) {
   const t = useTranslation();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [pool, setPool] = useState<QuizPool | null>(null);
@@ -28,7 +33,7 @@ export default function QuizScreen({ deck, loadCards }: Props) {
 
   useEffect(() => {
     let active = true;
-    Promise.all([loadCards(deck.id), getQuizMode(deck.id)]).then(([cards, preferred]) => {
+    Promise.all([loadCards(deckIds), preferenceDeckId ? getQuizMode(preferenceDeckId) : initialMode]).then(([cards, preferred]) => {
       if (!active) return;
       const nextPool = prepareQuiz(cards);
       const mode = canStartQuiz(nextPool, preferred) ? preferred : defaultQuizMode;
@@ -43,7 +48,7 @@ export default function QuizScreen({ deck, loadCards }: Props) {
       setLoadError(true);
     });
     return () => { active = false; };
-  }, [deck.id, loadCards, attempt]);
+  }, [deckIds, loadCards, preferenceDeckId, initialMode, attempt]);
 
   const question = round?.questions[round.index];
   const selected = round?.answers[round.index];
@@ -72,7 +77,8 @@ export default function QuizScreen({ deck, loadCards }: Props) {
     setSavingDirection(true);
     setDirectionError(false);
     try {
-      await setQuizMode(deck.id, mode);
+      if (preferenceDeckId) await setQuizMode(preferenceDeckId, mode);
+      onModeChange?.(mode);
       start(mode);
     } catch (error) {
       console.error('Failed to save quiz direction:', error);
@@ -119,6 +125,7 @@ export default function QuizScreen({ deck, loadCards }: Props) {
       )}
       <View style={styles.panel}>
         <Text style={styles.hint}>{t("Question {current} of {total}", { current: round.index + 1, total: round.questions.length })}</Text>
+        {deckIds.length > 1 && <Text style={styles.hint}>{question.card.deckName}</Text>}
         <Text style={styles.hint}>{question.direction === 'word-to-translation' ? t("Choose the translation") : t("Choose the word")}</Text>
         <Text style={styles.prompt} accessibilityRole="header">{question.prompt}</Text>
       </View>
@@ -128,7 +135,7 @@ export default function QuizScreen({ deck, loadCards }: Props) {
           <Text style={correct ? styles.correctLabel : styles.wrongLabel} accessibilityRole="alert">
             {correct ? t("Correct") : t("Incorrect")}
           </Text>
-          <PronunciationButton key={question.card.cardId} text={question.card.text} language={deck.targetLanguage} />
+          <PronunciationButton key={question.card.cardId} text={question.card.text} language={question.card.targetLanguage} />
           <Text style={styles.optionLabel}>{question.card.translation}</Text>
         </View>
       )}

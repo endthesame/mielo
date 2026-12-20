@@ -6,8 +6,8 @@ export type QuizDirection = 'word-to-translation' | 'translation-to-word';
 export type QuizMode = QuizDirection | 'mixed';
 
 type Choice = { key: string; label: string };
-type Draft = { card: ReviewCard; prompt: string; answer: Choice; blocked: ReadonlySet<string> };
-type DirectionPool = { questions: Map<string, Draft>; options: Choice[] };
+type Draft = { card: ReviewCard; prompt: string; answer: Choice; blocked: ReadonlySet<string>; options: Choice[] };
+type DirectionPool = { questions: Map<string, Draft> };
 export type QuizPool = Record<QuizDirection, DirectionPool>;
 
 export type QuizQuestion = {
@@ -28,7 +28,7 @@ function addKeys(index: Map<string, Set<string>>, key: string, values: readonly 
   index.set(key, keys);
 }
 
-export function prepareQuiz(cards: readonly ReviewCard[]): QuizPool {
+function prepareLanguagePair(cards: readonly ReviewCard[], pool: QuizPool) {
   const translations = new Map<string, Choice>();
   const words = new Map<string, Choice>();
   const translationsByWord = new Map<string, Set<string>>();
@@ -49,20 +49,34 @@ export function prepareQuiz(cards: readonly ReviewCard[]): QuizPool {
     pairs.push({ card, word, translation });
   }
 
-  const forward: DirectionPool = { options: [...translations.values()], questions: new Map() };
-  const reverse: DirectionPool = { options: [...words.values()], questions: new Map() };
+  const forwardOptions = [...translations.values()];
+  const reverseOptions = [...words.values()];
+  const forward = pool['word-to-translation'].questions;
+  const reverse = pool['translation-to-word'].questions;
   for (const { card, word, translation } of pairs) {
     const blockedTranslations = translationsByWord.get(word.key)!;
-    if (forward.options.some((option) => !blockedTranslations.has(option.key))) {
-      forward.questions.set(card.cardId, { card, prompt: word.label, answer: translation, blocked: blockedTranslations });
+    if (forwardOptions.some((option) => !blockedTranslations.has(option.key))) {
+      forward.set(card.cardId, { card, prompt: word.label, answer: translation, blocked: blockedTranslations, options: forwardOptions });
     }
     const blockedWords = wordsByTranslation.get(translation.key)!;
-    if (reverse.options.some((option) => !blockedWords.has(option.key))) {
-      reverse.questions.set(card.cardId, { card, prompt: translation.label, answer: word, blocked: blockedWords });
+    if (reverseOptions.some((option) => !blockedWords.has(option.key))) {
+      reverse.set(card.cardId, { card, prompt: translation.label, answer: word, blocked: blockedWords, options: reverseOptions });
     }
   }
 
-  return { 'word-to-translation': forward, 'translation-to-word': reverse };
+}
+
+export function prepareQuiz(cards: readonly ReviewCard[]): QuizPool {
+  const languagePairs = new Map<string, ReviewCard[]>();
+  for (const card of cards) {
+    const key = JSON.stringify([card.targetLanguage, card.translationLanguage]);
+    const group = languagePairs.get(key) ?? [];
+    group.push(card);
+    languagePairs.set(key, group);
+  }
+  const pool = { 'word-to-translation': { questions: new Map<string, Draft>() }, 'translation-to-word': { questions: new Map<string, Draft>() } };
+  for (const group of languagePairs.values()) prepareLanguagePair(group, pool);
+  return pool;
 }
 
 export function canStartQuiz(pool: QuizPool, mode: QuizMode): boolean {
@@ -70,8 +84,8 @@ export function canStartQuiz(pool: QuizPool, mode: QuizMode): boolean {
   return pool[mode].questions.size > 0;
 }
 
-function makeQuestion(pool: QuizPool, direction: QuizDirection, draft: Draft): QuizQuestion {
-  const distractors = shuffle(pool[direction].options.filter((option) => !draft.blocked.has(option.key))).slice(0, 3);
+function makeQuestion(direction: QuizDirection, draft: Draft): QuizQuestion {
+  const distractors = shuffle(draft.options.filter((option) => !draft.blocked.has(option.key))).slice(0, 3);
   return {
     card: draft.card,
     direction,
@@ -83,7 +97,7 @@ function makeQuestion(pool: QuizPool, direction: QuizDirection, draft: Draft): Q
 
 export function startQuizRound(pool: QuizPool, mode: QuizMode): QuizQuestion[] {
   if (mode !== 'mixed') {
-    return shuffle(pool[mode].questions.values()).slice(0, 20).map((draft) => makeQuestion(pool, mode, draft));
+    return shuffle(pool[mode].questions.values()).slice(0, 20).map((draft) => makeQuestion(mode, draft));
   }
 
   const forward = pool['word-to-translation'].questions;
@@ -96,15 +110,15 @@ export function startQuizRound(pool: QuizPool, mode: QuizMode): QuizQuestion[] {
     const translation = reverse.get(id);
     if (word && (!translation || forwardCount < reverseCount || (forwardCount === reverseCount && Math.random() < 0.5))) {
       forwardCount++;
-      return makeQuestion(pool, 'word-to-translation', word);
+      return makeQuestion('word-to-translation', word);
     }
     reverseCount++;
-    return makeQuestion(pool, 'translation-to-word', translation!);
+    return makeQuestion('translation-to-word', translation!);
   });
 }
 
 export function repeatQuizQuestions(pool: QuizPool, missed: readonly QuizQuestion[]): QuizQuestion[] {
   return shuffle(missed).map((question) => makeQuestion(
-    pool, question.direction, pool[question.direction].questions.get(question.card.cardId)!,
+    question.direction, pool[question.direction].questions.get(question.card.cardId)!,
   ));
 }

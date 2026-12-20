@@ -4,13 +4,19 @@ Mielo is an iOS-first vocabulary app for building your own flashcard decks and p
 
 Decks, cards, examples, and review history are stored in SQLite on the device. Core study modes work offline without an account. Optional downloads enable on-device speech recognition and automatic Korean example suggestions.
 
+## Organize and study decks
+
+Use **+** on **My decks** to create a deck or folder. A deck can stay in the main list or belong to one folder. Use a deck’s actions menu to move it. Deleting a folder returns its decks to the main list with their cards and review history.
+
+Open a folder and tap **Study folder**, or tap **Select** to study or move several decks at once. Selecting a folder selects its decks. In a combined study session, each card keeps its own language and spaced repetition schedule, including words found in more than one deck.
+
 ## Study modes
 
 | Mode | How it works |
 | --- | --- |
 | Spaced repetition | Review cards due today and rate your recall. FSRS uses those ratings to schedule future reviews. |
-| Review all cards | Practice the whole deck and restart the round whenever you like. This mode leaves the spaced repetition schedule unchanged. |
-| Multiple choice | Answer up to 20 questions using choices drawn from the same deck. Practice words, translations, or a mix of both directions. Mielo remembers your direction for each deck. |
+| Review all cards | Practice all cards in your selection and restart the round whenever you like. This mode leaves the spaced repetition schedule unchanged. |
+| Multiple choice | Answer up to 20 questions. Each question draws choices from selected decks that share its study and translation languages. Practice words, translations, or a mix of both directions. Single-deck sessions save the direction for that deck. Combined sessions keep it for the current study selection. |
 | Fill in the blank | Choose the missing word or phrase in an example sentence. The mode uses sentences with a usable blank and enough distinct answer choices. |
 
 In flashcard reviews, type or say your answer, swipe to assess your recall, or tap the card to reveal it. After revealing the answer, use the speaker button to hear it with an available system voice. Voice answers use live transcription via the downloadable multilingual Whisper model and are available for languages supported by that model.

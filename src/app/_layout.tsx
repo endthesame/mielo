@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import * as SplashScreen from 'expo-splash-screen';
 import { useLocales } from 'expo-localization';
 import { deviceLanguage, getLanguagePreference, updateLanguage } from '../i18n/messages';
+import { StudyDraftsProvider } from '../study/study-drafts';
 import { readLanguagePreference } from '../settings/settings-repository';
 
 void SplashScreen.preventAutoHideAsync().catch((error) => console.warn('Не удалось удержать заставку:', error));
@@ -26,7 +27,7 @@ export default function RootLayout() {
     return () => { active = false; };
   }, []);
   if (!ready) return null;
-  return <GestureHandlerRootView style={{ flex: 1 }} onLayout={() => { void SplashScreen.hideAsync().catch((error) => console.warn('Не удалось скрыть заставку:', error)); }}><Stack screenOptions={{
+  return <StudyDraftsProvider><GestureHandlerRootView style={{ flex: 1 }} onLayout={() => { void SplashScreen.hideAsync().catch((error) => console.warn('Не удалось скрыть заставку:', error)); }}><Stack screenOptions={{
     headerTintColor: colors.primaryDark, headerTitleStyle: { color: colors.text },
     headerBackButtonDisplayMode: 'minimal', contentStyle: { backgroundColor: colors.background },
   }}>
@@ -37,7 +38,10 @@ export default function RootLayout() {
     <Stack.Screen name="decks/[id]/quiz" options={{ title: t("Multiple choice") }} />
     <Stack.Screen name="decks/[id]/cloze" options={{ title: t("Fill in the blank") }} />
     <Stack.Screen name="decks/[id]/examples" options={{ title: t("Find examples") }} />
+    <Stack.Screen name="folders/[id]/index" options={{ title: t("Folder") }} />
+    <Stack.Screen name="study/[id]/index" options={{ title: t("Study together") }} />
+    <Stack.Screen name="study/[id]/session" options={{ title: t("Study together") }} />
     <Stack.Screen name="settings" options={{ title: t("Settings") }} />
     <Stack.Screen name="debug/speech" options={{ title: t("Debug") }} />
-  </Stack></GestureHandlerRootView>;
+  </Stack></GestureHandlerRootView></StudyDraftsProvider>;
 }

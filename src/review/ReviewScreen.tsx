@@ -3,7 +3,6 @@ import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useReducer, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Rating, type Grade } from 'ts-fsrs';
-import type { Deck } from '../decks/deck';
 import type { DueCard, ReviewCard, ReviewMode, ReviewRepository } from './review';
 import VoiceAnswer from './VoiceAnswer';
 import { matchesAnswer } from './evaluate-answer';
@@ -27,9 +26,9 @@ type ReviewSession =
   | { mode: 'spaced'; cards: DueCard[] }
   | { mode: 'practice'; cards: ReviewCard[] };
 
-type Props = { deck: Deck; mode: ReviewMode; repository: ReviewRepository; onClose?: () => void };
+type Props = { deckIds: readonly string[]; title: string; mode: ReviewMode; repository: ReviewRepository; onClose?: () => void };
 
-export default function ReviewScreen({ deck, mode, repository, onClose }: Props) {
+export default function ReviewScreen({ deckIds, title, mode, repository, onClose }: Props) {
   const t = useTranslation();
   const [session, setSession] = useState<ReviewSession | null>(null);
   const [position, setPosition] = useState(0);
@@ -49,8 +48,8 @@ export default function ReviewScreen({ deck, mode, repository, onClose }: Props)
     async function load() {
       try {
         const next: ReviewSession = mode === 'practice'
-          ? { mode, cards: await repository.getPracticeCards(deck.id) }
-          : { mode, cards: await repository.getDueCards(deck.id, new Date()) };
+          ? { mode, cards: await repository.getPracticeCards(deckIds) }
+          : { mode, cards: await repository.getDueCards(deckIds, new Date()) };
         if (active) setSession(next);
       } catch (err) {
         if (!active) return;
@@ -60,12 +59,12 @@ export default function ReviewScreen({ deck, mode, repository, onClose }: Props)
     }
     void load();
     return () => { active = false; };
-  }, [deck.id, loadAttempt, mode, repository]);
+  }, [deckIds, loadAttempt, mode, repository]);
   useEffect(() => { getVoiceEnabled().then(setVoiceEnabled).catch((err) => console.error('Failed to read voice settings:', err)); }, []);
   const card = session?.cards[position];
   const isPractice = mode === 'practice';
   const finishedPractice = isPractice && position > 0;
-  const voiceSupported = supportsLiveLanguage(speechEngine.getCapabilities(), deck.targetLanguage);
+  const voiceSupported = card && supportsLiveLanguage(speechEngine.getCapabilities(), card.targetLanguage);
   function selfAssess(choice: RecallChoice) {
     if (revealLocked.current) return;
     revealLocked.current = true;
@@ -127,12 +126,12 @@ export default function ReviewScreen({ deck, mode, repository, onClose }: Props)
     <ScrollView ref={scroll} contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={styles.container}>
     {onClose && <Button title={t("Back to the deck")} variant="text" onPress={onClose} disabled={saving} style={styles.textButton} />}
-    <Text style={styles.deckName}>{deck.name}</Text>
+    <Text style={styles.deckName}>{card?.deckName ?? title}</Text>
     {!session && !error && <Text>{t("Loading…")}</Text>}
     {session && !card && !error && <>
       <View style={styles.card}>
         <Text style={styles.cue} accessibilityRole="header">
-          {isPractice ? (finishedPractice ? t("All cards reviewed") : t("This deck has no cards yet")) : t("All done for today")}
+          {isPractice ? (finishedPractice ? t("All cards reviewed") : t("No cards to study yet")) : t("All done for today")}
         </Text>
         {!isPractice && <Text style={styles.hint}>{t("No cards are due right now.")}</Text>}
       </View>
@@ -141,11 +140,11 @@ export default function ReviewScreen({ deck, mode, repository, onClose }: Props)
     </>}
     {session && card && <>
       {!isPractice && <Text style={styles.hint}>{t("Left in this session: {value}", { value: session.cards.length - position })}</Text>}
-      <SwipeCard key={card.cardId} cue={card.translation} image={card.imageName ? imageUri(card.imageName) : undefined} revealed={flow.revealed} answer={card.text} language={deck.targetLanguage} reading={card.reading} note={card.meaningNote} example={card.example} onReveal={showAnswer} onRecall={selfAssess} />
+      <SwipeCard key={card.cardId} cue={card.translation} image={card.imageName ? imageUri(card.imageName) : undefined} revealed={flow.revealed} answer={card.text} language={card.targetLanguage} reading={card.reading} note={card.meaningNote} example={card.example} onReveal={showAnswer} onRecall={selfAssess} />
       {!flow.revealed ? <>
         <View style={styles.entry}><TextInput style={[styles.input, styles.entryInput]} placeholder={t("Enter your answer")} placeholderTextColor={colors.muted} value={answer} onChangeText={setAnswer} onSubmitEditing={showAnswer} returnKeyType="done" accessibilityLabel={t("Enter your answer")} />
         {voiceEnabled && voiceSupported && <VoiceAnswer key={card.cardId}
-          language={deck.targetLanguage} variants={variants}
+          language={card.targetLanguage} variants={variants}
           onResult={(text) => { if (!revealLocked.current) setAnswer(text); }} onMatch={(text, kind) => {
             if (revealLocked.current) return;
             revealLocked.current = true;

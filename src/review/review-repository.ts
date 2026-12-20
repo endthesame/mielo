@@ -5,16 +5,26 @@ import { getDatabase } from '../database/database';
 import { FSRS_PARAMETERS, FSRS_VERSION, scheduleReview } from './scheduler';
 
 import type { DueCard, ReviewCard, ReviewRepository } from './review';
-import { dueCardsSql, practiceCardsSql } from './review-queries';
+import { countDueCardsSql, dueCardsSql, practiceCardsSql } from './review-queries';
 
-export async function getDueCards(deckId: string, now: Date): Promise<DueCard[]> {
-  const db = await getDatabase();
-  return db.getAllAsync<DueCard>(dueCardsSql, deckId, now.toISOString());
+export async function countDueCards(deckIds: readonly string[], now: Date): Promise<number> {
+  if (!deckIds.length) return 0;
+  const row = await (await getDatabase()).getFirstAsync<{ count: number }>(
+    countDueCardsSql, JSON.stringify(deckIds), now.toISOString(),
+  );
+  return row?.count ?? 0;
 }
 
-export async function getPracticeCards(deckId: string): Promise<ReviewCard[]> {
+export async function getDueCards(deckIds: readonly string[], now: Date): Promise<DueCard[]> {
+  if (!deckIds.length) return [];
   const db = await getDatabase();
-  return db.getAllAsync<ReviewCard>(practiceCardsSql, deckId);
+  return db.getAllAsync<DueCard>(dueCardsSql, JSON.stringify(deckIds), now.toISOString());
+}
+
+export async function getPracticeCards(deckIds: readonly string[]): Promise<ReviewCard[]> {
+  if (!deckIds.length) return [];
+  const db = await getDatabase();
+  return db.getAllAsync<ReviewCard>(practiceCardsSql, JSON.stringify(deckIds));
 }
 
 export async function submitReview(card: DueCard, rating: Grade, now: Date): Promise<void> {

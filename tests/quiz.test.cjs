@@ -60,3 +60,25 @@ test('a retry keeps only the missed cards and their original directions', () => 
   assert.equal(retry[0].direction, missed.direction);
   assert.equal(retry[0].options.length, 3);
 });
+
+test('combined quiz keeps matching cards and uses only same-pair distractors', () => {
+  const withLanguages = (targetLanguage, translationLanguage, value) => ({ ...value, targetLanguage, translationLanguage });
+  const cards = [
+    withLanguages('fr', 'en', card('deck-1-cat', 'chat', 'cat')),
+    withLanguages('fr', 'en', card('deck-2-cat', 'chat', 'cat')),
+    withLanguages('fr', 'en', card('dog', 'chien', 'dog')),
+    withLanguages('fr', 'ru', card('fox', 'renard', 'лиса')),
+    withLanguages('ko', 'en', card('apple', '사과', 'apple')),
+    withLanguages('ko', 'en', card('pear', '배', 'pear')),
+  ];
+  const pool = prepareQuiz(cards);
+  for (const direction of ['word-to-translation', 'translation-to-word']) {
+    const questions = startQuizRound(pool, direction);
+    assert.deepEqual(questions.map(({ card }) => card.cardId).sort(),
+      ['apple', 'deck-1-cat', 'deck-2-cat', 'dog', 'pear']);
+    for (const question of questions.filter(({ card }) => card.cardId.startsWith('deck-'))) {
+      assert.deepEqual(question.options.map(({ key }) => key).sort(),
+        direction === 'word-to-translation' ? ['cat', 'dog'] : ['chat', 'chien']);
+    }
+  }
+});

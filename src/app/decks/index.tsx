@@ -1,20 +1,13 @@
 import { useTranslation } from '../../i18n/use-translation';
 import { Host, Icon } from '@expo/ui';
-import { Platform, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
-import { Link, Stack, useRouter } from 'expo-router';
+import { Platform, Pressable, StyleSheet, Text } from 'react-native';
+import { Link } from 'expo-router';
 import DecksScreen from '../../decks/DecksScreen';
 import { deckRepository } from '../../database/deck-repository';
 import { colors, fontSize } from '../../theme';
 
 export default function DecksRoute() {
-  const router = useRouter();
-  return <>
-    <Stack.Screen options={{ headerRight: () => <SettingsLink /> }} />
-    <ScrollView contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets
-      keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
-      <DecksScreen repository={deckRepository} onOpenDeck={(deck) => router.push({ pathname: '/decks/[id]', params: { id: deck.id } })} />
-    </ScrollView>
-  </>;
+  return <DecksScreen repository={deckRepository} headerAccessory={<SettingsLink />} />;
 }
 
 function SettingsLink() {

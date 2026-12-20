@@ -25,22 +25,25 @@ function withGap<Row extends ExampleRow>(row: Row) {
   } };
 }
 
+export async function listExamplesByDecks(deckIds: readonly string[]): Promise<DeckExample[]> {
+  if (!deckIds.length) return [];
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<ExampleRow & { wordId: string }>(`
+    SELECT ${exampleFields}, e.vocabulary_id AS wordId
+    FROM vocabulary_items v JOIN examples e ON e.vocabulary_id = v.id
+    JOIN decks d ON d.id = v.deck_id
+    WHERE v.deck_id IN (SELECT value FROM json_each(?)) AND v.deleted_at IS NULL AND d.deleted_at IS NULL
+  `, JSON.stringify(deckIds));
+  return rows.map(withGap);
+}
+
 export const examplesRepository = {
   async list(wordId: string): Promise<Example[]> {
     const db = await getDatabase();
     const rows = await db.getAllAsync<ExampleRow>(`SELECT ${exampleFields} FROM examples e WHERE e.vocabulary_id = ? ORDER BY e.rowid`, wordId);
     return rows.map(withGap);
   },
-  async listByDeck(deckId: string): Promise<DeckExample[]> {
-    const db = await getDatabase();
-    const rows = await db.getAllAsync<ExampleRow & { wordId: string }>(`
-      SELECT ${exampleFields}, e.vocabulary_id AS wordId
-      FROM vocabulary_items v JOIN examples e ON e.vocabulary_id = v.id
-      JOIN decks d ON d.id = v.deck_id
-      WHERE v.deck_id = ? AND v.deleted_at IS NULL AND d.deleted_at IS NULL
-    `, deckId);
-    return rows.map(withGap);
-  },
+  listByDeck: (deckId: string) => listExamplesByDecks([deckId]),
   async create(wordId: string, text: string, translation: string): Promise<Example> {
     const value = text.trim();
     if (!value) throw new Error(t("Enter an example sentence."));

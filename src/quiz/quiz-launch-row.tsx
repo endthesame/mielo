@@ -50,20 +50,28 @@ export default function QuizLaunchRow({ deckId, onStart, disabled }: Props) {
     }
   }
 
-  const inactive = disabled || loading || saving;
   return (
     <View style={styles.container}>
-      <View style={styles.row}>
-        <Button title={t("Multiple choice")} variant="secondary" align="start" disabled={inactive} style={styles.launch} onPress={onStart} />
-        <View style={styles.direction}>
-          <View pointerEvents="none" style={styles.divider} />
-          <QuizDirectionMenu compact value={mode} disabled={inactive}
-            onChange={(value) => { void changeDirection(value); }} />
-        </View>
-      </View>
+      <QuizLaunchControls mode={mode} disabled={disabled || loading || saving}
+        onStart={onStart} onChange={(value) => { void changeDirection(value); }} />
       {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
     </View>
   );
+}
+
+export function QuizLaunchControls({ mode, disabled, onStart, onChange, allowsMode }: {
+  mode: QuizMode; disabled?: boolean; onStart: () => void; onChange: (mode: QuizMode) => void;
+  allowsMode?: (mode: QuizMode) => boolean;
+}) {
+  const t = useTranslation();
+  return <View style={styles.row}>
+    <Button title={t("Multiple choice")} variant="secondary" align="start" disabled={disabled || allowsMode?.(mode) === false}
+      style={styles.launch} onPress={onStart} />
+    <View style={styles.direction}>
+      <View pointerEvents="none" style={styles.divider} />
+      <QuizDirectionMenu compact value={mode} disabled={disabled} onChange={onChange} allowsMode={allowsMode} />
+    </View>
+  </View>;
 }
 
 const styles = StyleSheet.create({

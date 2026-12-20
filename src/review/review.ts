@@ -4,6 +4,10 @@ export type ReviewMode = 'spaced' | 'practice';
 
 export type ReviewCard = {
   cardId: string;
+  deckId: string;
+  deckName: string;
+  targetLanguage: string;
+  translationLanguage: string;
   text: string;
   translation: string;
   reading: string | null;
@@ -16,7 +20,7 @@ export type ReviewCard = {
 export type DueCard = ReviewCard & { stateJson: string };
 
 export interface ReviewRepository {
-  getDueCards(deckId: string, now: Date): Promise<DueCard[]>;
-  getPracticeCards(deckId: string): Promise<ReviewCard[]>;
+  getDueCards(deckIds: readonly string[], now: Date): Promise<DueCard[]>;
+  getPracticeCards(deckIds: readonly string[]): Promise<ReviewCard[]>;
   submitReview(card: DueCard, rating: Grade, now: Date): Promise<void>;
 }

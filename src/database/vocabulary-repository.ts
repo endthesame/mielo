@@ -1,6 +1,6 @@
 import { t } from '../i18n/messages';
 import { randomUUID } from 'expo-crypto';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/expo-sqlite';
 import { createEmptyCard } from 'ts-fsrs';
 import type { NewVocabularyItem, UpdateVocabularyItem, VocabularyItem, VocabularyRepository } from '../vocabulary/vocabulary';
@@ -9,6 +9,17 @@ import { decks, vocabularyItems } from './schema';
 import { deleteImageFiles } from '../media/media-store';
 import { insertImportBatch } from './import-batch';
 
+export async function listWordsByDecks(deckIds: readonly string[]): Promise<VocabularyItem[]> {
+  if (!deckIds.length) return [];
+  const db = drizzle(await getDatabase());
+  const rows = await db.select({ word: vocabularyItems }).from(vocabularyItems)
+    .innerJoin(decks, eq(vocabularyItems.deckId, decks.id))
+    .where(and(sql`${decks.id} IN (SELECT value FROM json_each(${JSON.stringify(deckIds)}))`,
+      isNull(decks.deletedAt), isNull(vocabularyItems.deletedAt)))
+    .orderBy(asc(vocabularyItems.createdAt), asc(vocabularyItems.id));
+  return rows.map(({ word: { deletedAt: _deletedAt, ...word } }) => word);
+}
+
 export const vocabularyRepository: VocabularyRepository = {
   async importBatch(deckId, rows) {
     const db = await getDatabase();
@@ -16,13 +27,7 @@ export const vocabularyRepository: VocabularyRepository = {
     await db.withExclusiveTransactionAsync(async (tx) => { result = await insertImportBatch(tx, deckId, rows, randomUUID, new Date()); });
     return result;
   },
-  async listByDeck(deckId) {
-    const db = drizzle(await getDatabase());
-    const rows = await db.select().from(vocabularyItems)
-      .where(and(eq(vocabularyItems.deckId, deckId), isNull(vocabularyItems.deletedAt)))
-      .orderBy(asc(vocabularyItems.createdAt), asc(vocabularyItems.id));
-    return rows.map(({ deletedAt: _deletedAt, ...item }) => item);
-  },
+  listByDeck: (deckId) => listWordsByDecks([deckId]),
 
   async create(input: NewVocabularyItem): Promise<VocabularyItem> {
     const text = input.text.trim();

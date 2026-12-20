@@ -2,21 +2,18 @@ import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Button from '../components/Button';
-import type { Deck } from '../decks/deck';
 import AnswerOptions from '../practice/answer-options';
 import RoundFooter from '../practice/round-footer';
 import { shuffle } from '../practice/shuffle';
 import { colors, fontSize, radius, spacing } from '../theme';
-import type { DeckExample } from '../vocabulary/example';
-import type { VocabularyItem } from '../vocabulary/vocabulary';
-import { prepareCloze, type ClozeQuestion } from './cloze-round';
+import type { ClozeQuestion } from './cloze-round';
 import GapSentence from './gap-sentence';
 
-export type ClozeContent = { words: VocabularyItem[]; examples: DeckExample[] };
-type Props = { deck: Deck; loadContent: (deckId: string) => Promise<ClozeContent>; onBack: () => void };
-type Round = { questions: ClozeQuestion[]; index: number; answers: string[] };
+type StudyQuestion = ClozeQuestion & { deckName?: string };
+type Props = { loadQuestions: () => Promise<StudyQuestion[]>; onBack: () => void; grouped?: boolean };
+type Round = { questions: StudyQuestion[]; index: number; answers: string[] };
 
-export default function ClozeScreen({ deck, loadContent, onBack }: Props) {
+export default function ClozeScreen({ loadQuestions, onBack, grouped }: Props) {
   const t = useTranslation();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [attempt, setAttempt] = useState(0);
@@ -35,15 +32,15 @@ export default function ClozeScreen({ deck, loadContent, onBack }: Props) {
 
   useEffect(() => {
     let active = true;
-    loadContent(deck.id).then(({ words, examples }) => {
-      if (active) setRound({ questions: prepareCloze(words, examples, deck.targetLanguage), index: 0, answers: [] });
+    loadQuestions().then((questions) => {
+      if (active) setRound({ questions, index: 0, answers: [] });
     }).catch((reason) => {
       if (!active) return;
       console.error('Failed to load cloze practice:', reason);
       setError(true);
     });
     return () => { active = false; };
-  }, [deck.id, deck.targetLanguage, loadContent, attempt]);
+  }, [loadQuestions, attempt]);
 
   function reload() {
     setError(false);
@@ -84,12 +81,13 @@ export default function ClozeScreen({ deck, loadContent, onBack }: Props) {
         <Text style={styles.heading} accessibilityRole="header">{t("No exercises available yet")}</Text>
         <Text style={styles.hint}>{t("You need a sentence with a blank and at least two distinct answers. Add an example or mark a blank under Materials for a word.")}</Text>
       </View>
-      <Button title={t("Back to deck")} onPress={onBack} />
+      <Button title={grouped ? t("Back to study") : t("Back to deck")} onPress={onBack} />
     </>;
   } else if (question) {
     content = <>
       <View style={styles.panel}>
         <Text style={styles.progress}>{t("Exercise {current} of {total}", { current: round.index + 1, total: round.questions.length })}</Text>
+        {grouped && question.deckName && <Text style={styles.hint}>{question.deckName}</Text>}
         <GapSentence before={question.before} after={question.after} answer={feedback ? question.answer : undefined}
           style={styles.sentence} heading />
       </View>

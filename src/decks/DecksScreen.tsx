@@ -1,160 +1,392 @@
-import { t } from '../i18n/messages';
-import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { Deck, DeckRepository } from './deck';
-import { colors, spacing, radius, fontSize } from '../theme';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Button from '../components/Button';
-import { Host, Icon, Picker } from '@expo/ui';
-import { languageName, languages, normalizeLanguageCode } from '../languages/languages';
+import { folderRepository } from '../database/folder-repository';
+import type { Folder, FolderWithStats } from '../folders/folder';
+import type { Message } from '../i18n/messages';
+import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
+import { languageName } from '../languages/languages';
+import { useStudyDrafts } from '../study/study-drafts';
+import { colors, fontSize, radius, spacing } from '../theme';
+import type { Deck, DeckRepository } from './deck';
 import { loadDeckCounts, type DeckCounts } from './deck-counts';
-import { useFocusEffect } from 'expo-router';
+import { DeckTransferSheet, LibraryIcon, LibraryMenu, SelectionMark } from './library-controls';
+import LibraryForm, { type LibraryFormState } from './library-form';
 
-export default function DecksScreen({ repository, onOpenDeck }: { repository: DeckRepository; onOpenDeck: (deck: Deck) => void }) {
+type Props = { repository: DeckRepository; folderId?: string; headerAccessory?: ReactNode };
+type Transfer = { type: 'move'; ids: string[] } | { type: 'add'; folder: Folder };
+type Entry = { type: 'heading'; title: string } | { type: 'folder'; folder: Folder } | { type: 'deck'; deck: Deck };
+
+const selectionEntrance = FadeInDown.duration(170).reduceMotion(ReduceMotion.System);
+
+export default function DecksScreen({ repository, folderId, headerAccessory }: Props) {
+  const router = useRouter();
   const t = useTranslation();
   const locale = useInterfaceLanguage();
-  const options = useMemo(() => languages.map(({ code }) => ({ code, name: languageName(code, locale) }))
-    .sort((left, right) => left.name.localeCompare(right.name, locale)), [locale]);
+  const drafts = useStudyDrafts();
   const [decks, setDecks] = useState<Deck[]>([]);
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [folderStats, setFolderStats] = useState<Record<string, FolderWithStats>>({});
   const [counts, setCounts] = useState<Record<string, DeckCounts>>({});
-  const [listError, setListError] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [statisticsError, setStatisticsError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [name, setName] = useState('');
-  const [formOpen, setFormOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [language, setLanguage] = useState('ko');
-  const [customLanguage, setCustomLanguage] = useState('');
   const [loading, setLoading] = useState(true);
+  const [form, setForm] = useState<LibraryFormState | null>(null);
+  const [selection, setSelection] = useState<ReadonlySet<string> | null>(null);
+  const [transfer, setTransfer] = useState<Transfer | null>(null);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
   const savingRef = useRef(false);
+  const studyPending = useRef(false);
+
+  const refresh = () => setLoadAttempt((value) => value + 1);
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    setListError(false);
-    repository.list().then(async (items) => {
-      if (!active) return;
-      setDecks(items);
-      setLoading(false);
-      const loadedCounts = await loadDeckCounts(repository, items, new Date());
-      if (active) setCounts((current) => ({ ...current, ...loadedCounts }));
-    }).catch((err) => {
-      console.error('Failed to load decks:', err);
-      if (active) setListError(true);
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => { active = false; };
-  }, [repository, loadAttempt]));
+    studyPending.current = false;
+    const now = new Date();
+    setLoadError(false);
+    setStatisticsError(false);
 
-  async function createDeck() {
-    if (savingRef.current || loading) return;
-    if (!name.trim()) {
-      setError(t("Enter a deck name."));
-      return;
+    async function load() {
+      try {
+        const [items, locations] = await Promise.all([repository.list(), folderRepository.list()]);
+        if (!active) return;
+        setDecks(items);
+        setFolders(locations);
+        setLoading(false);
+        setSelection((selected) => selected && new Set(items.filter((deck) => selected.has(deck.id)
+          && (!folderId || deck.folderId === folderId)).map((deck) => deck.id)));
+        if (!locations.length) setFolderStats({});
+
+        const [deckCounts, locationStats] = await Promise.allSettled([
+          loadDeckCounts(repository, items, now),
+          locations.length ? folderRepository.listWithStats(now) : Promise.resolve([]),
+        ]);
+        if (!active) return;
+        if (deckCounts.status === 'fulfilled') setCounts(deckCounts.value);
+        if (locationStats.status === 'fulfilled') {
+          setFolderStats(Object.fromEntries(locationStats.value.map((row) => [row.id, row])));
+        } else {
+          console.error('Failed to load folder statistics:', locationStats.reason);
+          setFolderStats({});
+          setStatisticsError(true);
+        }
+      } catch (reason) {
+        if (!active) return;
+        console.error('Failed to load decks and folders:', reason);
+        setLoading(false);
+        setLoadError(true);
+      }
     }
-    const targetLanguage = language === 'other' ? normalizeLanguageCode(customLanguage) : language;
-    if (!editingId && !targetLanguage) {
-      setError(t("Enter a two- or three-letter language code."));
-      return;
-    }
+
+    void load();
+    return () => { active = false; };
+  }, [repository, folderId, loadAttempt]));
+
+  const folder = folders.find((item) => item.id === folderId);
+  const visibleDecks = decks.filter((deck) => deck.folderId === (folderId ?? null));
+  const folderDecks = new Map<string, Deck[]>();
+  for (const deck of decks) {
+    if (!deck.folderId) continue;
+    const group = folderDecks.get(deck.folderId) ?? [];
+    group.push(deck);
+    folderDecks.set(deck.folderId, group);
+  }
+
+  const selectedIds = decks.filter(({ id }) => selection?.has(id)).map(({ id }) => id);
+  const aggregate = (ids: readonly string[], field: keyof DeckCounts) => {
+    const values = ids.map((id) => counts[id]?.[field]);
+    if (values.some((value) => value === undefined)) return undefined;
+    if (values.some((value) => value === null)) return null;
+    return values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  };
+
+  function showForm(next: LibraryFormState) {
+    setError(null);
+    setForm(next);
+  }
+
+  function showTransfer(next: Transfer) {
+    setError(null);
+    setTransfer(next);
+  }
+
+  function toggle(ids: string[]) {
+    setSelection((current) => {
+      const next = new Set(current);
+      const remove = ids.every((id) => next.has(id));
+      for (const id of ids) {
+        if (remove) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
+  }
+
+  function openStudy(ids: string[], folderId?: string) {
+    if (!ids.length || studyPending.current) return;
+    studyPending.current = true;
+    const draftId = drafts.create(folderId ? { type: 'folder', folderId, deckIds: ids } : { type: 'custom', deckIds: ids });
+    router.push({ pathname: '/study/[id]', params: { id: draftId } });
+  }
+
+  async function write(action: () => Promise<unknown>, errorMessage: Message, after?: () => void) {
+    if (savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
     setError(null);
     try {
-      const deck = editingId ? await repository.rename(editingId, name) : await repository.create({ name, targetLanguage: targetLanguage!, translationLanguage: 'ru' });
-      setDecks((current) => editingId ? current.map((previous) => previous.id === deck.id ? deck : previous) : [...current, deck]);
-      if (!editingId) setCounts((current) => ({ ...current, [deck.id]: { due: 0, words: 0 } }));
-      setName('');
-      setEditingId(null);
-      setFormOpen(false);
-    } catch (err) {
-      console.error('Failed to create deck:', err);
-      setError(t("Couldn’t save the deck. Try again."));
+      await action();
+      after?.();
+      refresh();
+    } catch (reason) {
+      console.error('Library update failed:', reason);
+      setError(errorMessage);
     } finally {
       savingRef.current = false;
       setSaving(false);
     }
   }
 
-  function confirmRemove(deck: Deck) {
+  function confirmDeleteDeck(deck: Deck) {
     Alert.alert(t("Delete deck?"), t("“{name}” and all its words will be deleted.", { name: deck.name }), [
       { text: t("Cancel"), style: 'cancel' },
-      { text: t("Delete"), style: 'destructive', onPress: async () => {
-        if (savingRef.current) return;
-        savingRef.current = true; setSaving(true);
-        try {
-          await repository.remove(deck.id);
-          setDecks((current) => current.filter((item) => item.id !== deck.id));
-          if (editingId === deck.id) { setEditingId(null); setName(''); }
-          setError(null);
-        } catch (err) { console.error('Failed to remove deck:', err); setError(t("Couldn’t delete the deck.")); }
-        finally { savingRef.current = false; setSaving(false); }
+      { text: t("Delete"), style: 'destructive', onPress: () => {
+        void write(() => repository.remove(deck.id), "Couldn’t delete the deck.");
       } },
     ]);
   }
 
-  return (
-    <View style={styles.container}>
-      {!formOpen && <Button title={t("Create deck")} onPress={() => setFormOpen(true)} style={styles.createButton} />}
-      {formOpen && <View style={styles.form}><Text style={styles.label}>{editingId ? t("Rename deck") : t("New deck")}</Text>
-      <TextInput accessibilityLabel={t("Deck name")} style={styles.input} placeholder={t("Deck name")} value={name} onChangeText={setName} editable={!saving} />
-      {!editingId && <><Text style={styles.label}>{t("Language to learn")}</Text>
-      <View style={styles.picker}><Host matchContents colorScheme="light"><Picker selectedValue={language} onValueChange={setLanguage} enabled={!saving}>
-        {options.map((item) => <Picker.Item key={item.code} label={item.name} value={item.code} />)}
-        <Picker.Item label={t("Other language (enter code)")} value="other" />
-      </Picker></Host></View>
-      {language === 'other' && <><Text style={styles.label}>{t("Language code")}</Text><Text style={styles.hint}>{t("Enter the two-letter ISO 639-1 code or, if unavailable, the three-letter ISO 639-3 code.")}</Text><TextInput style={styles.input} value={customLanguage} onChangeText={setCustomLanguage} autoCapitalize="none" autoCorrect={false} placeholder={t("For example, sco")} maxLength={3} editable={!saving} /></>}
-      <Text style={styles.hint}>{t("Translation language: Russian")}</Text></>}
-      <Button title={saving ? t("Saving…") : editingId ? t("Save name") : t("Create deck")} onPress={createDeck} disabled={loading} busy={saving} style={styles.createButton} />
-      <Pressable style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={() => { setEditingId(null); setName(''); setError(null); setFormOpen(false); }} disabled={saving}><Text style={styles.link}>{t("Cancel editing")}</Text></Pressable></View>}
-      {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
-      {listError && <><Text style={styles.error} accessibilityRole="alert">{t("Couldn’t load decks.")}</Text><Button title={t("Try again")} variant="text" onPress={() => setLoadAttempt((value) => value + 1)} /></>}
-      {loading ? <Text style={styles.hint}>{t("Loading decks…")}</Text> : decks.length === 0 && !formOpen && !listError ? (
-        <View style={styles.empty}><View style={styles.emptyMark}><Host matchContents pointerEvents="none"><Icon name="rectangle.stack" color={colors.primaryDark} size={27} /></Host></View><Text style={styles.emptyTitle}>{t("Your decks will appear here")}</Text><Text style={styles.hint}>{t("Create your first deck and add words to study.")}</Text></View>
-      ) : !formOpen && decks.map((deck) => (
-        <View key={deck.id} style={styles.deckCard}>
-          <Pressable style={({ pressed }) => pressed && styles.pressed} onPress={() => onOpenDeck(deck)} accessibilityRole="button" accessibilityLabel={t("Open {name}. Total words: {words}. Due: {due}", { name: deck.name, words: countLabel(counts[deck.id]?.words), due: countLabel(counts[deck.id]?.due) })}>
-            <View style={styles.deckHeader}><View style={styles.deckMark}><Host matchContents pointerEvents="none"><Icon name="rectangle.stack" size={19} color={colors.primaryDark} /></Host></View><Text style={styles.deckLanguage} maxFontSizeMultiplier={2}>{languageName(deck.targetLanguage, locale)}</Text></View>
-            <Text style={styles.deck}>{deck.name}</Text>
-            <View style={styles.stats}>
-              <Text style={styles.dueText}>{t("Total words: {value}", { value: countLabel(counts[deck.id]?.words) })}</Text>
-              <View style={styles.dueRow}>
-                {(counts[deck.id]?.due ?? 0) > 0 && <View style={styles.dueDot} />}
-                <Text style={[styles.dueText, styles.dueCount]}>{t("Due: {value}", { value: countLabel(counts[deck.id]?.due) })}</Text>
-              </View>
-            </View>
-          </Pressable>
-          <View style={styles.actions}>
-            <Pressable style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t("Rename {name}", { name: deck.name })} disabled={saving} onPress={() => { setEditingId(deck.id); setFormOpen(true); setName(deck.name); setError(null); }}><Host matchContents pointerEvents="none"><Icon name="pencil" size={18} color={colors.muted} /></Host></Pressable>
-            <Pressable style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t("Delete {name}", { name: deck.name })} disabled={saving} onPress={() => confirmRemove(deck)}><Host matchContents pointerEvents="none"><Icon name="trash" size={18} color={colors.muted} /></Host></Pressable>
+  function confirmDeleteFolder(location: Folder) {
+    Alert.alert(t("Delete folder?"), t("The folder will be deleted. Its decks will return to My decks."), [
+      { text: t("Cancel"), style: 'cancel' },
+      { text: t("Delete"), style: 'destructive', onPress: () => {
+        void write(() => folderRepository.remove(location.id), "Couldn’t delete the folder.", () => {
+          if (folderId === location.id) {
+            if (router.canGoBack()) router.back();
+            else router.replace('/decks');
+          }
+        });
+      } },
+    ]);
+  }
+
+  function openDeck(deck: Deck) {
+    router.push({ pathname: '/decks/[id]', params: { id: deck.id } });
+  }
+
+  function studyFolder(location: Folder) {
+    openStudy((folderDecks.get(location.id) ?? []).map(({ id }) => id), location.id);
+  }
+
+  function folderActions(location: Folder) {
+    const ids = (folderDecks.get(location.id) ?? []).map(({ id }) => id);
+    return [
+      { label: t("Study folder"), run: () => studyFolder(location), disabled: !ids.length || folderStats[location.id]?.wordCount === 0 },
+      { label: t("Rename folder"), run: () => showForm({ kind: 'folder', folder: location }) },
+      { label: t("Select"), run: () => toggle(ids), disabled: !ids.length },
+      { label: t("Delete folder"), run: () => confirmDeleteFolder(location), destructive: true },
+    ];
+  }
+
+  function countLabel(value: number | null | undefined) {
+    return value === undefined ? t("loading…") : value === null ? t("unavailable") : value.toLocaleString(locale);
+  }
+
+  const entries: Entry[] = [];
+  if (!form && !folderId && folders.length) {
+    entries.push({ type: 'heading', title: t("Folders") });
+    for (const location of folders) entries.push({ type: 'folder', folder: location });
+    if (visibleDecks.length) entries.push({ type: 'heading', title: t("Decks") });
+  }
+  if (!form) for (const deck of visibleDecks) entries.push({ type: 'deck', deck });
+
+  function renderEntry({ item }: { item: Entry }) {
+    if (item.type === 'heading') return <Text accessibilityRole="header" style={styles.section}>{item.title}</Text>;
+    if (item.type === 'folder') {
+      const location = item.folder;
+      const members = folderDecks.get(location.id) ?? [];
+      const memberIds = members.map(({ id }) => id);
+      const selectedCount = members.filter(({ id }) => selection?.has(id)).length;
+      const checked = selectedCount === 0 ? false : selectedCount === members.length ? true : 'mixed';
+      const disabled = selection !== null && !members.length;
+      return <View style={[styles.folderRow, checked && styles.selected]}>
+        <Pressable accessibilityRole={selection ? 'checkbox' : 'button'} accessibilityState={{ checked: selection ? checked : undefined, disabled }}
+          disabled={disabled} onPress={() => selection ? toggle(memberIds) : router.push({ pathname: '/folders/[id]', params: { id: location.id } })}
+          style={({ pressed }) => [styles.folderLink, pressed && styles.pressed]}>
+          {selection ? <SelectionMark checked={checked} /> : <View style={styles.folderIcon}><LibraryIcon name="folder.fill" /></View>}
+          <View style={styles.folderText}>
+            <Text style={styles.name}>{location.name}</Text>
+            <Text style={styles.hint}>{t("Decks: {count}", { count: members.length })} · {t("Due: {value}", { value: countLabel(folderStats[location.id]?.dueCount ?? (statisticsError ? null : undefined)) })}</Text>
+          </View>
+          {!selection && <LibraryIcon name="chevron.right" size={13} color={colors.muted} />}
+        </Pressable>
+        {!selection && <LibraryMenu label={t("Actions for {name}", { name: location.name })} icon="ellipsis" actions={folderActions(location)} disabled={saving} />}
+      </View>;
+    }
+    const deck = item.deck;
+    const checked = selection?.has(deck.id) ?? false;
+    return <View style={[styles.deckCard, checked && styles.selected]}>
+      <Pressable accessibilityRole={selection ? 'checkbox' : 'button'} accessibilityState={selection ? { checked } : undefined}
+        accessibilityLabel={selection ? deck.name : t("Open {name}. Total words: {words}. Due: {due}", {
+          name: deck.name, words: countLabel(counts[deck.id]?.words), due: countLabel(counts[deck.id]?.due),
+        })}
+        onPress={() => selection ? toggle([deck.id]) : openDeck(deck)}
+        style={({ pressed }) => [styles.deckLink, pressed && styles.pressed]}>
+        <View style={styles.deckHeader}>
+          {selection ? <SelectionMark checked={checked} /> : <View style={styles.deckIcon}><LibraryIcon name="rectangle.stack" size={19} /></View>}
+          <Text style={styles.deckLanguage}>{languageName(deck.targetLanguage, locale)}</Text>
+        </View>
+        <Text style={styles.deckName}>{deck.name}</Text>
+        <View style={styles.stats}>
+          <Text style={styles.hint}>{t("Total words: {value}", { value: countLabel(counts[deck.id]?.words) })}</Text>
+          <View style={styles.dueRow}>
+            {(counts[deck.id]?.due ?? 0) > 0 && <View style={styles.dueDot} />}
+            <Text style={styles.hint}>{t("Due: {value}", { value: countLabel(counts[deck.id]?.due) })}</Text>
           </View>
         </View>
-      ))}
-      {!loading && !listError && !formOpen && decks.some((deck) => counts[deck.id]?.due === null || counts[deck.id]?.words === null) &&
-        <Button title={t("Refresh counts")} variant="text" onPress={() => setLoadAttempt((value) => value + 1)} />}
-    </View>
-  );
-}
+      </Pressable>
+      {!selection && <View style={styles.deckActions}>
+        <LibraryMenu label={t("Actions for {name}", { name: deck.name })} icon="ellipsis" disabled={saving} actions={[
+          { label: t("Spaced repetition"), run: () => router.push({ pathname: '/decks/[id]/review', params: { id: deck.id } }),
+            disabled: counts[deck.id]?.due === 0 },
+          { label: t("Edit deck"), run: () => showForm({ kind: 'deck', deck }) },
+          { label: t("Move to folder"), run: () => showTransfer({ type: 'move', ids: [deck.id] }), disabled: !folders.length },
+          { label: t("Select"), run: () => toggle([deck.id]) },
+          { label: t("Delete deck"), run: () => confirmDeleteDeck(deck), destructive: true },
+        ]} />
+      </View>}
+    </View>;
+  }
 
-function countLabel(count: number | null | undefined): string {
-  return count === undefined ? t("loading…") : count === null ? t("unavailable") : String(count);
+  const summary = folder ? folderStats[folder.id] : undefined;
+  const hasSelectionItems = folderId ? visibleDecks.length > 0 : decks.length > 0;
+  const unavailableFolder = folderId && !folder && !loading && !loadError;
+  const selectControl = (hasSelectionItems || selection) && !form && <Pressable accessibilityRole="button"
+    onPress={() => setSelection(selection ? null : new Set())} style={({ pressed }) => [styles.select, pressed && styles.pressed]}>
+    <Text style={styles.selectText}>{selection ? t("Done") : t("Select")}</Text>
+  </Pressable>;
+  const addControl = !selection && !form && !unavailableFolder && <LibraryMenu
+    label={folderId ? t("Folder actions") : t("Add")} icon={folderId ? 'ellipsis' : 'plus'} disabled={saving || loading}
+    actions={folder ? [
+      { label: t("New deck"), run: () => showForm({ kind: 'deck' }) },
+      { label: t("Add existing decks"), run: () => showTransfer({ type: 'add', folder }) },
+      { label: t("Rename folder"), run: () => showForm({ kind: 'folder', folder }) },
+      { label: t("Delete folder"), run: () => confirmDeleteFolder(folder), destructive: true },
+    ] : [
+      { label: t("New deck"), run: () => showForm({ kind: 'deck' }) },
+      { label: t("New folder"), run: () => showForm({ kind: 'folder' }) },
+    ]} />;
+
+  return <>
+    <Stack.Screen options={{
+      title: folder?.name ?? (folderId ? t("Folder") : t("My decks")),
+      headerRight: form ? undefined :
+        () => <View style={styles.toolbar}>{selectControl}{addControl}{!selection && headerAccessory}</View>,
+    }} />
+    <FlatList data={entries} renderItem={renderEntry}
+      keyExtractor={(item) => item.type === 'heading' ? `heading:${item.title}` : item.type === 'folder' ? item.folder.id : item.deck.id}
+      contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={styles.container}
+      ListHeaderComponent={
+        <View style={styles.header}>
+          {loading && <Text style={styles.hint}>{t("Loading decks…")}</Text>}
+          {loadError && <View>
+            <Text accessibilityRole="alert" style={styles.error}>{t("Couldn’t load the library.")}</Text>
+            <Button title={t("Try again")} variant="text" align="start" onPress={refresh} />
+          </View>}
+          {unavailableFolder && <>
+            <Text style={styles.hint}>{t("Folder not found.")}</Text>
+            <Button title={t("My decks")} variant="text" onPress={() => router.replace('/decks')} />
+          </>}
+          {error && !form && !transfer && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
+          {form && <LibraryForm form={form} folders={folders} defaultFolder={folderId ?? null}
+            busy={saving} error={error && t(error)}
+            onClose={() => { setForm(null); setError(null); }}
+            onSaveDeck={(input, id) => write(() => id ? repository.rename(id, input.name, input.folderId) : repository.create(input),
+              "Couldn’t save the deck. Try again.", () => setForm(null))}
+            onSaveFolder={(name, id) => write(() => id ? folderRepository.rename(id, name) : folderRepository.create(name),
+              "Couldn’t save the folder. Try again.", () => setForm(null))} />}
+          {folder && !form && !selection && <>
+            <Text style={styles.hint}>{t("Decks: {count}", { count: visibleDecks.length })} · {t("Total words: {value}", { value: countLabel(summary?.wordCount ?? (statisticsError ? null : undefined)) })}
+              {' · '}{t("Due: {value}", { value: countLabel(summary?.dueCount ?? (statisticsError ? null : undefined)) })}</Text>
+            {visibleDecks.length > 0 ? <>
+              <Button title={t("Study folder")} disabled={summary?.wordCount === 0} onPress={() => studyFolder(folder)} />
+              {summary?.wordCount === 0 && <Text style={styles.hint}>{t("Add words to a deck to study this folder.")}</Text>}
+            </> : <View style={styles.empty}>
+              <Text accessibilityRole="header" style={styles.name}>{t("This folder is empty")}</Text>
+              <Button title={t("Create deck")} onPress={() => showForm({ kind: 'deck' })} />
+              <Button title={t("Add existing decks")} variant="secondary" onPress={() => showTransfer({ type: 'add', folder })} />
+            </View>}
+          </>}
+          {!folderId && !loading && !loadError && !form && !decks.length && !folders.length && <View style={styles.empty}>
+            <View style={styles.folderIcon}><LibraryIcon name="rectangle.stack" /></View>
+            <Text accessibilityRole="header" style={styles.name}>{t("Your decks will appear here")}</Text>
+            <Text style={styles.hint}>{t("Create your first deck and add words to study.")}</Text>
+            <Button title={t("Create deck")} onPress={() => showForm({ kind: 'deck' })} />
+          </View>}
+        </View>
+      }
+      ListFooterComponent={!form && (statisticsError || visibleDecks.some((deck) => counts[deck.id]?.due === null || counts[deck.id]?.words === null))
+        ? <Button title={t("Refresh counts")} variant="text" onPress={refresh} /> : undefined}
+    />
+    {selection && !form && <Animated.View entering={selectionEntrance}>
+      <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.footer}>
+        <View style={styles.footerContent}>
+          <Text style={styles.hint} accessibilityLiveRegion="polite">
+            {t("Selected decks: {count}", { count: selectedIds.length })} · {t("Total words: {value}", { value: countLabel(aggregate(selectedIds, 'words')) })}
+          </Text>
+          <View style={styles.footerActions}>
+            <Button title={t("Study")} style={styles.footerButton} disabled={!selectedIds.length || aggregate(selectedIds, 'words') === 0}
+              onPress={() => openStudy(selectedIds)} />
+            <Button title={t("Move to folder")} style={styles.footerButton} variant="secondary"
+              disabled={!selectedIds.length || !folders.length} onPress={() => showTransfer({ type: 'move', ids: selectedIds })} />
+          </View>
+        </View>
+      </SafeAreaView>
+    </Animated.View>}
+    {transfer && <DeckTransferSheet transfer={transfer} decks={decks} folders={folders} busy={saving} error={error && t(error)}
+      onClose={() => { setTransfer(null); setError(null); }} onMove={(ids, nextFolderId) => write(
+        () => repository.moveToFolder(ids, nextFolderId), "Couldn’t move the decks. Try again.",
+        () => { setTransfer(null); setSelection(null); },
+      )} />}
+  </>;
 }
 
 const styles = StyleSheet.create({
-  container: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: spacing.screen },
-  form: { backgroundColor: colors.surface, padding: 20, borderRadius: 20, marginBottom: 20 },
-  label: { color: colors.text, fontSize: 16, fontWeight: '600', marginBottom: 8 },
-  input: { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, borderRadius: radius.input, padding: 14, marginBottom: 20, fontSize: fontSize.body, color: colors.text },
-  picker: { backgroundColor: colors.background, borderRadius: 14, padding: 8 },
-  hint: { color: colors.muted, marginVertical: 8, fontSize: 14 },
-  createButton: { marginBottom: spacing.lg }, error: { color: colors.danger, marginVertical: 8 },
-  deckCard: { backgroundColor: colors.surface, borderRadius: radius.card, padding: spacing.lg, marginBottom: 12, borderBottomWidth: 3, borderBottomColor: colors.border },
-  deckHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 96 }, deckMark: { backgroundColor: colors.softBlue, width: 36, height: 36, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  deckLanguage: { color: colors.muted, fontSize: fontSize.caption, fontWeight: '600', flexShrink: 1 }, deck: { color: colors.text, fontSize: 21, fontWeight: '700', marginTop: 14 },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 20, rowGap: 8, marginTop: 10 },
-  dueRow: { flexDirection: 'row', alignItems: 'center', gap: 8 }, dueDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.orange }, dueText: { color: colors.muted, fontSize: 14 },
-  dueCount: { flexShrink: 1 },
-  actions: { position: 'absolute', right: 12, top: 12, flexDirection: 'row' }, iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, pressed: { opacity: 0.55 }, link: { color: colors.primaryDark, paddingVertical: 10, fontWeight: '600' },
-  empty: { backgroundColor: colors.surface, borderRadius: 20, padding: 24, marginTop: 8 }, emptyMark: { width: 52, height: 52, backgroundColor: colors.peach, borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginBottom: 16 }, emptyTitle: { color: colors.text, fontWeight: '700', fontSize: 19 },
+  container: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: spacing.screen, gap: spacing.sm },
+  header: { gap: spacing.sm },
+  toolbar: { flexDirection: 'row', alignItems: 'center' },
+  select: { minHeight: 44, minWidth: 44, paddingHorizontal: spacing.xs, justifyContent: 'center' },
+  selectText: { color: colors.primaryDark, fontSize: fontSize.body, fontWeight: '600' },
+  section: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700', marginTop: spacing.xs },
+  folderRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: radius.input, paddingEnd: spacing.xs },
+  folderLink: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 60, padding: spacing.sm, gap: spacing.sm },
+  folderIcon: { width: 40, height: 40, borderRadius: radius.input, backgroundColor: colors.peach, alignItems: 'center', justifyContent: 'center' },
+  folderText: { flex: 1, gap: 4 },
+  name: { color: colors.text, fontSize: fontSize.body, fontWeight: '700' },
+  empty: { backgroundColor: colors.surface, borderRadius: radius.card, padding: spacing.lg, gap: spacing.sm },
+  deckCard: { backgroundColor: colors.surface, borderRadius: radius.card, borderBottomWidth: 3, borderBottomColor: colors.border },
+  deckLink: { padding: spacing.lg },
+  deckHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingEnd: 44 },
+  deckIcon: { width: 36, height: 36, backgroundColor: colors.softBlue, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  deckLanguage: { flexShrink: 1, color: colors.muted, fontSize: fontSize.caption, fontWeight: '600' },
+  deckName: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700', marginTop: spacing.sm },
+  deckActions: { position: 'absolute', end: spacing.sm, top: spacing.sm },
+  selected: { backgroundColor: colors.softBlue },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, marginTop: spacing.xs },
+  dueRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  dueDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.orange },
+  hint: { color: colors.muted, fontSize: fontSize.caption, flexShrink: 1 },
+  error: { color: colors.danger, fontSize: fontSize.body },
+  pressed: { opacity: 0.6 },
+  footer: { backgroundColor: colors.background, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  footerContent: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: spacing.screen, paddingVertical: spacing.sm, gap: spacing.xs },
+  footerActions: { flexDirection: 'row', gap: spacing.xs },
+  footerButton: { flex: 1 },
 });

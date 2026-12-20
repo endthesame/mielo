@@ -14,7 +14,7 @@ function migratedThrough(version) {
 }
 test('миграции сохраняют существующие колоды и создают новые таблицы', () => {
   const db = migratedThrough(2);
-  db.prepare('INSERT INTO decks VALUES (?, ?, ?, ?, ?, ?, ?)').run('d', 'Японский', 'ja', 'ru', 't', 't', null);
+  db.prepare('INSERT INTO decks (id, name, target_language, translation_language, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('d', 'Японский', 'ja', 'ru', 't', 't', null);
   for (const migration of migrations.slice(2)) db.exec(migration);
   assert.equal(db.prepare('SELECT name FROM decks WHERE id = ?').get('d').name, 'Японский');
   assert.equal(db.prepare('PRAGMA user_version').get().user_version, migrations.length);
@@ -24,7 +24,7 @@ test('миграции сохраняют существующие колоды 
 test('cloze migration preserves existing examples and allows saving and clearing manual ranges', () => {
   const db = migratedThrough(7);
   try {
-    db.prepare('INSERT INTO decks VALUES (?, ?, ?, ?, ?, ?, ?)').run('d', 'English', 'en', 'ru', 't', 't', null);
+    db.prepare('INSERT INTO decks (id, name, target_language, translation_language, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('d', 'English', 'en', 'ru', 't', 't', null);
     db.prepare(`INSERT INTO vocabulary_items
       (id, deck_id, text, translation, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`).run('w', 'd', 'go', 'идти', 't', 't');
     db.prepare('INSERT INTO examples (id, vocabulary_id, text, translation) VALUES (?, ?, ?, ?)').run('e', 'w', 'She went home.', 'Она ушла домой.');
@@ -43,7 +43,7 @@ test('cloze migration preserves existing examples and allows saving and clearing
 });
 test('неполное создание слова откатывается', () => {
   const db = migratedThrough(migrations.length);
-  db.prepare('INSERT INTO decks VALUES (?, ?, ?, ?, ?, ?, ?)').run('d', 'Колода', 'ko', 'ru', 't', 't', null);
+  db.prepare('INSERT INTO decks (id, name, target_language, translation_language, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('d', 'Колода', 'ko', 'ru', 't', 't', null);
   db.exec('BEGIN');
   db.prepare('INSERT INTO vocabulary_items (id, deck_id, text, translation, reading, meaning_note, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run('w', 'd', '사과', 'яблоко', null, null, 't', 't', null);
   db.prepare('INSERT INTO learning_cards VALUES (?, ?, ?, ?, ?, ?, ?)').run('c', 'w', 'cue_to_speech', 'image_or_translation', 1, 't', null);
@@ -65,7 +65,7 @@ test('practice includes future and unscheduled cards from the selected deck', as
   try {
     const now = '2026-01-01T00:00:00.000Z';
     const future = '2026-02-01T00:00:00.000Z';
-    const insertDeck = db.prepare('INSERT INTO decks VALUES (?, ?, ?, ?, ?, ?, ?)');
+    const insertDeck = db.prepare('INSERT INTO decks (id, name, target_language, translation_language, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
     insertDeck.run('d', 'Japanese', 'ja', 'ru', now, now, null);
     insertDeck.run('other', 'Other deck', 'ja', 'ru', now, now, null);
     const insertWord = db.prepare(`INSERT INTO vocabulary_items
@@ -79,8 +79,8 @@ test('practice includes future and unscheduled cards from the selected deck', as
       if (id !== 'unscheduled') insertState.run(id, 'v', '{}', id === 'future' ? future : now);
     }
 
-    assert.deepEqual(db.prepare(practiceCardsSql).all('d').map((card) => card.cardId), ['due', 'future', 'unscheduled']);
-    assert.deepEqual(db.prepare(dueCardsSql).all('d', now).map((card) => card.cardId), ['due']);
+    assert.deepEqual(db.prepare(practiceCardsSql).all(JSON.stringify(['d'])).map((card) => card.cardId), ['due', 'future', 'unscheduled']);
+    assert.deepEqual(db.prepare(dueCardsSql).all(JSON.stringify(['d']), now).map((card) => card.cardId), ['due']);
   } finally {
     db.close();
   }
@@ -93,7 +93,7 @@ test('сопоставление ответов учитывает чтение 
 });
 test('двойная отправка одного состояния не должна перезаписать повторение', () => {
   const db = migratedThrough(migrations.length);
-  db.prepare('INSERT INTO decks VALUES (?, ?, ?, ?, ?, ?, ?)').run('d', 'Колода', 'ko', 'ru', 't', 't', null);
+  db.prepare('INSERT INTO decks (id, name, target_language, translation_language, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('d', 'Колода', 'ko', 'ru', 't', 't', null);
   db.prepare('INSERT INTO vocabulary_items (id, deck_id, text, translation, reading, meaning_note, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run('w', 'd', '사과', 'яблоко', null, null, 't', 't', null);
   db.prepare('INSERT INTO learning_cards VALUES (?, ?, ?, ?, ?, ?, ?)').run('c', 'w', 'cue_to_speech', 'image_or_translation', 1, 't', null);
   db.prepare('INSERT INTO review_states VALUES (?, ?, ?, ?)').run('c', 'v', 'before', 't');
@@ -101,4 +101,63 @@ test('двойная отправка одного состояния не до�
   assert.equal(update.run('after', 'c', 'before').changes, 1);
   assert.equal(update.run('second', 'c', 'before').changes, 0);
   db.close();
+});
+test('folder migration preserves legacy decks and deleting a folder keeps their words and review state', async () => {
+  const { detachAndDeleteFolder, folderStatsSql } = await import('../src/database/folder-queries.ts');
+  const db = migratedThrough(9);
+  const now = '2026-01-01T00:00:00.000Z';
+  try {
+    db.prepare(`INSERT INTO decks (id, name, target_language, translation_language, created_at, updated_at)
+      VALUES (?, ?, 'ko', 'en', ?, ?)`).run('d', 'Legacy deck', now, now);
+    db.prepare(`INSERT INTO vocabulary_items (id, deck_id, text, translation, created_at, updated_at)
+      VALUES ('w', 'd', '사과', 'apple', ?, ?)`).run(now, now);
+    db.prepare("INSERT INTO learning_cards VALUES ('c', 'w', 'cue_to_speech', 'image_or_translation', 1, ?, NULL)").run(now);
+    db.prepare("INSERT INTO review_states VALUES ('c', 'v', 'before', ?)").run(now);
+    for (const migration of migrations.slice(9)) db.exec(migration);
+
+    assert.equal(db.prepare("SELECT folder_id FROM decks WHERE id = 'd'").get().folder_id, null);
+    db.prepare("INSERT INTO folders VALUES ('f', 'Korean', ?, ?, NULL)").run(now, now);
+    db.exec("UPDATE decks SET folder_id = 'f' WHERE id = 'd'");
+    const stats = () => db.prepare(folderStatsSql).all(now).map((row) => ({ ...row }));
+    assert.deepEqual(stats(), [{ id: 'f', name: 'Korean', deckCount: 1, wordCount: 1, dueCount: 1 }]);
+
+    const transaction = { runAsync: async (sql, ...params) => db.prepare(sql).run(...params) };
+    db.exec('BEGIN');
+    assert.equal(await detachAndDeleteFolder(transaction, 'f', now), true);
+    db.exec('COMMIT');
+    assert.deepEqual(stats(), []);
+    assert.deepEqual({ ...db.prepare("SELECT folder_id, deleted_at FROM decks WHERE id = 'd'").get() },
+      { folder_id: null, deleted_at: null });
+    assert.equal(db.prepare("SELECT text FROM vocabulary_items WHERE id = 'w'").get().text, '사과');
+    assert.equal(db.prepare("SELECT state_json FROM review_states WHERE card_id = 'c'").get().state_json, 'before');
+  } finally {
+    db.close();
+  }
+});
+
+test('combined review keeps independently scheduled copies and filters disabled or deleted records', async () => {
+  const { countDueCardsSql, dueCardsSql, practiceCardsSql } = await import('../src/review/review-queries.ts');
+  const db = migratedThrough(migrations.length);
+  const now = '2026-01-02T00:00:00.000Z';
+  const earlier = '2026-01-01T00:00:00.000Z';
+  const future = '2026-02-01T00:00:00.000Z';
+  try {
+    for (const [id, language, due] of [['one', 'ko', now], ['two', 'ja', earlier], ['future', 'ko', future], ['deleted', 'ko', now], ['outside', 'ko', now]]) {
+      db.prepare(`INSERT INTO decks (id, name, target_language, translation_language, created_at, updated_at, deleted_at)
+        VALUES (?, ?, ?, 'en', ?, ?, ?)`).run(id, id, language, now, now, id === 'deleted' ? now : null);
+      db.prepare(`INSERT INTO vocabulary_items (id, deck_id, text, translation, created_at, updated_at)
+        VALUES (?, ?, 'same', 'same', ?, ?)`).run(id, id, now, now);
+      db.prepare("INSERT INTO learning_cards VALUES (?, ?, 'cue_to_speech', 'image_or_translation', 1, ?, NULL)").run(id, id, now);
+      db.prepare("INSERT INTO review_states VALUES (?, 'v', '{}', ?)").run(id, due);
+    }
+    const ids = JSON.stringify(['one', 'two', 'future', 'deleted', 'one']);
+    const due = db.prepare(dueCardsSql).all(ids, now);
+    assert.deepEqual(due.map(({ cardId, deckName, targetLanguage }) => [cardId, deckName, targetLanguage]),
+      [['two', 'two', 'ja'], ['one', 'one', 'ko']]);
+    assert.equal(db.prepare(countDueCardsSql).get(ids, now).count, due.length);
+    assert.equal(db.prepare(practiceCardsSql).all(ids).length, 3);
+    assert.deepEqual(db.prepare(practiceCardsSql).all('[]'), []);
+  } finally {
+    db.close();
+  }
 });

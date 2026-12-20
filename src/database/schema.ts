@@ -1,5 +1,13 @@
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
+export const folders = sqliteTable('folders', {
+  id: text('id').primaryKey().notNull(),
+  name: text('name').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+  deletedAt: text('deleted_at'),
+});
+
 export const decks = sqliteTable('decks', {
   id: text('id').primaryKey().notNull(),
   name: text('name').notNull(),
@@ -8,6 +16,7 @@ export const decks = sqliteTable('decks', {
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
   deletedAt: text('deleted_at'),
+  folderId: text('folder_id').references(() => folders.id, { onDelete: 'set null' }),
 });
 
 export const vocabularyItems = sqliteTable('vocabulary_items', {

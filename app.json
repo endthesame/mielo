@@ -8,7 +8,11 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.mielo.vocabulary"
+      "deploymentTarget": "17.6",
+      "bundleIdentifier": "com.mielo.vocabulary",
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "Allow Mielo to recognize spoken answers on your device."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -61,13 +65,15 @@
       "ru": {
         "ios": {
           "NSMicrophoneUsageDescription": "Разрешите Mielo использовать микрофон для записи ответа.",
-          "NSPhotoLibraryUsageDescription": "Разрешите Mielo выбирать изображения для слов."
+          "NSPhotoLibraryUsageDescription": "Разрешите Mielo выбирать изображения для слов.",
+          "NSSpeechRecognitionUsageDescription": "Разрешите Mielo распознавать голосовые ответы на устройстве."
         }
       },
       "en": {
         "ios": {
           "NSMicrophoneUsageDescription": "Allow Mielo to use your microphone to record your answer.",
-          "NSPhotoLibraryUsageDescription": "Allow Mielo to select images for your words."
+          "NSPhotoLibraryUsageDescription": "Allow Mielo to select images for your words.",
+          "NSSpeechRecognitionUsageDescription": "Allow Mielo to recognize spoken answers on your device."
         }
       }
     }

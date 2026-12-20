@@ -1,6 +1,6 @@
 import type { Message } from '../i18n/messages';
 import { useTranslation } from '../i18n/use-translation';
-import { useEffect, useReducer, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Rating, type Grade } from 'ts-fsrs';
 import type { DueCard, ReviewCard, ReviewMode, ReviewRepository } from './review';
@@ -9,13 +9,18 @@ import { matchesAnswer } from './evaluate-answer';
 import { matchLiveAnswer } from './live-match';
 import { imageUri } from '../media/media-store';
 import { getVoiceEnabled } from '../settings/settings-repository';
-import { speechEngine, supportsLiveLanguage } from '../speech';
+import { defaultSpeechSettings, readSpeechSettings } from '../speech/speech-settings';
+import { pickSpeechHints } from '../speech/context-hints';
+import { exactSpeechMatch, gradeSpeech, type SpeechGrade } from '../speech/grader';
+import SpokenResult from './SpokenResult';
+import PhraseProgress from './PhraseProgress';
+import { speechLanguage, speechParts } from '../speech/speech-language';
 import { colors, spacing, radius, fontSize } from '../theme';
 import Button from '../components/Button';
 import { initialReviewFlow, reviewFlowReducer, type RecallChoice } from './review-flow';
 import SwipeCard from './SwipeCard';
-import { usePreventRemove } from 'expo-router/react-navigation';
-import { Stack } from 'expo-router';
+import { useIsFocused, usePreventRemove } from 'expo-router/react-navigation';
+import { Stack, useRouter } from 'expo-router';
 
 const ratings: { title: Message; value: Grade }[] = [
   { title: "Again", value: Rating.Again }, { title: "Hard", value: Rating.Hard },
@@ -30,6 +35,12 @@ type Props = { deckIds: readonly string[]; title: string; mode: ReviewMode; repo
 
 export default function ReviewScreen({ deckIds, title, mode, repository, onClose }: Props) {
   const t = useTranslation();
+  const router = useRouter();
+  const focused = useIsFocused();
+  const [speechSettings, setSpeechSettings] = useState(defaultSpeechSettings);
+  const [spoken, setSpoken] = useState<{ grade: SpeechGrade; audio: ArrayBuffer } | null>(null);
+  const [partial, setPartial] = useState('');
+  const [voiceActive, setVoiceActive] = useState(false);
   const [session, setSession] = useState<ReviewSession | null>(null);
   const [position, setPosition] = useState(0);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -60,11 +71,19 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
     void load();
     return () => { active = false; };
   }, [deckIds, loadAttempt, mode, repository]);
-  useEffect(() => { getVoiceEnabled().then(setVoiceEnabled).catch((err) => console.error('Failed to read voice settings:', err)); }, []);
+  useEffect(() => {
+    if (!focused) { setPartial(''); setVoiceActive(false); return; }
+    let active = true;
+    Promise.all([getVoiceEnabled(), readSpeechSettings()]).then(([enabled, settings]) => {
+      if (active) { setVoiceEnabled(enabled); setSpeechSettings(settings); }
+    }).catch((error) => console.warn('Could not load voice settings:', error));
+    return () => { active = false; };
+  }, [focused]);
   const card = session?.cards[position];
+  const parts = useMemo(() => card ? speechParts(card.text, speechLanguage(card.targetLanguage)) : [],
+    [card?.text, card?.targetLanguage]);
   const isPractice = mode === 'practice';
   const finishedPractice = isPractice && position > 0;
-  const voiceSupported = card && supportsLiveLanguage(speechEngine.getCapabilities(), card.targetLanguage);
   function selfAssess(choice: RecallChoice) {
     if (revealLocked.current) return;
     revealLocked.current = true;
@@ -80,6 +99,9 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
   }
   function resetAnswer() {
     revealLocked.current = false;
+    setSpoken(null);
+    setVoiceActive(false);
+    setPartial('');
     setShowAnswerEditor(false);
     dispatch({ type: 'reset' });
   }
@@ -140,22 +162,35 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
     </>}
     {session && card && <>
       {!isPractice && <Text style={styles.hint}>{t("Left in this session: {value}", { value: session.cards.length - position })}</Text>}
-      <SwipeCard key={card.cardId} cue={card.translation} image={card.imageName ? imageUri(card.imageName) : undefined} revealed={flow.revealed} answer={card.text} language={card.targetLanguage} reading={card.reading} note={card.meaningNote} example={card.example} onReveal={showAnswer} onRecall={selfAssess} />
+      <SwipeCard key={card.cardId} cue={card.translation} image={card.imageName ? imageUri(card.imageName) : undefined} revealed={flow.revealed} answer={card.text} language={card.targetLanguage} reading={card.reading} note={card.meaningNote} example={card.example}
+        frontAccessory={voiceActive && parts.length > 1
+          ? <PhraseProgress parts={parts} transcript={partial} language={card.targetLanguage} />
+          : null}
+        spokenAnswer={spoken && <SpokenResult {...spoken} visible={focused} expected={card.text} language={card.targetLanguage} />}
+        onReveal={showAnswer} onRecall={selfAssess} />
       {!flow.revealed ? <>
         <View style={styles.entry}><TextInput style={[styles.input, styles.entryInput]} placeholder={t("Enter your answer")} placeholderTextColor={colors.muted} value={answer} onChangeText={setAnswer} onSubmitEditing={showAnswer} returnKeyType="done" accessibilityLabel={t("Enter your answer")} />
-        {voiceEnabled && voiceSupported && <VoiceAnswer key={card.cardId}
-          language={card.targetLanguage} variants={variants}
-          onResult={(text) => { if (!revealLocked.current) setAnswer(text); }} onMatch={(text, kind) => {
+        {focused && voiceEnabled && <VoiceAnswer key={card.cardId} language={card.targetLanguage}
+          phrase={parts.length > 1 || Array.from(card.text).length > 15}
+          settings={speechSettings}
+          isExactAnswer={exactSpeechMatch(variants, card.targetLanguage)}
+          hints={async () => pickSpeechHints(await repository.getSpeechVocabulary(deckIds, card.targetLanguage))}
+          onSettings={() => router.push('/settings')}
+          onPartial={setPartial}
+          onActivity={setVoiceActive}
+          onResult={(result, audio) => {
             if (revealLocked.current) return;
             revealLocked.current = true;
-            setAnswer(text);
-            setShowAnswerEditor(true);
-            dispatch({ type: 'speech-match', kind });
+            Keyboard.dismiss();
+            setPartial('');
+            setSpoken({ grade: gradeSpeech(result.candidates, variants, card.targetLanguage), audio });
+            dispatch({ type: 'show-answer' });
+            scroll.current?.scrollTo({ y: 0, animated: false });
           }} />}</View>
-        {voiceEnabled && !voiceSupported && <Text style={styles.hint}>{t("The current model doesn’t support voice answers in this language. Type your answer or mark whether you remembered it.")}</Text>}
+        {voiceActive && parts.length <= 1 && partial ? <Text style={styles.hint}>{t("Heard: {value}", { value: partial })}</Text> : null}
         {answer.trim() !== '' && <Pressable style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={showAnswer}><Text style={styles.link}>{t("Check answer")}</Text></Pressable>}
       </> : <>
-        {flow.recall && <Text style={styles.hint}>{flow.recall === 'remembered' ? t("You marked this word as remembered.") : t("You marked this word as forgotten.")}</Text>}
+        {!spoken && flow.recall && <Text style={styles.hint}>{flow.recall === 'remembered' ? t("You marked this word as remembered.") : t("You marked this word as forgotten.")}</Text>}
         {showAnswerEditor && <><Text style={styles.hint}>{t("Your answer · tap to edit")}</Text>
           <TextInput accessibilityLabel={t("Your answer")} style={styles.input} value={answer} onChangeText={(value) => { setAnswer(value); dispatch({ type: 'edit-answer' }); }} />
           {feedback && <Text style={styles.hint}>{feedback}</Text>}</>}

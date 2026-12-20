@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { deleteWhisperModel, isWhisperModelDownloaded, prepareWhisperModel } from '../speech/whisper-engine';
 import { Host, Picker, Switch } from '@expo/ui';
+import { defaultSpeechSettings, readSpeechSettings, saveSpeechSetting, type SpeechSettings } from '../speech/speech-settings';
 import KoreanDownloadSettings from '../korean-examples/download-settings';
 import { colors, fontSize, radius, spacing } from '../theme';
 import SettingsAction from './SettingsAction';
@@ -16,7 +17,10 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
   const [languageBusy, setLanguageBusy] = useState(false);
   const [languageError, setLanguageError] = useState(false);
   const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [speech, setSpeech] = useState(defaultSpeechSettings);
   const [downloaded, setDownloaded] = useState(false);
+  const download = useRef<AbortController | null>(null);
+  const [downloading, setDownloading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [koreanBusy, setKoreanBusy] = useState(false);
   const blocked = busy || koreanBusy || languageBusy;
@@ -25,8 +29,9 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
   useEffect(() => {
     let active = true;
     getVoiceEnabled().then((value) => { if (active) setEnabled(value); }).catch((err) => { console.error(err); if (active) setError(t("Couldn’t load settings. Open this screen again.")); });
+    readSpeechSettings().then((settings) => { if (active) setSpeech(settings); }).catch(console.warn);
     setDownloaded(isWhisperModelDownloaded());
-    return () => { active = false; };
+    return () => { active = false; download.current?.abort(); };
   }, []);
   async function changeLanguage(value: LanguagePreference) {
     if (changingLanguage.current || value === preference) return;
@@ -55,20 +60,65 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
     catch (err) { console.error(err); setError(t("Couldn’t save the setting. Try again.")); }
     finally { setBusy(false); onBusyChange(false); }
   }
-  async function loadModel() {
-    setBusy(true); onBusyChange(true);
-    setError('');
-    try { await prepareWhisperModel(setMessage); setDownloaded(true); setMessage(t("Model ready.")); }
-    catch (err) { console.error(err); setMessage(''); setError(t("Couldn’t prepare the model. Check your connection and try again.")); }
+  async function changeSpeech<K extends keyof SpeechSettings>(field: K, value: SpeechSettings[K]) {
+    setBusy(true); onBusyChange(true); setError(''); setMessage('');
+    try {
+      await saveSpeechSetting(field, value);
+      setSpeech((current) => ({ ...current, [field]: value }));
+    } catch { setError(t("Couldn’t save the setting. Try again.")); }
     finally { setBusy(false); onBusyChange(false); }
   }
+  async function loadModel(selectWhisper = false) {
+    if (download.current) return;
+    const controller = new AbortController();
+    download.current = controller;
+    setDownloading(!downloaded);
+    setBusy(true); onBusyChange(true); setError('');
+    try {
+      await prepareWhisperModel(setMessage, controller.signal);
+      if (controller.signal.aborted) return;
+      setDownloaded(true);
+      if (selectWhisper) {
+        await saveSpeechSetting('engine', 'whisper');
+        setSpeech((current) => ({ ...current, engine: 'whisper' }));
+      }
+      setMessage(t("Model ready."));
+    } catch (error) {
+      setMessage('');
+      if (!controller.signal.aborted) {
+        console.warn('Could not prepare Whisper:', error);
+        setError(t("Couldn’t prepare the model. Check your connection and try again."));
+      }
+    } finally {
+      download.current = null;
+      setDownloading(false);
+      setBusy(false); onBusyChange(false);
+    }
+  }
+
+  function selectEngine(value: unknown) {
+    if (value === speech.engine || (value !== 'ios_native' && value !== 'whisper')) return;
+    if (value === 'whisper' && !downloaded) {
+      Alert.alert(t("Download Whisper?"), t("Whisper needs an internet connection to download its offline model."), [
+        { text: t("Cancel"), style: 'cancel' },
+        { text: t("Download model"), onPress: () => { void loadModel(true); } },
+      ]);
+    } else { void changeSpeech('engine', value); }
+  }
   function confirmDelete() {
-    Alert.alert(t("Delete model?"), t("Voice recognition will require another download."), [
+    Alert.alert(t("Delete model?"), t("You can download the Whisper model again at any time."), [
       { text: t("Cancel"), style: 'cancel' },
-      { text: t("Delete"), style: 'destructive', onPress: () => {
-        setError('');
-        try { deleteWhisperModel(); setDownloaded(false); setMessage(t("Model deleted.")); }
+      { text: t("Delete"), style: 'destructive', onPress: async () => {
+        setError(''); setBusy(true); onBusyChange(true);
+        try {
+          if (process.env.EXPO_OS === 'ios' && speech.engine === 'whisper') {
+            await saveSpeechSetting('engine', 'ios_native');
+            setSpeech((current) => ({ ...current, engine: 'ios_native' }));
+          }
+          deleteWhisperModel(); setDownloaded(false); setMessage(t("Model deleted."));
+        }
         catch (err) { console.error(err); setError(t("Couldn’t delete the model.")); }
+        finally { setBusy(false); onBusyChange(false); }
       } },
     ]);
   }
@@ -93,12 +143,33 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
         <Host matchContents={{ vertical: true }} seedColor={colors.primary} colorScheme="light">
           <Switch label={t("Answer by voice")} value={enabled ?? false} onValueChange={changeVoice} disabled={blocked || enabled === null} />
         </Host>
-        <Text style={styles.caption}>{t("Speech recognition runs on your device after the model downloads.")}</Text>
+        {process.env.EXPO_OS === 'ios' && <>
+          <Text style={styles.label}>{t("Recognition engine")}</Text>
+          <Host matchContents={{ vertical: true }} colorScheme="light">
+            <Picker selectedValue={speech.engine} enabled={!blocked} accessibilityLabel={t("Recognition engine")}
+              onValueChange={selectEngine}>
+              <Picker.Item value="ios_native" label={t("Apple (offline)")} />
+              <Picker.Item value="whisper" label="Whisper" />
+            </Picker>
+          </Host>
+        </>}
+        <Text style={styles.caption}>{speech.engine === 'ios_native'
+          ? t("Uses Apple recognition when available for the card’s language. An installed Whisper model can serve as a fallback.")
+          : t("Speech recognition runs on your device after the model downloads.")}</Text>
+        <Host matchContents={{ vertical: true }} seedColor={colors.primary} colorScheme="light">
+          <Switch label={t("Stop after a pause")} value={speech.autoStop} disabled={blocked}
+            onValueChange={(value) => void changeSpeech('autoStop', value)} />
+        </Host>
+        <Host matchContents={{ vertical: true }} seedColor={colors.primary} colorScheme="light">
+          <Switch label={t("Use deck vocabulary as hints")} value={speech.useHints} disabled={blocked}
+            onValueChange={(value) => void changeSpeech('useHints', value)} />
+        </Host>
         <View style={styles.model}>
           <Text style={styles.label}>{t("Whisper model")}</Text>
           <Text style={styles.caption}>{downloaded ? t("Downloaded") : t("Not downloaded")}</Text>
           <View style={styles.actions}>
-            <SettingsAction title={downloaded ? t("Verify") : t("Download model")} disabled={blocked} busy={busy} onPress={loadModel} />
+            <SettingsAction title={downloaded ? t("Verify") : t("Download model")} disabled={blocked} busy={busy} onPress={() => void loadModel()} />
+            {downloading && <SettingsAction title={t("Cancel")} onPress={() => download.current?.abort()} />}
             {downloaded && <SettingsAction title={t("Delete model")} variant="destructive" disabled={blocked} onPress={confirmDelete} />}
           </View>
           {message ? <Text style={styles.caption} accessibilityLiveRegion="polite">{message}</Text> : null}

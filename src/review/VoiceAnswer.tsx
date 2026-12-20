@@ -1,145 +1,214 @@
 import { useTranslation } from '../i18n/use-translation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { requestRecordingPermissionsAsync, setAudioModeAsync, useAudioStream } from 'expo-audio';
-import { speechEngine, type SpeechLanguage } from '../speech';
-import type { LiveSpeechSession } from '../speech/speech-engine';
-import { colors } from '../theme';
 import { Host, Icon } from '@expo/ui';
-import { normalizeAnswer } from './evaluate-answer';
-import { matchLiveAnswer } from './live-match';
+import { AudioAttempt } from '../speech/audio-attempt';
+import { speechEngines } from '../speech';
+import { t as message } from '../i18n/messages';
+import type { LiveSpeechSession, SpeechResult } from '../speech/speech-engine';
+import type { SpeechSettings } from '../speech/speech-settings';
+import { colors, spacing } from '../theme';
+import Button from '../components/Button';
 
 type Props = {
-  language: SpeechLanguage;
-  variants: (string | null)[];
-  onResult: (text: string) => void;
-  onMatch: (text: string, kind: 'exact' | 'fuzzy') => void;
+  language: string;
+  phrase: boolean;
+  hints: () => Promise<readonly string[]>;
+  settings: SpeechSettings;
+  isExactAnswer: (text: string) => boolean;
+  onPartial: (text: string) => void;
+  onActivity: (active: boolean) => void;
+  onResult: (result: SpeechResult, audio: ArrayBuffer) => void;
+  onSettings: () => void;
 };
 
-type Phase = 'idle' | 'preparing' | 'listening' | 'stopping';
+type Attempt = { audio: AudioAttempt; session?: LiveSpeechSession; ending: boolean; cancellation: AbortController };
+type Phase = 'idle' | 'preparing' | 'listening' | 'finishing';
 
-export default function VoiceAnswer({ language, variants, onResult, onMatch }: Props) {
+export default function VoiceAnswer({ language, phrase, hints, settings, isExactAnswer, onPartial, onActivity, onResult, onSettings }: Props) {
   const t = useTranslation();
   const [phase, setPhase] = useState<Phase>('idle');
-  const [message, setMessage] = useState('');
-  const alive = useRef(false);
-  const generation = useRef(0);
-  const session = useRef<LiveSpeechSession | null>(null);
-  const pending = useRef<Promise<void> | null>(null);
-  const initializing = useRef(false);
-  const matched = useRef(false);
-  const lastCandidate = useRef('');
-  const callbacks = useRef({ variants, onResult, onMatch });
-  callbacks.current = { variants, onResult, onMatch };
-  const stopRef = useRef<() => void>(() => {});
-
+  const attempting = phase !== 'idle';
+  useEffect(() => { onActivity(attempting); }, [attempting, onActivity]);
+  const [status, setStatus] = useState('');
+  const [offerSettings, setOfferSettings] = useState(false);
+  const [installable, setInstallable] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const active = useRef<Attempt | null>(null);
+  const pending = useRef<Promise<void>>(Promise.resolve());
   const { stream } = useAudioStream({
     sampleRate: 16000, channels: 1, encoding: 'int16',
-    onBuffer: (buffer) => {
-      if (buffer.sampleRate !== 16000 || buffer.channels !== 1) {
-        if (alive.current) setMessage(t("Unsupported microphone format. You can type your answer instead."));
-        stopRef.current();
+    onBuffer(buffer) {
+      const current = active.current;
+      if (!current?.session || current.ending) return;
+      if (buffer.sampleRate !== 16000 || buffer.channels !== 1 || buffer.data.byteLength % 2 !== 0) {
+        fail(current, new Error(message("Unsupported microphone format. You can type your answer instead.")));
         return;
       }
-      session.current?.pushAudio(buffer.data);
+      const done = current.audio.push(buffer.data);
+      setSpeaking(Boolean(current.audio.level));
+      current.session.pushAudio(buffer.data);
+      if (done) void finalize(current);
     },
   });
+  const streamRef = useRef(stream);
+  streamRef.current = stream;
 
-  const stop = useCallback(() => {
-    generation.current++;
-    try { if (stream.isStreaming) stream.stop(); }
-    catch (error) { console.warn('Не удалось остановить микрофон:', error); }
-    const current = session.current;
-    session.current = null;
-    if (current) {
-      if (alive.current) setPhase('stopping');
-      const closing = current.close().catch((error) => console.warn('Не удалось освободить модель:', error));
-      pending.current = closing;
-      void closing.finally(() => {
-        if (pending.current === closing) pending.current = null;
-        if (alive.current && !matched.current) setPhase('idle');
-      });
-    } else if (alive.current) setPhase(initializing.current ? 'stopping' : 'idle');
-  }, [stream]);
-  stopRef.current = stop;
+  function stopMic() {
+    try { if (streamRef.current.isStreaming) streamRef.current.stop(); }
+    catch (error) { console.warn('Could not stop the microphone:', error); }
+  }
 
-  const start = useCallback(async () => {
-    if (initializing.current || AppState.currentState !== 'active') return;
-    initializing.current = true;
-    const attempt = ++generation.current;
-    matched.current = false;
-    lastCandidate.current = '';
-    setPhase('preparing'); setMessage(t("Preparing microphone…"));
-    try {
-      if (pending.current) await pending.current;
-      if (!alive.current || attempt !== generation.current) return;
-      const permission = await requestRecordingPermissionsAsync();
-      if (!alive.current || attempt !== generation.current) return;
-      if (!permission.granted) { setMessage(t("Microphone access is unavailable. You can type your answer instead.")); setPhase('idle'); return; }
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-      if (!alive.current || attempt !== generation.current) return;
-      const created = await speechEngine.startLive(language, (text) => {
-        if (!alive.current || attempt !== generation.current || matched.current) return;
-        callbacks.current.onResult(text);
-        const kind = matchLiveAnswer(text, callbacks.current.variants);
-        const normalized = normalizeAnswer(text);
-        // Require two identical results for a fuzzy match.
-        const candidate = kind ? `${kind}:${normalized}` : '';
-        const accepted = kind === 'exact' || (candidate !== '' && lastCandidate.current === candidate);
-        lastCandidate.current = candidate;
-        if (accepted && kind) {
-          matched.current = true;
-          stopRef.current();
-          callbacks.current.onMatch(text, kind);
-        }
-      }, (error) => {
-        console.error('Live transcription failed:', error);
-        if (alive.current && attempt === generation.current) {
-          setMessage(t("Couldn’t recognize speech. Try again or type your answer."));
-          stopRef.current();
-        }
-      }, (status) => { if (alive.current && attempt === generation.current) setMessage(status); });
-      if (!alive.current || attempt !== generation.current) { await created.close(); return; }
-      session.current = created;
-      await stream.start();
-      if (!alive.current || attempt !== generation.current) {
-        if (stream.isStreaming) stream.stop();
-        if (session.current === created) session.current = null;
-        await created.close();
-        return;
-      }
-      setPhase('listening'); setMessage(t("Listening…"));
-    } catch (error) {
-      console.error('Failed to start live speech:', error);
-      if (alive.current && attempt === generation.current) {
-        setMessage(t("Couldn’t start the microphone. Try again or type your answer."));
-        stopRef.current();
-      }
-    } finally {
-      initializing.current = false;
-      if (alive.current && attempt !== generation.current && !pending.current && !matched.current) setPhase('idle');
-    }
-  }, [language, stream]);
+  function cancel() {
+    const current = active.current;
+    active.current = null;
+    stopMic();
+    current?.cancellation.abort();
+    if (current?.session) pending.current = current.session.close().catch(console.warn);
+    void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(console.warn);
+  }
 
   useEffect(() => {
-    alive.current = true;
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') {
-        if (alive.current) setMessage(t("Listening stopped."));
-        stopRef.current();
+      if (state !== 'active' && active.current) {
+        cancel();
+        setPhase('idle');
+        setStatus(message("Listening stopped."));
+        onPartial('');
       }
     });
-    return () => { alive.current = false; subscription.remove(); stopRef.current(); };
-  }, [start]);
+    return () => { subscription.remove(); if (active.current) cancel(); };
+  }, []);
 
-  return <View>
-    <Pressable disabled={phase === 'stopping'} onPress={() => {
+  function fail(current: Attempt, error: unknown) {
+    if (active.current !== current) return;
+    cancel();
+    setOfferSettings(true);
+    setPhase('idle');
+    onPartial('');
+    setStatus(error instanceof Error ? error.message : t("Couldn’t recognize speech. Try again or type your answer."));
+  }
+
+  async function finalize(current: Attempt) {
+    if (active.current !== current || current.ending || !current.session) return;
+    current.ending = true;
+    setPhase('finishing');
+    setStatus(t("Checking your answer…"));
+    stopMic();
+    try {
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+      const audio = current.audio.pcm();
+      const result = current.audio.hasSpeech ? await current.session.finish(audio) : { candidates: [] };
+      await current.session.close();
+      if (active.current !== current) return;
+      active.current = null;
+      setPhase('idle');
+      if (result.candidates.length) onResult(result, audio);
+      else {
+        setStatus(t("No speech detected."));
+        onPartial('');
+      }
+    } catch (error) { fail(current, error); }
+  }
+
+  async function installLanguage() {
+    setInstalling(true);
+    setStatus(t("Downloading the Apple language pack…"));
+    try {
+      await speechEngines.ios_native.installLanguage?.(language);
+      setInstallable(false);
+      setOfferSettings(false);
+      setStatus(t("Language pack ready. Tap the microphone to answer."));
+    } catch { setStatus(t("Couldn’t download the language pack. Check your connection and try again.")); }
+    finally { setInstalling(false); }
+  }
+
+  async function start() {
+    if (active.current || AppState.currentState !== 'active') return;
+    const current: Attempt = { audio: new AudioAttempt(phrase, settings.autoStop), ending: false, cancellation: new AbortController() };
+    active.current = current;
+    setSpeaking(false);
+    setInstallable(false);
+    setOfferSettings(false);
+    setPhase('preparing');
+    setStatus(t("Preparing microphone…"));
+    try {
+      await pending.current;
+      let engine = speechEngines[settings.engine];
+      let availability = await engine.checkAvailability(language);
+      if (settings.engine === 'ios_native' && availability !== 'ready' &&
+          await speechEngines.whisper.checkAvailability(language) === 'ready') {
+        engine = speechEngines.whisper;
+        availability = 'ready';
+      }
+      if (active.current !== current) return;
+      if (availability === 'system_download') {
+        setInstallable(true);
+        throw new Error(t("Download the Apple language pack to recognize this language offline."));
+      }
+      if (availability !== 'ready') throw new Error(availability === 'download'
+        ? t("Download the Whisper model in Mielo settings to use voice answers.")
+        : t("Offline recognition is unavailable for this language. Try Whisper or type your answer."));
+      const permission = await requestRecordingPermissionsAsync();
+      if (active.current !== current) return;
+      if (!permission.granted) throw new Error(t("Microphone access is unavailable. You can type your answer instead."));
+      const vocabulary = settings.useHints ? await hints().catch((error) => {
+        console.warn('Could not load speech hints:', error);
+        return [];
+      }) : [];
+      if (active.current !== current) return;
+      const session = await engine.startLive({ language, hints: vocabulary, signal: current.cancellation.signal },
+        (text) => {
+          if (active.current !== current || current.ending) return;
+          if (current.audio.hasSpeech && isExactAnswer(text)) {
+            const audio = current.audio.pcm();
+            cancel();
+            onResult({ candidates: [text] }, audio);
+          } else {
+            onPartial(text);
+          }
+        },
+        (error) => fail(current, error),
+        (value) => { if (active.current === current) setStatus(value); },
+      );
+      if (active.current !== current) { await session.close(); return; }
+      current.session = session;
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      if (active.current !== current) return;
+      await streamRef.current.start();
+      if (active.current !== current) {
+        if (!active.current) stopMic();
+        return;
+      }
+      if (current.ending) return;
+      setPhase('listening');
+      setStatus(t("Listening…"));
+    } catch (error) { fail(current, error); }
+  }
+
+  return <View style={styles.container}>
+    <Pressable disabled={installing || phase === 'finishing'} onPress={() => {
       if (phase === 'idle') void start();
-      else { setMessage(t("Listening stopped.")); stop(); }
-    }} style={({ pressed }) => [styles.button, phase !== 'idle' && styles.active, phase === 'stopping' && styles.disabled, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={phase === 'idle' ? t("Start voice input") : t("Stop voice input")} accessibilityState={{ disabled: phase === 'stopping', selected: phase === 'listening' }}>
+      else if (phase === 'preparing') { cancel(); setPhase('idle'); setStatus(''); }
+      else if (active.current) void finalize(active.current);
+    }} style={({ pressed }) => [styles.button, phase === 'listening' && styles.active, speaking && phase === 'listening' && styles.speaking, pressed && styles.pressed]}
+      accessibilityRole="button" accessibilityLabel={phase === 'idle' ? t("Start voice input") : t("Stop voice input")}
+      accessibilityState={{ busy: phase === 'preparing' || phase === 'finishing', disabled: installing || phase === 'finishing', selected: phase === 'listening' }}>
       <Host matchContents pointerEvents="none"><Icon name={phase === 'idle' ? 'mic' : 'mic.fill'} size={22} color={colors.primaryDark} /></Host>
     </Pressable>
-    {message ? <Text style={styles.message} accessibilityLiveRegion="polite">{message}</Text> : null}
+    {status ? <Text style={styles.status} accessibilityLiveRegion="polite">{status}</Text> : null}
+    {installable && <Button title={t("Download language pack")} variant="text" disabled={installing} onPress={() => void installLanguage()} />}
+    {offerSettings && !installing && <Button title={t("Voice settings")} variant="text" onPress={onSettings} />}
   </View>;
 }
-const styles = StyleSheet.create({ button: { backgroundColor: colors.softBlue, width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' }, active: { backgroundColor: colors.peach, borderWidth: 2, borderColor: colors.orange }, disabled: { opacity: 0.45 }, pressed: { opacity: 0.7 }, message: { color: colors.muted, marginTop: 8, maxWidth: 200 } });
+
+const styles = StyleSheet.create({
+  container: { gap: spacing.xs, flexShrink: 1 },
+  button: { backgroundColor: colors.softBlue, width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
+  active: { backgroundColor: colors.peach },
+  speaking: { borderColor: colors.orange },
+  pressed: { opacity: 0.7 },
+  status: { color: colors.muted, maxWidth: 240 },
+});

@@ -22,5 +22,6 @@ export type DueCard = ReviewCard & { stateJson: string };
 export interface ReviewRepository {
   getDueCards(deckIds: readonly string[], now: Date): Promise<DueCard[]>;
   getPracticeCards(deckIds: readonly string[]): Promise<ReviewCard[]>;
+  getSpeechVocabulary(deckIds: readonly string[], language: string): Promise<string[]>;
   submitReview(card: DueCard, rating: Grade, now: Date): Promise<void>;
 }

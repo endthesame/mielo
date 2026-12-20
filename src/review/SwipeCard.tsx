@@ -1,19 +1,19 @@
 import { useTranslation } from '../i18n/use-translation';
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, interpolate, Extrapolation, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { colors } from '../theme';
+import { colors, spacing } from '../theme';
 import type { RecallChoice } from './review-flow';
 import PronunciationButton from './PronunciationButton';
 import Button from '../components/Button';
 
-type Props = { cue: string; image?: string; revealed: boolean; answer: string; language: string; reading: string | null; note: string | null; example: string | null; onReveal: () => void; onRecall: (choice: RecallChoice) => void };
+type Props = { cue: string; image?: string; revealed: boolean; answer: string; language: string; reading: string | null; note: string | null; example: string | null; frontAccessory?: ReactNode; spokenAnswer?: ReactNode; onReveal: () => void; onRecall: (choice: RecallChoice) => void };
 
 const flipTiming = { duration: 240, easing: Easing.bezier(0.65, 0, 0.35, 1), reduceMotion: ReduceMotion.System };
 
-export default function SwipeCard({ cue, image, revealed, answer, language, reading, note, example, onReveal, onRecall }: Props) {
+export default function SwipeCard({ cue, image, revealed, answer, language, reading, note, example, frontAccessory, spokenAnswer, onReveal, onRecall }: Props) {
   const t = useTranslation();
   const x = useSharedValue(0);
   const flip = useSharedValue(revealed ? 1 : 0);
@@ -52,10 +52,12 @@ export default function SwipeCard({ cue, image, revealed, answer, language, read
       transform: [{ perspective: 1000 }, { rotateY: `${(progress - 1) * 180}deg` }],
     };
   });
-  const prompt = <>
-    {image && <Image source={{ uri: image }} style={styles.image} resizeMode="contain" />}
-    <Text style={styles.cue}>{cue}</Text>
-  </>;
+  function renderPrompt(compact = false) {
+    return <>
+      {image && <Image source={{ uri: image }} style={styles.image} resizeMode="contain" />}
+      <Text style={[styles.cue, compact && styles.compactCue]}>{cue}</Text>
+    </>;
+  }
 
   return <View>
     <GestureDetector gesture={pan}><Animated.View style={[styles.frame, movement]}>
@@ -66,17 +68,27 @@ export default function SwipeCard({ cue, image, revealed, answer, language, read
           <Animated.View pointerEvents="none" style={[styles.overlay, styles.known, left]}><Text style={styles.knownText}>{t("REMEMBERED")}</Text></Animated.View>
           <Animated.View pointerEvents="none" style={[styles.overlay, styles.unknown, right]}><Text style={styles.unknownText}>{t("FORGOT")}</Text></Animated.View>
         </>}
-        <Pressable style={({ pressed }) => [styles.content, pressed && styles.pressed]} onPress={onReveal} disabled={revealed} accessibilityRole="button"
-          accessibilityLabel={t("Prompt: {cue}. Show answer", { cue })}>
-          <View style={styles.mark} />
-          {prompt}
-          <Text style={styles.hint}>{t("Tap to reveal the answer, or swipe the card")}</Text>
-        </Pressable>
+        <View style={styles.content}>
+          <Pressable style={({ pressed }) => [StyleSheet.absoluteFill, pressed && styles.pressedFace]}
+            onPress={onReveal} disabled={revealed} accessibilityRole="button"
+            accessibilityLabel={t("Prompt: {cue}. Show answer", { cue })} />
+          <View pointerEvents="none">
+            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <View style={styles.mark} />
+              {renderPrompt(Boolean(frontAccessory))}
+              {!frontAccessory && <Text style={styles.hint}>{t("Tap to reveal the answer, or swipe the card")}</Text>}
+            </View>
+            {frontAccessory}
+          </View>
+        </View>
       </Animated.View>
       {revealed && <Animated.View style={[styles.face, styles.content, back]}>
-        <View style={styles.mark} /><Text style={styles.label}>{t("ANSWER")}</Text>
-        {prompt}
-        <PronunciationButton text={answer} language={language} />
+        <View style={styles.mark} />
+        {spokenAnswer ?? <>
+          <Text style={styles.label}>{t("ANSWER")}</Text>
+          {renderPrompt()}
+          <PronunciationButton text={answer} language={language} />
+        </>}
         {reading && <Text style={styles.detail}>{reading}</Text>}
         {note && <Text style={styles.detail}>{note}</Text>}
         {example && <Text style={styles.detail}>{t("Example: {value}", { value: example })}</Text>}
@@ -98,5 +110,6 @@ const styles = StyleSheet.create({
   overlay: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, zIndex: 1, justifyContent: 'flex-start', alignItems: 'flex-end', padding: 22 }, known: { backgroundColor: '#E0E7FF' }, unknown: { backgroundColor: '#FFEDD5' }, knownText: { color: colors.primaryDark, fontWeight: '800' }, unknownText: { color: '#88310D', fontWeight: '800' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
   action: { flexGrow: 1 },
-  pressed: { opacity: 0.7 },
+  compactCue: { marginBottom: spacing.sm },
+  pressedFace: { backgroundColor: colors.background },
 });

@@ -1,13 +1,16 @@
 import { useTranslation } from '../i18n/use-translation';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Host, Icon } from '@expo/ui';
 import { useFocusEffect } from 'expo-router';
 import { pronunciationEngine } from '../pronunciation';
 import { colors } from '../theme';
 
-export default function PronunciationButton({ text, language }: { text: string; language: string }) {
+export default function PronunciationButton({ text, language, onPlay, inline, displayText }: {
+  text: string; language: string; onPlay?: () => void; inline?: boolean; displayText?: ReactNode;
+}) {
   const t = useTranslation();
+  const stackPlayback = useWindowDimensions().fontScale >= 1.8;
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState(false);
   const request = useRef(0);
@@ -30,6 +33,7 @@ export default function PronunciationButton({ text, language }: { text: string; 
 
   async function play() {
     const current = ++request.current;
+    onPlay?.();
     setError(false);
     setPlaying(true);
     try {
@@ -45,7 +49,8 @@ export default function PronunciationButton({ text, language }: { text: string; 
   }
 
   return <View style={styles.container}>
-    <View style={styles.answerRow}><Text style={styles.answer}>{text}</Text>
+    <View style={[styles.answerRow, inline && styles.inlineRow, inline && stackPlayback && styles.stackedPlayback]}>
+    <Text style={[styles.answer, inline && styles.inlineAnswer]} accessibilityLabel={text}>{displayText ?? text}</Text>
     <Pressable onPress={() => { void play(); }} accessibilityRole="button"
       accessibilityLabel={t("Hear pronunciation: {text}", { text })}
       accessibilityHint={t("Tap again to replay the word")}
@@ -61,6 +66,9 @@ export default function PronunciationButton({ text, language }: { text: string; 
 const styles = StyleSheet.create({
   container: { alignItems: 'flex-start' },
   answerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  inlineRow: { width: '100%', justifyContent: 'space-between' },
+  stackedPlayback: { flexDirection: 'column', alignItems: 'flex-start', gap: 8 },
+  inlineAnswer: { fontSize: 20 },
   answer: { color: colors.primaryDark, fontSize: 27, fontWeight: '700', flexShrink: 1 },
   button: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
   playing: { backgroundColor: colors.peach },

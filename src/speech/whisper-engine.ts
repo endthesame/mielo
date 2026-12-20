@@ -1,10 +1,11 @@
 import { t } from '../i18n/messages';
 import { File, Paths } from 'expo-file-system';
 import { initWhisper } from 'whisper.rn/index';
-import type { SpeechEngine, SpeechLanguage } from './speech-engine';
+import type { SpeechEngine, SpeechLanguage, SpeechRequest } from './speech-engine';
 import { LiveTranscriber } from './live-transcriber';
 import { whisperTinyMultilingual } from './whisper-models';
 import { createModelIntegrity } from './model-integrity';
+import { cleanWhisperTranscript } from './whisper-transcript';
 
 const MODEL_URL = process.env.EXPO_PUBLIC_WHISPER_MODEL_URL;
 const MODEL_SHA256 = process.env.EXPO_PUBLIC_WHISPER_MODEL_SHA256 ?? '';
@@ -18,7 +19,17 @@ function whisperLanguage(language: SpeechLanguage): string {
   return language === 'jv' ? 'jw' : language;
 }
 
-async function getModel(onStatus: (message: string) => void): Promise<File> {
+let modelTask: Promise<File> | undefined;
+
+async function getModel(onStatus: (message: string) => void, signal?: AbortSignal): Promise<File> {
+  const operation = (modelTask ?? Promise.resolve()).catch(() => undefined).then(() => verifyOrDownload(onStatus, signal));
+  modelTask = operation;
+  try { return await operation; }
+  finally { if (modelTask === operation) modelTask = undefined; }
+}
+
+async function verifyOrDownload(onStatus: (message: string) => void, signal?: AbortSignal): Promise<File> {
+  if (signal?.aborted) throw new Error('Model preparation cancelled');
   const model = new File(Paths.document, 'ggml-tiny.bin');
   const temporary = new File(Paths.cache, 'ggml-tiny-download.bin');
 
@@ -34,16 +45,19 @@ async function getModel(onStatus: (message: string) => void): Promise<File> {
     onStatus(t("Downloading model. This may take a few minutes…"));
     try {
       await File.downloadFileAsync(MODEL_URL, temporary, {
+        signal,
         onProgress: ({ bytesWritten, totalBytes }) => {
           if (totalBytes > 0) onStatus(t("Downloading model: {percent}%", { percent: Math.min(100, Math.round(bytesWritten / totalBytes * 100)) }));
         },
       });
     } catch (error) {
+      if (signal?.aborted) throw error;
       console.error('Model download failed:', error);
       throw new Error(t("Couldn’t download the model. Check your internet connection and try again."));
     }
     onStatus(t("Verifying model integrity…"));
     if (!(await integrity.verify(temporary))) throw new Error(t("The downloaded model is damaged. Try again."));
+    if (signal?.aborted) throw new Error('Model preparation cancelled');
     const verifiedTemporary = integrity.fingerprint(temporary);
     temporary.move(model);
     integrity.moved(verifiedTemporary, model);
@@ -54,8 +68,8 @@ async function getModel(onStatus: (message: string) => void): Promise<File> {
   }
 }
 
-export async function prepareWhisperModel(onStatus: (message: string) => void): Promise<void> {
-  await getModel(onStatus);
+export async function prepareWhisperModel(onStatus: (message: string) => void, signal?: AbortSignal): Promise<void> {
+  await getModel(onStatus, signal);
 }
 
 export function isWhisperModelDownloaded(): boolean {
@@ -64,55 +78,80 @@ export function isWhisperModelDownloaded(): boolean {
 }
 
 export function deleteWhisperModel(): void {
+  if (modelTask) throw new Error('Whisper model preparation is in progress');
   integrity.clear();
   const model = new File(Paths.document, 'ggml-tiny.bin');
   if (model.exists) model.delete();
 }
 
-async function transcribeRecording(
-  audioUri: string,
-  language: SpeechLanguage,
-  onStatus: (message: string) => void,
-): Promise<string> {
-  const modelLanguage = whisperLanguage(language);
-  const model = await getModel(onStatus);
-  onStatus(t("Loading model into memory…"));
-  let context;
-  try {
-    context = await initWhisper({ filePath: model.uri, useGpu: false });
-  } catch (error) {
-    console.error('Model initialization failed:', error);
-    throw new Error(t("Couldn’t start the speech recognition model."));
-  }
-  try {
-    onStatus(t("Transcribing recording…"));
-    const { result } = await context.transcribe(audioUri, { language: modelLanguage, translate: false }).promise.catch((error) => {
-      console.error('Transcription failed:', error);
-      throw new Error(t("Couldn’t transcribe the recording. Try recording the word again."));
-    });
-    return result.trim();
-  } finally {
-    await context.release();
-  }
+function decodeOptions(request: SpeechRequest) {
+  return {
+    language: whisperLanguage(request.language), translate: false, temperature: 0,
+    beamSize: 3, prompt: request.hints.length ? request.hints.join(', ') : undefined,
+  };
 }
 
 export const whisperEngine: SpeechEngine = {
-  getCapabilities: () => ({ supportedLanguages: whisperTinyMultilingual.supportedLanguages, liveTranscription: true }),
-  transcribe: transcribeRecording,
-  async startLive(language, onText, onError, onStatus) {
-    const modelLanguage = whisperLanguage(language);
-    const model = await getModel(onStatus);
+  async checkAvailability(language) {
+    if (!whisperTinyMultilingual.supportedLanguages.includes(language)) return 'unsupported';
+    return isWhisperModelDownloaded() ? 'ready' : 'download';
+  },
+  async transcribe(uri, request, onStatus) {
+    const options = decodeOptions(request);
+    const model = await getModel(onStatus, request.signal);
+    if (request.signal?.aborted) throw new Error('Recognition cancelled');
     onStatus(t("Loading model into memory…"));
     const context = await initWhisper({ filePath: model.uri, useGpu: false });
-    const transcriber = new LiveTranscriber(async (audio) => {
-      const { result } = await context.transcribeData(audio, { language: modelLanguage, translate: false }).promise;
-      return result;
-    }, onText, onError);
-    let closing: Promise<void> | null = null;
+    const job = context.transcribe(uri, options);
+    const abort = () => { void job.stop().catch(console.warn); };
+    request.signal?.addEventListener('abort', abort, { once: true });
+    if (request.signal?.aborted) abort();
+    try {
+      const { result } = await job.promise;
+      const text = cleanWhisperTranscript(result);
+      return { candidates: text ? [text] : [] };
+    } finally {
+      request.signal?.removeEventListener('abort', abort);
+      await context.release();
+    }
+  },
+  async startLive(request, onText, onError, onStatus) {
+    const options = decodeOptions(request);
+    const model = await getModel(onStatus, request.signal);
+    if (request.signal?.aborted) throw new Error('Recognition cancelled');
+    onStatus(t("Loading model into memory…"));
+    const context = await initWhisper({ filePath: model.uri, useGpu: false });
+    let job: ReturnType<typeof context.transcribeData> | undefined;
+    let closing: Promise<void> | undefined;
+    let closed = false;
+    async function decode(audio: ArrayBuffer) {
+      if (closed) return '';
+      const current = context.transcribeData(audio, options);
+      job = current;
+      try { return cleanWhisperTranscript((await current.promise).result); }
+      finally { if (job === current) job = undefined; }
+    }
+    const transcriber = new LiveTranscriber(decode, onText, onError);
+    let final: Promise<string> | undefined;
     return {
       pushAudio: (audio) => transcriber.pushAudio(audio),
-      close: () => {
-        if (!closing) closing = (async () => { try { await transcriber.close(); } finally { await context.release(); } })();
+      async finish(audio) {
+        await transcriber.close();
+        final ??= decode(audio);
+        const text = await final;
+        return { candidates: text ? [text] : [] };
+      },
+      close() {
+        closed = true;
+        closing ??= (async () => {
+          try {
+            await job?.stop();
+          } finally {
+            await transcriber.close();
+            await final?.catch(() => {});
+            await context.release();
+          }
+        })();
         return closing;
       },
     };

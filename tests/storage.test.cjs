@@ -60,14 +60,14 @@ test('Again планируется раньше Good для новой карт�
   assert.ok(scheduler.next(card, now, Rating.Again).card.due < scheduler.next(card, now, Rating.Good).card.due);
 });
 test('practice includes future and unscheduled cards from the selected deck', async () => {
-  const { dueCardsSql, practiceCardsSql } = await import('../src/review/review-queries.ts');
+  const { dueCardsSql, practiceCardsSql, speechVocabularySql } = await import('../src/review/review-queries.ts');
   const db = migratedThrough(migrations.length);
   try {
     const now = '2026-01-01T00:00:00.000Z';
     const future = '2026-02-01T00:00:00.000Z';
     const insertDeck = db.prepare('INSERT INTO decks (id, name, target_language, translation_language, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
     insertDeck.run('d', 'Japanese', 'ja', 'ru', now, now, null);
-    insertDeck.run('other', 'Other deck', 'ja', 'ru', now, now, null);
+    insertDeck.run('other', 'Other deck', 'ko', 'ru', now, now, null);
     const insertWord = db.prepare(`INSERT INTO vocabulary_items
       (id, deck_id, text, translation, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)`);
     const insertCard = db.prepare('INSERT INTO learning_cards VALUES (?, ?, ?, ?, ?, ?, ?)');
@@ -81,6 +81,10 @@ test('practice includes future and unscheduled cards from the selected deck', as
 
     assert.deepEqual(db.prepare(practiceCardsSql).all(JSON.stringify(['d'])).map((card) => card.cardId), ['due', 'future', 'unscheduled']);
     assert.deepEqual(db.prepare(dueCardsSql).all(JSON.stringify(['d']), now).map((card) => card.cardId), ['due']);
+    const hints = db.prepare(speechVocabularySql);
+    assert.deepEqual(hints.all(JSON.stringify(['d', 'other']), 'ja').map(({ text }) => text).sort(),
+      ['due', 'future', 'unscheduled']);
+    assert.deepEqual(hints.all(JSON.stringify(['d']), 'ko'), []);
   } finally {
     db.close();
   }

@@ -5,7 +5,7 @@ import { getDatabase } from '../database/database';
 import { FSRS_PARAMETERS, FSRS_VERSION, scheduleReview } from './scheduler';
 
 import type { DueCard, ReviewCard, ReviewRepository } from './review';
-import { countDueCardsSql, dueCardsSql, practiceCardsSql } from './review-queries';
+import { countDueCardsSql, dueCardsSql, practiceCardsSql, speechVocabularySql } from './review-queries';
 
 export async function countDueCards(deckIds: readonly string[], now: Date): Promise<number> {
   if (!deckIds.length) return 0;
@@ -27,6 +27,14 @@ export async function getPracticeCards(deckIds: readonly string[]): Promise<Revi
   return db.getAllAsync<ReviewCard>(practiceCardsSql, JSON.stringify(deckIds));
 }
 
+async function getSpeechVocabulary(deckIds: readonly string[], language: string): Promise<string[]> {
+  if (!deckIds.length) return [];
+  const words = await (await getDatabase()).getAllAsync<{ text: string }>(
+    speechVocabularySql, JSON.stringify(deckIds), language,
+  );
+  return words.map(({ text }) => text);
+}
+
 export async function submitReview(card: DueCard, rating: Grade, now: Date): Promise<void> {
   const db = await getDatabase();
   const { card: next, log } = scheduleReview(JSON.parse(card.stateJson) as CardInput, rating, now);
@@ -45,4 +53,4 @@ export async function submitReview(card: DueCard, rating: Grade, now: Date): Pro
   });
 }
 
-export const reviewRepository: ReviewRepository = { getDueCards, getPracticeCards, submitReview };
+export const reviewRepository: ReviewRepository = { getDueCards, getPracticeCards, getSpeechVocabulary, submitReview };

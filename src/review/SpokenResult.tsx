@@ -7,7 +7,6 @@ import { useTranslation } from '../i18n/use-translation';
 import { asWave } from '../speech/audio-attempt';
 import type { SpeechGrade } from '../speech/grader';
 import { pronunciationEngine } from '../pronunciation';
-import Button from '../components/Button';
 import { Host, Icon } from '@expo/ui';
 import PronunciationButton from './PronunciationButton';
 import { heardPartIndexes } from '../speech/phrase-progress';
@@ -23,7 +22,6 @@ export default function SpokenResult({ grade, audio, visible, expected, language
   const { playing } = useAudioPlayerStatus(player);
   const clip = useRef<File | null>(null);
   const request = useRef(0);
-  const [accepted, setAccepted] = useState(false);
   const [error, setError] = useState(false);
 
   useEffect(() => {
@@ -68,9 +66,9 @@ export default function SpokenResult({ grade, audio, visible, expected, language
   }) : undefined;
 
   return <View style={styles.panel}>
-    <Text style={[styles.verdict, accepted || grade.verdict === 'exact' ? styles.correct : grade.verdict === 'close' ? styles.close : styles.miss]}
+    <Text style={[styles.verdict, grade.verdict === 'exact' ? styles.correct : grade.verdict === 'close' ? styles.close : styles.miss]}
       accessibilityLiveRegion="polite">
-      {accepted ? t("Answer accepted") : grade.verdict === 'exact' ? t("Answer matches") : grade.verdict === 'close' ? t("Close match") : t("The answers differ")}
+      {grade.verdict === 'exact' ? t("Answer matches") : grade.verdict === 'close' ? t("Close match") : t("The answers differ")}
     </Text>
     <View style={styles.target}>
       <Text style={styles.label}>{t("On the card")}</Text>
@@ -89,8 +87,6 @@ export default function SpokenResult({ grade, audio, visible, expected, language
       </View>
       {error && <Text style={styles.miss} accessibilityLiveRegion="polite">{t("Couldn’t play the recording.")}</Text>}
     </View>
-    {!accepted && grade.verdict !== 'exact' &&
-      <Button title={t("Accept my answer")} variant="text" style={styles.action} onPress={() => setAccepted(true)} />}
   </View>;
 }
 
@@ -110,5 +106,4 @@ const styles = StyleSheet.create({
   play: { width: 48, height: 48, borderRadius: radius.button, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
   playing: { backgroundColor: colors.peach },
   pressed: { opacity: 0.7 },
-  action: { alignSelf: 'flex-start', paddingHorizontal: 0 },
 });

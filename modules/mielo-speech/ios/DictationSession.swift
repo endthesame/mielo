@@ -39,7 +39,7 @@ final class DictationSession {
     let analyzer = self.analyzer
     updates = Task {
       var texts: [String] = []
-      var alternatives: [String] = []
+      var segments: [[String]] = []
       do {
         for try await update in transcriber.results {
           guard !Task.isCancelled else { return }
@@ -47,15 +47,17 @@ final class DictationSession {
           guard !text.isEmpty else { continue }
           if update.isFinal {
             texts.append(text)
-            alternatives = update.alternatives.map { String($0.characters) }
+            var seen = Set([text, ""])
+            let alternatives = update.alternatives
+              .map { String($0.characters).trimmingCharacters(in: .whitespacesAndNewlines) }
+              .filter { seen.insert($0).inserted }
+            segments.append([text] + alternatives.prefix(2))
           }
           let combined = (update.isFinal ? texts : texts + [text]).joined(separator: " ")
           report([combined], false, false)
         }
         guard !Task.isCancelled else { return }
-        let best = texts.joined(separator: " ")
-        let others = texts.count == 1 ? alternatives.filter { !$0.isEmpty && $0 != best } : []
-        report(best.isEmpty ? [] : [best] + others, true, false)
+        report(Self.fullCandidates(segments), true, false)
       } catch {
         if !Task.isCancelled { report([], false, true) }
       }
@@ -72,6 +74,22 @@ final class DictationSession {
         if !Task.isCancelled { report([], false, true) }
       }
     }
+  }
+
+  private static func fullCandidates(_ segments: [[String]]) -> [String] {
+    guard !segments.isEmpty else { return [] }
+    // Keep only the best few full prefixes as each finalized segment is added.
+    var prefixes = [(text: "", rank: 0)]
+    for segment in segments {
+      let expanded = prefixes.flatMap { prefix in
+        segment.enumerated().map { index, text in
+          (text: prefix.text.isEmpty ? text : prefix.text + " " + text, rank: prefix.rank + index)
+        }
+      }.sorted { $0.rank < $1.rank }
+      var seen = Set<String>()
+      prefixes = Array(expanded.filter { seen.insert($0.text).inserted }.prefix(3))
+    }
+    return prefixes.map(\.text)
   }
 
   func append(_ buffer: AVAudioPCMBuffer) {

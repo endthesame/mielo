@@ -398,7 +398,6 @@
   "Remove {name} from study": "Убрать «{name}» из сессии",
   "Available exercises: {count}": "Доступно заданий: {count}",
   "No examples ready for this mode.": "Пока нет подходящих примеров.",
-  "Start a new session from My decks.": "Начните новую сессию из списка «Мои колоды».",
   "Back": "Назад",
   "Couldn’t delete the folder.": "Не удалось удалить папку.",
   "Couldn’t save the folder. Try again.": "Не удалось сохранить папку. Попробуйте ещё раз.",

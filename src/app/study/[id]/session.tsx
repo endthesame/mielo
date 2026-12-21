@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { deckRepository } from '@/database/deck-repository';
 import type { Deck } from '@/decks/deck';
@@ -12,7 +12,9 @@ export default function GroupSessionRoute() {
   const { id, mode } = useLocalSearchParams<{ id: string; mode?: string }>();
   const draft = useStudyDrafts().get(id);
   const studyMode = parseStudyMode(mode);
-  return draft && studyMode ? <GroupSession key={`${id}:${studyMode}`} draft={draft} mode={studyMode} /> : <StudyUnavailable expired />;
+  if (!draft) return <Redirect href="/decks" />;
+  if (!studyMode) return <Redirect href={{ pathname: '/study/[id]', params: { id } }} />;
+  return <GroupSession key={`${id}:${studyMode}`} draft={draft} mode={studyMode} />;
 }
 
 function GroupSession({ draft, mode }: { draft: StudyDraft; mode: StudyMode }) {

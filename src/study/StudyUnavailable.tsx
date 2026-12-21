@@ -4,13 +4,12 @@ import Button from '../components/Button';
 import { useTranslation } from '../i18n/use-translation';
 import { colors, fontSize, spacing } from '../theme';
 
-export default function StudyUnavailable({ expired, loading, error, onRetry }: {
-  expired?: boolean; loading?: boolean; error?: boolean; onRetry?: () => void;
+export default function StudyUnavailable({ loading, error, onRetry }: {
+  loading?: boolean; error?: boolean; onRetry?: () => void;
 }) {
   const t = useTranslation();
   const router = useRouter();
-  const message = loading ? t("Preparing study…") : error ? t("Couldn’t load the study options.") :
-    expired ? t("Start a new session from My decks.") : t("No decks available");
+  const message = loading ? t("Preparing study…") : error ? t("Couldn’t load the study options.") : t("No decks available");
   return <View style={styles.container}>
     <Text accessibilityRole={error ? 'alert' : undefined} style={styles.text}>{message}</Text>
     {error && onRetry && <Button title={t("Try again")} onPress={onRetry} />}

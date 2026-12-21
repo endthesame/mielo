@@ -1,5 +1,5 @@
 import { useTranslation } from '../i18n/use-translation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { requestRecordingPermissionsAsync, setAudioModeAsync, useAudioStream } from 'expo-audio';
 import { Host, Icon } from '@expo/ui';
@@ -48,6 +48,8 @@ export default function VoiceAnswer({ language, phrase, hints, settings, isExact
   const [installing, setInstalling] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const active = useRef<Attempt | null>(null);
+  const installation = useRef<symbol | null>(null);
+  useLayoutEffect(() => () => { installation.current = null; }, []);
   const { stream } = useAudioStream({
     sampleRate: 16000, channels: 1, encoding: 'int16',
     onBuffer(buffer) {
@@ -144,15 +146,25 @@ export default function VoiceAnswer({ language, phrase, hints, settings, isExact
   }
 
   async function installLanguage() {
+    if (installation.current) return;
+    const request = Symbol();
+    installation.current = request;
     setInstalling(true);
     setStatus(t("Downloading the Apple language pack…"));
     try {
       await speechEngines.ios_native.installLanguage?.(language);
+      if (installation.current !== request) return;
       setInstallable(false);
       setOfferSettings(false);
       setStatus(t("Language pack ready. Tap the microphone to answer."));
-    } catch { setStatus(t("Couldn’t download the language pack. Check your connection and try again.")); }
-    finally { setInstalling(false); }
+    } catch {
+      if (installation.current === request) setStatus(t("Couldn’t download the language pack. Check your connection and try again."));
+    } finally {
+      if (installation.current === request) {
+        installation.current = null;
+        setInstalling(false);
+      }
+    }
   }
 
   async function start() {

@@ -163,8 +163,8 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
     {session && card && <>
       {!isPractice && <Text style={styles.hint}>{t("Left in this session: {value}", { value: session.cards.length - position })}</Text>}
       <SwipeCard key={card.cardId} cue={card.translation} image={card.imageName ? imageUri(card.imageName) : undefined} revealed={flow.revealed} answer={card.text} language={card.targetLanguage} reading={card.reading} note={card.meaningNote} example={card.example}
-        frontAccessory={voiceActive && parts.length > 1
-          ? <PhraseProgress parts={parts} transcript={partial} language={card.targetLanguage} />
+        frontAccessory={parts.length > 1
+          ? <PhraseProgress parts={parts} transcript={partial} language={card.targetLanguage} listening={voiceActive} />
           : null}
         spokenAnswer={spoken && <SpokenResult {...spoken} visible={focused} expected={card.text} language={card.targetLanguage} />}
         onReveal={showAnswer} onRecall={selfAssess} />

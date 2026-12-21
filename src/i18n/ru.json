@@ -440,5 +440,6 @@
   "Download Whisper?": "Скачать Whisper?",
   "Whisper needs an internet connection to download its offline model.": "Для скачивания офлайн-модели Whisper понадобится интернет.",
   "On the card": "На карточке",
-  "{count} of {total} words recognized": "Распознано слов: {count} из {total}"
+  "{count} of {total} words recognized": "Распознано слов: {count} из {total}",
+  "Words in the answer: {total}": "Слов в ответе: {total}"
 }

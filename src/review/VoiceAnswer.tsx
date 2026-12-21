@@ -23,8 +23,19 @@ type Props = {
   onSettings: () => void;
 };
 
-type Attempt = { audio: AudioAttempt; session?: LiveSpeechSession; ending: boolean; cancellation: AbortController };
+type Attempt = {
+  audio: AudioAttempt;
+  session?: LiveSpeechSession;
+  ending: boolean;
+  cancellation: AbortController;
+  micStart?: Promise<void>;
+  micStop?: Promise<void>;
+  sessionClose?: Promise<void>;
+};
 type Phase = 'idle' | 'preparing' | 'listening' | 'finishing';
+
+// A new card can mount while the previous attempt is releasing the audio session.
+let audioCleanup = Promise.resolve();
 
 export default function VoiceAnswer({ language, phrase, hints, settings, isExactAnswer, onPartial, onActivity, onResult, onSettings }: Props) {
   const t = useTranslation();
@@ -37,7 +48,6 @@ export default function VoiceAnswer({ language, phrase, hints, settings, isExact
   const [installing, setInstalling] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const active = useRef<Attempt | null>(null);
-  const pending = useRef<Promise<void>>(Promise.resolve());
   const { stream } = useAudioStream({
     sampleRate: 16000, channels: 1, encoding: 'int16',
     onBuffer(buffer) {
@@ -61,13 +71,29 @@ export default function VoiceAnswer({ language, phrase, hints, settings, isExact
     catch (error) { console.warn('Could not stop the microphone:', error); }
   }
 
+  function stopRecording(current: Attempt) {
+    if (current.micStop || !current.micStart) return current.micStop;
+    stopMic();
+    current.micStop = current.micStart.catch(() => {}).then(async () => {
+      stopMic();
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+    });
+    audioCleanup = current.micStop.catch(console.warn);
+    return current.micStop;
+  }
+
+  function closeSession(current: Attempt) {
+    current.sessionClose ??= current.session?.close();
+    return current.sessionClose;
+  }
+
   function cancel() {
     const current = active.current;
+    if (!current) return;
     active.current = null;
-    stopMic();
-    current?.cancellation.abort();
-    if (current?.session) pending.current = current.session.close().catch(console.warn);
-    void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(console.warn);
+    stopRecording(current);
+    current.cancellation.abort();
+    void closeSession(current)?.catch(console.warn);
   }
 
   useEffect(() => {
@@ -91,20 +117,24 @@ export default function VoiceAnswer({ language, phrase, hints, settings, isExact
     setStatus(error instanceof Error ? error.message : t("Couldn’t recognize speech. Try again or type your answer."));
   }
 
-  async function finalize(current: Attempt) {
+  async function finalize(current: Attempt, exactText?: string) {
     if (active.current !== current || current.ending || !current.session) return;
     current.ending = true;
     setPhase('finishing');
-    setStatus(t("Checking your answer…"));
-    stopMic();
+    if (!exactText) setStatus(t("Checking your answer…"));
+    const stopping = stopRecording(current);
+    if (exactText) void closeSession(current)?.catch(console.warn);
     try {
-      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+      await stopping;
+      if (active.current !== current) return;
       const audio = current.audio.pcm();
-      const result = current.audio.hasSpeech ? await current.session.finish(audio) : { candidates: [] };
-      await current.session.close();
+      const result = exactText ? { candidates: [exactText] }
+        : current.audio.hasSpeech ? await current.session.finish(audio) : { candidates: [] };
+      if (!exactText) await closeSession(current);
       if (active.current !== current) return;
       active.current = null;
       setPhase('idle');
+      setStatus('');
       if (result.candidates.length) onResult(result, audio);
       else {
         setStatus(t("No speech detected."));
@@ -135,7 +165,8 @@ export default function VoiceAnswer({ language, phrase, hints, settings, isExact
     setPhase('preparing');
     setStatus(t("Preparing microphone…"));
     try {
-      await pending.current;
+      await audioCleanup;
+      if (active.current !== current) return;
       let engine = speechEngines[settings.engine];
       let availability = await engine.checkAvailability(language);
       if (settings.engine === 'ios_native' && availability !== 'ready' &&
@@ -163,9 +194,7 @@ export default function VoiceAnswer({ language, phrase, hints, settings, isExact
         (text) => {
           if (active.current !== current || current.ending) return;
           if (current.audio.hasSpeech && isExactAnswer(text)) {
-            const audio = current.audio.pcm();
-            cancel();
-            onResult({ candidates: [text] }, audio);
+            void finalize(current, text);
           } else {
             onPartial(text);
           }
@@ -175,14 +204,11 @@ export default function VoiceAnswer({ language, phrase, hints, settings, isExact
       );
       if (active.current !== current) { await session.close(); return; }
       current.session = session;
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-      if (active.current !== current) return;
-      await streamRef.current.start();
-      if (active.current !== current) {
-        if (!active.current) stopMic();
-        return;
-      }
-      if (current.ending) return;
+      current.micStart = setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true }).then(async () => {
+        if (active.current === current && !current.ending) await streamRef.current.start();
+      });
+      await current.micStart;
+      if (active.current !== current || current.ending) return;
       setPhase('listening');
       setStatus(t("Listening…"));
     } catch (error) { fail(current, error); }

@@ -80,7 +80,8 @@ export const iosNativeEngine: SpeechEngine = {
     }
   },
   async startLive(request, onText, onError) {
-    const attempt = await begin(request, null, onText);
+    // Both Apple recognizers send the full transcript so far.
+    const attempt = await begin(request, null, (text) => onText({ text, segment: 0 }));
     void attempt.result.catch(onError);
     let pushing = Promise.resolve();
     let closed = false;

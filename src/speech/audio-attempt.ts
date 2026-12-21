@@ -1,4 +1,5 @@
 const sampleRate = 16000;
+export const maxPhraseSamples = sampleRate * 15;
 
 export class AudioAttempt {
   private chunks: Int16Array[] = [];
@@ -10,9 +11,10 @@ export class AudioAttempt {
 
   constructor(private readonly phrase: boolean, private readonly autoStop: boolean) {}
 
-  push(buffer: ArrayBuffer): boolean {
+  push(buffer: ArrayBuffer, hasPhraseProgress = false): boolean {
     const samples = new Int16Array(buffer);
-    const length = Math.min(samples.length, sampleRate * (this.phrase ? 15 : 6) - this.samples);
+    const limit = this.phrase ? maxPhraseSamples : sampleRate * 6;
+    const length = Math.min(samples.length, limit - this.samples);
     if (!length) return true;
     const chunk = samples.slice(0, length);
     this.chunks.push(chunk);
@@ -28,8 +30,9 @@ export class AudioAttempt {
       this.silence += length;
       if (!this.firstSpeech) this.noise = 0.9 * this.noise + 0.1 * rms;
     }
-    return this.samples >= sampleRate * (this.phrase ? 15 : 6) || (this.autoStop && (
-      this.firstSpeech ? this.silence >= sampleRate * (this.phrase ? 1.3 : 0.8) : this.samples >= sampleRate * 4
+    const pauseLimit = hasPhraseProgress ? 3 : this.phrase ? 1.3 : 0.8;
+    return this.samples >= limit || (this.autoStop && (
+      this.firstSpeech ? this.silence >= sampleRate * pauseLimit : this.samples >= sampleRate * 4
     ));
   }
 

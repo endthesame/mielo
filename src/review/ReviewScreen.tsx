@@ -11,7 +11,7 @@ import { imageUri } from '../media/media-store';
 import { getVoiceEnabled } from '../settings/settings-repository';
 import { defaultSpeechSettings, readSpeechSettings } from '../speech/speech-settings';
 import { pickSpeechHints } from '../speech/context-hints';
-import { exactSpeechMatch, gradeSpeech, type SpeechGrade } from '../speech/grader';
+import type { SpeechGrade } from '../speech/grader';
 import SpokenResult from './SpokenResult';
 import PhraseProgress from './PhraseProgress';
 import { speechLanguage, speechParts } from '../speech/speech-language';
@@ -40,6 +40,7 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
   const [speechSettings, setSpeechSettings] = useState(defaultSpeechSettings);
   const [spoken, setSpoken] = useState<{ grade: SpeechGrade; audio: ArrayBuffer } | null>(null);
   const [partial, setPartial] = useState('');
+  const [confirmed, setConfirmed] = useState<readonly number[]>([]);
   const [voiceActive, setVoiceActive] = useState(false);
   const [session, setSession] = useState<ReviewSession | null>(null);
   const [position, setPosition] = useState(0);
@@ -72,7 +73,7 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
     return () => { active = false; };
   }, [deckIds, loadAttempt, mode, repository]);
   useEffect(() => {
-    if (!focused) { setPartial(''); setVoiceActive(false); return; }
+    if (!focused) { setPartial(''); setConfirmed([]); setVoiceActive(false); return; }
     let active = true;
     Promise.all([getVoiceEnabled(), readSpeechSettings()]).then(([enabled, settings]) => {
       if (active) { setVoiceEnabled(enabled); setSpeechSettings(settings); }
@@ -102,6 +103,7 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
     setSpoken(null);
     setVoiceActive(false);
     setPartial('');
+    setConfirmed([]);
     setShowAnswerEditor(false);
     dispatch({ type: 'reset' });
   }
@@ -164,7 +166,7 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
       {!isPractice && <Text style={styles.hint}>{t("Left in this session: {value}", { value: session.cards.length - position })}</Text>}
       <SwipeCard key={card.cardId} cue={card.translation} image={card.imageName ? imageUri(card.imageName) : undefined} revealed={flow.revealed} answer={card.text} language={card.targetLanguage} reading={card.reading} note={card.meaningNote} example={card.example}
         frontAccessory={parts.length > 1
-          ? <PhraseProgress parts={parts} transcript={partial} language={card.targetLanguage} listening={voiceActive} />
+          ? <PhraseProgress parts={parts} confirmed={confirmed} listening={voiceActive} />
           : null}
         spokenAnswer={spoken && <SpokenResult {...spoken} visible={focused} expected={card.text} language={card.targetLanguage} />}
         onReveal={showAnswer} onRecall={selfAssess} />
@@ -173,17 +175,19 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
         {focused && voiceEnabled && <VoiceAnswer key={card.cardId} language={card.targetLanguage}
           phrase={parts.length > 1 || Array.from(card.text).length > 15}
           settings={speechSettings}
-          isExactAnswer={exactSpeechMatch(variants, card.targetLanguage)}
+          targets={variants}
+          parts={parts}
           hints={async () => pickSpeechHints(await repository.getSpeechVocabulary(deckIds, card.targetLanguage))}
           onSettings={() => router.push('/settings')}
           onPartial={setPartial}
+          onProgress={setConfirmed}
           onActivity={setVoiceActive}
-          onResult={(result, audio) => {
+          onResult={(grade, audio) => {
             if (revealLocked.current) return;
             revealLocked.current = true;
             Keyboard.dismiss();
             setPartial('');
-            setSpoken({ grade: gradeSpeech(result.candidates, variants, card.targetLanguage), audio });
+            setSpoken({ grade, audio });
             dispatch({ type: 'show-answer' });
             scroll.current?.scrollTo({ y: 0, animated: false });
           }} />}</View>

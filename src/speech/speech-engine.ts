@@ -11,6 +11,9 @@ export type SpeechResult = {
   candidates: readonly string[];
 };
 
+// Updates replace the previous hypothesis for the same segment.
+export type LiveTranscript = { text: string; segment: number };
+
 export interface LiveSpeechSession {
   pushAudio(data: ArrayBuffer): void;
   finish(audio: ArrayBuffer): Promise<SpeechResult>;
@@ -22,8 +25,8 @@ export interface SpeechEngine {
   installLanguage?(language: SpeechLanguage): Promise<void>;
   transcribe(audioUri: string, request: SpeechRequest, onStatus: (message: string) => void): Promise<SpeechResult>;
   startLive(
-    request: SpeechRequest,
-    onText: (text: string) => void,
+    request: SpeechRequest & { trackPhrase?: boolean },
+    onText: (transcript: LiveTranscript) => void,
     onError: (error: unknown) => void,
     onStatus: (message: string) => void,
   ): Promise<LiveSpeechSession>;

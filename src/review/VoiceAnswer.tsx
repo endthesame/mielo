@@ -4,9 +4,12 @@ import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { requestRecordingPermissionsAsync, setAudioModeAsync, useAudioStream } from 'expo-audio';
 import { Host, Icon } from '@expo/ui';
 import { AudioAttempt } from '../speech/audio-attempt';
+import type { SpeechGrade } from '../speech/grader';
+import { SpokenAnswerAttempt } from '../speech/spoken-answer-attempt';
+import type { SpeechPart } from '../speech/speech-language';
 import { speechEngines } from '../speech';
 import { t as message } from '../i18n/messages';
-import type { LiveSpeechSession, SpeechResult } from '../speech/speech-engine';
+import type { LiveSpeechSession } from '../speech/speech-engine';
 import type { SpeechSettings } from '../speech/speech-settings';
 import { colors, spacing } from '../theme';
 import Button from '../components/Button';
@@ -16,15 +19,18 @@ type Props = {
   phrase: boolean;
   hints: () => Promise<readonly string[]>;
   settings: SpeechSettings;
-  isExactAnswer: (text: string) => boolean;
+  targets: readonly (string | null)[];
+  parts: readonly SpeechPart[];
   onPartial: (text: string) => void;
+  onProgress: (confirmed: readonly number[]) => void;
   onActivity: (active: boolean) => void;
-  onResult: (result: SpeechResult, audio: ArrayBuffer) => void;
+  onResult: (grade: SpeechGrade, audio: ArrayBuffer) => void;
   onSettings: () => void;
 };
 
 type Attempt = {
   audio: AudioAttempt;
+  answer: SpokenAnswerAttempt;
   session?: LiveSpeechSession;
   ending: boolean;
   cancellation: AbortController;
@@ -37,7 +43,7 @@ type Phase = 'idle' | 'preparing' | 'listening' | 'finishing';
 // A new card can mount while the previous attempt is releasing the audio session.
 let audioCleanup = Promise.resolve();
 
-export default function VoiceAnswer({ language, phrase, hints, settings, isExactAnswer, onPartial, onActivity, onResult, onSettings }: Props) {
+export default function VoiceAnswer({ language, phrase, hints, settings, targets, parts, onPartial, onProgress, onActivity, onResult, onSettings }: Props) {
   const t = useTranslation();
   const [phase, setPhase] = useState<Phase>('idle');
   const attempting = phase !== 'idle';
@@ -59,7 +65,7 @@ export default function VoiceAnswer({ language, phrase, hints, settings, isExact
         fail(current, new Error(message("Unsupported microphone format. You can type your answer instead.")));
         return;
       }
-      const done = current.audio.push(buffer.data);
+      const done = current.audio.push(buffer.data, current.answer.hasWordProgress);
       setSpeaking(Boolean(current.audio.level));
       current.session.pushAudio(buffer.data);
       if (done) void finalize(current);
@@ -105,6 +111,7 @@ export default function VoiceAnswer({ language, phrase, hints, settings, isExact
         setPhase('idle');
         setStatus(message("Listening stopped."));
         onPartial('');
+        onProgress([]);
       }
     });
     return () => { subscription.remove(); if (active.current) cancel(); };
@@ -116,31 +123,33 @@ export default function VoiceAnswer({ language, phrase, hints, settings, isExact
     setOfferSettings(true);
     setPhase('idle');
     onPartial('');
+    onProgress([]);
     setStatus(error instanceof Error ? error.message : t("Couldn’t recognize speech. Try again or type your answer."));
   }
 
-  async function finalize(current: Attempt, exactText?: string) {
+  async function finalize(current: Attempt, liveGrade?: SpeechGrade) {
     if (active.current !== current || current.ending || !current.session) return;
     current.ending = true;
     setPhase('finishing');
-    if (!exactText) setStatus(t("Checking your answer…"));
+    if (!liveGrade) setStatus(t("Checking your answer…"));
     const stopping = stopRecording(current);
-    if (exactText) void closeSession(current)?.catch(console.warn);
+    if (liveGrade) void closeSession(current)?.catch(console.warn);
     try {
       await stopping;
       if (active.current !== current) return;
       const audio = current.audio.pcm();
-      const result = exactText ? { candidates: [exactText] }
-        : current.audio.hasSpeech ? await current.session.finish(audio) : { candidates: [] };
-      if (!exactText) await closeSession(current);
+      const grade = liveGrade ?? (current.audio.hasSpeech
+        ? current.answer.finish((await current.session.finish(audio)).candidates) : null);
+      if (!liveGrade) await closeSession(current);
       if (active.current !== current) return;
       active.current = null;
       setPhase('idle');
       setStatus('');
-      if (result.candidates.length) onResult(result, audio);
+      if (grade) onResult(grade, audio);
       else {
         setStatus(t("No speech detected."));
         onPartial('');
+        onProgress([]);
       }
     } catch (error) { fail(current, error); }
   }
@@ -169,8 +178,15 @@ export default function VoiceAnswer({ language, phrase, hints, settings, isExact
 
   async function start() {
     if (active.current || AppState.currentState !== 'active') return;
-    const current: Attempt = { audio: new AudioAttempt(phrase, settings.autoStop), ending: false, cancellation: new AbortController() };
+    const current: Attempt = {
+      audio: new AudioAttempt(phrase, settings.autoStop),
+      answer: new SpokenAnswerAttempt(parts, targets, language),
+      ending: false,
+      cancellation: new AbortController(),
+    };
     active.current = current;
+    onPartial('');
+    onProgress([]);
     setSpeaking(false);
     setInstallable(false);
     setOfferSettings(false);
@@ -202,14 +218,14 @@ export default function VoiceAnswer({ language, phrase, hints, settings, isExact
         return [];
       }) : [];
       if (active.current !== current) return;
-      const session = await engine.startLive({ language, hints: vocabulary, signal: current.cancellation.signal },
-        (text) => {
+      const session = await engine.startLive({ language, hints: vocabulary, signal: current.cancellation.signal, trackPhrase: current.answer.tracksWords },
+        (update) => {
           if (active.current !== current || current.ending) return;
-          if (current.audio.hasSpeech && isExactAnswer(text)) {
-            void finalize(current, text);
-          } else {
-            onPartial(text);
-          }
+          if (!current.audio.hasSpeech) return;
+          const { confirmed, grade } = current.answer.observe(update);
+          if (current.answer.tracksWords) onProgress(confirmed);
+          else onPartial(update.text);
+          if (grade) void finalize(current, grade);
         },
         (error) => fail(current, error),
         (value) => { if (active.current === current) setStatus(value); },

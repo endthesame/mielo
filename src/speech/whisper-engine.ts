@@ -131,7 +131,7 @@ export const whisperEngine: SpeechEngine = {
       try { return cleanWhisperTranscript((await current.promise).result); }
       finally { if (job === current) job = undefined; }
     }
-    const transcriber = new LiveTranscriber(decode, onText, onError);
+    const transcriber = new LiveTranscriber(decode, onText, onError, Date.now, request.trackPhrase);
     let final: Promise<string> | undefined;
     return {
       pushAudio: (audio) => transcriber.pushAudio(audio),

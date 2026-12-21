@@ -70,13 +70,16 @@ function displayDiff(heard: string, expected: string, language: string): SpeechG
   return result;
 }
 
-export function gradeSpeech(candidates: readonly string[], targets: readonly (string | null)[], tag: string): SpeechGrade {
+export function gradeSpeech(
+  candidates: readonly string[], targets: readonly (string | null)[], tag: string,
+  { allWordsRecognized = false } = {},
+): SpeechGrade {
   const language = speechLanguage(tag);
   const transcript = candidates[0]?.trim() ?? '';
   const heard = normalizeSpeech(transcript, language);
   const variants = normalizedTargets(targets, language);
   const canonical = (value: string) => language === 'ko' ? value.replace(/ /gu, '') : value;
-  if (exactMatch(heard, variants, language)) return { verdict: 'exact', transcript, diff: { heard: [], expected: [] }, score: 1 };
+  if (allWordsRecognized || exactMatch(heard, variants, language)) return { verdict: 'exact', transcript, diff: { heard: [], expected: [] }, score: 1 };
   const lowerMatch = candidates.slice(1, 4).some((candidate) => exactMatch(normalizeSpeech(candidate, language), variants, language));
   const chars = (value: string) => Array.from(language === 'ko' ? canonical(value).normalize('NFD') : value).slice(0, 300);
   const units = (value: string, phrase: boolean) => phrase ? value.split(' ').filter(Boolean).slice(0, 80) : Array.from(value).slice(0, 300);

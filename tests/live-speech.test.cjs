@@ -2,6 +2,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { matchLiveAnswer } = require('../src/review/live-match.ts');
 const { LiveTranscriber } = require('../src/speech/live-transcriber.ts');
+const { SpokenAnswerAttempt } = require('../src/speech/spoken-answer-attempt.ts');
+const { speechParts } = require('../src/speech/speech-language.ts');
 
 const audio = (length, sample) => new Int16Array(length).fill(sample).buffer;
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -29,7 +31,7 @@ test('тишина не запускает распознавание и одн�
   assert.equal(calls, 1);
   resolve(' 안녕 ');
   await flush();
-  assert.deepEqual(results, ['안녕']);
+  assert.deepEqual(results, [{ text: '안녕', segment: 1 }]);
   await session.close();
 });
 
@@ -42,13 +44,45 @@ test('поздний результат сохраняется после пау
   session.pushAudio(audio(1600, 0));
   resolve('猫');
   await flush();
-  assert.deepEqual(results, ['猫']);
+  assert.deepEqual(results, [{ text: '猫', segment: 1 }]);
   time += 1000;
   session.pushAudio(audio(10000, 1000));
   const closing = session.close();
   resolve('犬');
   await closing;
-  assert.deepEqual(results, ['猫']);
+  assert.deepEqual(results, [{ text: '猫', segment: 1 }]);
+});
+
+test('phrase recognition accumulates audio within a segment and starts a new one after a pause', async () => {
+  let time = 1000;
+  const lengths = [];
+  const results = [];
+  const phrase = 'very very';
+  const attempt = new SpokenAnswerAttempt(speechParts(phrase, 'en'), [phrase], 'en');
+  const grades = [];
+  const session = new LiveTranscriber(async (snapshot) => {
+    lengths.push(snapshot.byteLength / 2);
+    return 'very';
+  }, (update) => {
+    results.push(update);
+    grades.push(attempt.observe(update).grade?.verdict);
+  }, assert.fail, () => time, true);
+  session.pushAudio(audio(10000, 1000));
+  await flush();
+  for (let index = 0; index < 3; index++) {
+    time += 600;
+    session.pushAudio(audio(10000, 1000));
+    await flush();
+  }
+  assert.deepEqual(lengths, [10000, 30000]);
+  time += 700;
+  session.pushAudio(audio(1600, 0));
+  session.pushAudio(audio(10000, 1000));
+  await flush();
+  assert.deepEqual(lengths, [10000, 30000, 10000]);
+  assert.deepEqual(results, [{ text: 'very', segment: 1 }, { text: 'very', segment: 1 }, { text: 'very', segment: 2 }]);
+  assert.deepEqual(grades, [undefined, undefined, 'exact']);
+  await session.close();
 });
 
 test('результат старого высказывания не применяется к новому', async () => {

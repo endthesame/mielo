@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const { AudioAttempt, asWave } = require('../src/speech/audio-attempt.ts');
 const { pickSpeechHints } = require('../src/speech/context-hints.ts');
 const { gradeSpeech } = require('../src/speech/grader.ts');
+const { SpokenAnswerAttempt } = require('../src/speech/spoken-answer-attempt.ts');
+const { speechParts } = require('../src/speech/speech-language.ts');
 
 const pcm = (ms, amplitude = 0) => new Int16Array(ms * 16).fill(amplitude).buffer;
 
@@ -20,6 +22,13 @@ test('phrase recording keeps the full utterance and waits through a short pause'
   assert.equal(wave.toString('ascii', 0, 4), 'RIFF');
   assert.equal(wave.readUInt32LE(24), 16000);
   assert.equal(wave.readUInt32LE(40), clip.byteLength);
+});
+
+test('pause-based stopping gives extra time when a phrase is partly recognized', () => {
+  const attempt = new AudioAttempt(true, true);
+  assert.equal(attempt.push(pcm(400, 1300)), false);
+  assert.equal(attempt.push(pcm(2000), true), false);
+  assert.equal(attempt.push(pcm(1000), true), true);
 });
 
 test('quiet recordings do not qualify for recognition and manual mode still has a duration limit', () => {
@@ -94,14 +103,48 @@ test('Whisper sound markers are ignored without blocking valid transcriptions', 
   assert.equal(cleanWhisperTranscript('[MUSIC]\nThank you for watching.'), 'Thank you for watching.');
 });
 
-test('phrase progress can reveal an out-of-order word while requiring order for the final verdict', () => {
+test('word detection finds out-of-order words without matching prefixes', () => {
   const { speechParts } = require('../src/speech/speech-language.ts');
   const { heardPartIndexes } = require('../src/speech/phrase-progress.ts');
   const parts = speechParts('Good morning', 'en');
   assert.deepEqual(heardPartIndexes(parts, 'Morning', 'en-US'), [1]);
   assert.deepEqual(heardPartIndexes(parts, 'Morning, then good', 'en-US'), [0, 1]);
-  assert.notEqual(gradeSpeech(['Morning, then good'], ['Good morning'], 'en-US').verdict, 'exact');
   assert.deepEqual(heardPartIndexes(parts, 'Goodness!', 'en'), []);
+});
+
+test('a live phrase accepts its last missing word in any order even after a transcript revision', () => {
+  const phrase = 'good morning';
+  const attempt = new SpokenAnswerAttempt(speechParts(phrase, 'en'), [phrase], 'en');
+  assert.deepEqual(attempt.observe({ text: 'morning', segment: 0 }), { confirmed: [1], grade: null });
+  assert.deepEqual(attempt.observe({ text: 'more', segment: 0 }), { confirmed: [1], grade: null });
+  const result = attempt.observe({ text: 'good', segment: 0 });
+  assert.deepEqual(result.confirmed, [0, 1]);
+  assert.equal(result.grade.verdict, 'exact');
+  assert.equal(result.grade.transcript, 'morning … good');
+  assert.equal(new SpokenAnswerAttempt(speechParts(phrase, 'en'), [phrase], 'en').hasWordProgress, false);
+});
+
+test('duplicate phrase words need distinct occurrences across cumulative updates and segments', () => {
+  const phrase = 'very very good';
+  const attempt = new SpokenAnswerAttempt(speechParts(phrase, 'en'), [phrase], 'en');
+  const first = { text: 'very good', segment: 1 };
+  assert.deepEqual(attempt.observe(first), { confirmed: [0, 2], grade: null });
+  assert.deepEqual(attempt.observe(first), { confirmed: [0, 2], grade: null });
+  assert.notEqual(attempt.finish(['good very']).verdict, 'exact');
+  assert.equal(attempt.observe({ text: 'very', segment: 2 }).grade.verdict, 'exact');
+
+  const cumulative = new SpokenAnswerAttempt(speechParts(phrase, 'en'), [phrase], 'en');
+  cumulative.observe({ text: 'very good', segment: 0 });
+  assert.equal(cumulative.observe({ text: 'good very very', segment: 0 }).grade.verdict, 'exact');
+});
+
+test('a final transcript can complete saved progress and Korean accepts compact word groups live', () => {
+  const phrase = '한국어를 공부해요';
+  const attempt = new SpokenAnswerAttempt(speechParts(phrase, 'ko'), [phrase], 'ko-KR');
+  assert.deepEqual(attempt.observe({ text: '공부해요', segment: 0 }), { confirmed: [1], grade: null });
+  assert.equal(attempt.finish(['한국어를']).verdict, 'exact');
+  const compact = new SpokenAnswerAttempt(speechParts(phrase, 'ko'), [phrase], 'ko');
+  assert.equal(compact.observe({ text: '네 한국어를공부해요', segment: 0 }).grade.verdict, 'exact');
 });
 
 test('each spoken occurrence fills at most one repeated slot', () => {

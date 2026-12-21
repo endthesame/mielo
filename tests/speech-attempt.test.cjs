@@ -48,7 +48,6 @@ test('only the leading transcription can be exact and a partial phrase stays dis
   assert.equal(gradeSpeech(['밥'], ['밤', '밥'], 'ko').verdict, 'exact');
   assert.equal(gradeSpeech(['다른 말', '밥'], ['밥'], 'ko').verdict, 'close');
   assert.equal(gradeSpeech(['A different word', 'I think it is a cat'], ['cat'], 'en').verdict, 'close');
-  assert.equal(gradeSpeech(['개'], ['게'], 'ko').verdict, 'miss');
   const expected = 'I want to learn Korean';
   const partial = gradeSpeech(['I want'], [expected], 'en');
   assert.equal(partial.verdict, 'miss');

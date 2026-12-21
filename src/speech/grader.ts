@@ -1,3 +1,4 @@
+import { compareKoreanPronunciation } from './korean-pronunciation';
 import { createSpeechMatcher, normalizeSpeech, speechLanguage, speechParts } from './speech-language';
 
 export type DiffSegment = { kind: 'extra' | 'missing'; start: number; end: number };
@@ -80,14 +81,17 @@ export function gradeSpeech(candidates: readonly string[], targets: readonly (st
   const chars = (value: string) => Array.from(language === 'ko' ? canonical(value).normalize('NFD') : value).slice(0, 300);
   const units = (value: string, phrase: boolean) => phrase ? value.split(' ').filter(Boolean).slice(0, 80) : Array.from(value).slice(0, 300);
   let best = -1;
+  let close = lowerMatch;
   for (const variant of variants) {
     const phrase = heard.includes(' ') || variant.includes(' ');
     const left = units(heard, phrase);
     const right = units(variant, phrase);
     const charScore = aligned(chars(heard), chars(variant)).score;
     const score = phrase ? 0.55 * aligned(left, right).score + 0.45 * charScore : charScore;
-    best = Math.max(best, score);
+    const phonetic = language === 'ko' ? compareKoreanPronunciation(heard, variant) : null;
+    best = Math.max(best, score, phonetic?.score ?? 0);
+    close ||= score >= 0.72 || phonetic?.close === true;
   }
   return { transcript, diff: displayDiff(transcript, targets[0] ?? '', language), score: Math.max(0, best),
-    verdict: heard && (lowerMatch || best >= 0.72) ? 'close' : 'miss' };
+    verdict: heard && close ? 'close' : 'miss' };
 }

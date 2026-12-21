@@ -1,7 +1,12 @@
-import { createSpeechMatcher, normalizeSpeech, speechLanguage } from './speech-language';
+import { createSpeechMatcher, normalizeSpeech, speechLanguage, speechParts } from './speech-language';
 
-export type DiffSegment = { kind: 'match' | 'extra' | 'missing'; text: string };
-export type SpeechGrade = { verdict: 'exact' | 'close' | 'miss'; transcript: string; diff: DiffSegment[]; score: number };
+export type DiffSegment = { kind: 'extra' | 'missing'; start: number; end: number };
+export type SpeechGrade = {
+  verdict: 'exact' | 'close' | 'miss';
+  transcript: string;
+  diff: { heard: DiffSegment[]; expected: DiffSegment[] };
+  score: number;
+};
 
 function exactMatch(heard: string, variants: readonly string[], language: string): boolean {
   const matches = createSpeechMatcher(heard, language);
@@ -32,23 +37,36 @@ function aligned(left: string[], right: string[]) {
   return { dp, width, score: 1 - dp[dp.length - 1] / Math.max(1, left.length, right.length) };
 }
 
-function diff(left: string[], right: string[]): DiffSegment[] {
-  const { dp, width } = aligned(left, right);
+function displayDiff(heard: string, expected: string, language: string): SpeechGrade['diff'] {
+  function tokens(text: string) {
+    return speechParts(text, language).slice(0, 80).flatMap(({ text: word, start }) =>
+      normalizeSpeech(word, language).split(' ').filter(Boolean).map((value) => ({ value, start, end: start + word.length })));
+  }
+  const left = tokens(heard);
+  const right = tokens(expected);
+  const { dp, width } = aligned(left.map(({ value }) => value), right.map(({ value }) => value));
   let i = left.length;
   let j = right.length;
-  const result: DiffSegment[] = [];
+  const result: SpeechGrade['diff'] = { heard: [], expected: [] };
+  function mark(segments: DiffSegment[], { start, end }: { start: number; end: number }, kind: DiffSegment['kind']) {
+    // A normalization such as don't → do not can produce two tokens for the same word.
+    if (segments.at(-1)?.start !== start) segments.push({ kind, start, end });
+  }
   while (i || j) {
-    if (i && j && left[i - 1] === right[j - 1]) {
-      result.push({ kind: 'match', text: left[--i] }); j--;
+    if (i && j && left[i - 1].value === right[j - 1].value) {
+      i--; j--;
     } else if (i && j && dp[i * width + j] === dp[(i - 1) * width + j - 1] + 1) {
-      result.push({ kind: 'missing', text: right[--j] }, { kind: 'extra', text: left[--i] });
+      mark(result.heard, left[--i], 'extra');
+      mark(result.expected, right[--j], 'missing');
     } else if (i && dp[i * width + j] === dp[(i - 1) * width + j] + 1) {
-      result.push({ kind: 'extra', text: left[--i] });
+      mark(result.heard, left[--i], 'extra');
     } else {
-      result.push({ kind: 'missing', text: right[--j] });
+      mark(result.expected, right[--j], 'missing');
     }
   }
-  return result.reverse();
+  result.heard.reverse();
+  result.expected.reverse();
+  return result;
 }
 
 export function gradeSpeech(candidates: readonly string[], targets: readonly (string | null)[], tag: string): SpeechGrade {
@@ -57,19 +75,19 @@ export function gradeSpeech(candidates: readonly string[], targets: readonly (st
   const heard = normalizeSpeech(transcript, language);
   const variants = normalizedTargets(targets, language);
   const canonical = (value: string) => language === 'ko' ? value.replace(/ /gu, '') : value;
-  if (exactMatch(heard, variants, language)) return { verdict: 'exact', transcript, diff: [], score: 1 };
+  if (exactMatch(heard, variants, language)) return { verdict: 'exact', transcript, diff: { heard: [], expected: [] }, score: 1 };
   const lowerMatch = candidates.slice(1, 4).some((candidate) => exactMatch(normalizeSpeech(candidate, language), variants, language));
   const chars = (value: string) => Array.from(language === 'ko' ? canonical(value).normalize('NFD') : value).slice(0, 300);
   const units = (value: string, phrase: boolean) => phrase ? value.split(' ').filter(Boolean).slice(0, 80) : Array.from(value).slice(0, 300);
   let best = -1;
-  let segments: DiffSegment[] = [];
   for (const variant of variants) {
     const phrase = heard.includes(' ') || variant.includes(' ');
     const left = units(heard, phrase);
     const right = units(variant, phrase);
     const charScore = aligned(chars(heard), chars(variant)).score;
     const score = phrase ? 0.55 * aligned(left, right).score + 0.45 * charScore : charScore;
-    if (score > best) { best = score; segments = diff(left, right); }
+    best = Math.max(best, score);
   }
-  return { transcript, diff: segments, score: Math.max(0, best), verdict: heard && (lowerMatch || best >= 0.72) ? 'close' : 'miss' };
+  return { transcript, diff: displayDiff(transcript, targets[0] ?? '', language), score: Math.max(0, best),
+    verdict: heard && (lowerMatch || best >= 0.72) ? 'close' : 'miss' };
 }

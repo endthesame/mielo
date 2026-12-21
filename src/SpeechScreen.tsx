@@ -121,8 +121,12 @@ export default function SpeechScreen() {
       if (controller.signal.aborted) return;
       setTranscription(result.candidates.map((text, index) => `${index + 1}. ${text}`).join('\n') || t("No speech detected."));
       const grade = expected.trim() ? gradeSpeech(result.candidates, [expected], language) : null;
+      const differences = grade ? [
+        ...grade.diff.expected.map(({ start, end }) => `missing: ${expected.slice(start, end)}`),
+        ...grade.diff.heard.map(({ start, end }) => `extra: ${grade.transcript.slice(start, end)}`),
+      ] : [];
       setDiagnostics(`${engine} · ${language} · ${availability} · ${Date.now() - start} ms${grade
-        ? ` · ${grade.verdict} (${grade.score.toFixed(2)})\n${grade.diff.map(({ kind, text }) => `${kind}: ${text}`).join(' · ')}` : ''}`);
+        ? ` · ${grade.verdict} (${grade.score.toFixed(2)})${differences.length ? `\n${differences.join(' · ')}` : ''}` : ''}`);
       setMessage(t("Transcription complete."));
     } catch (error) {
       if (controller.signal.aborted) return;

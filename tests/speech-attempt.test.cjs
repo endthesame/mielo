@@ -49,9 +49,19 @@ test('only the leading transcription can be exact and a partial phrase stays dis
   assert.equal(gradeSpeech(['다른 말', '밥'], ['밥'], 'ko').verdict, 'close');
   assert.equal(gradeSpeech(['A different word', 'I think it is a cat'], ['cat'], 'en').verdict, 'close');
   assert.equal(gradeSpeech(['개'], ['게'], 'ko').verdict, 'miss');
-  const partial = gradeSpeech(['I want'], ['I want to learn Korean'], 'en');
+  const expected = 'I want to learn Korean';
+  const partial = gradeSpeech(['I want'], [expected], 'en');
   assert.equal(partial.verdict, 'miss');
-  assert.ok(partial.diff.some(({ kind, text }) => kind === 'missing' && text === 'Korean'.toLowerCase()));
+  assert.deepEqual(partial.diff.expected.map(({ start, end }) => expected.slice(start, end)), ['to', 'learn', 'Korean']);
+});
+
+test('speech differences point to the original transcript and displayed answer', () => {
+  const expected = '“Don’t stop!”';
+  const result = gradeSpeech(['  Do not STAY.  '], [expected, 'Do not stray'], 'en');
+  assert.equal(result.transcript, 'Do not STAY.');
+  assert.deepEqual(result.diff.expected, [{ kind: 'missing', start: 7, end: 11 }]);
+  assert.deepEqual(result.diff.heard, [{ kind: 'extra', start: 7, end: 11 }]);
+  assert.deepEqual(new Set(gradeSpeech(['Wait.'], ['Don’t'], 'en').diff.expected.map(({ start }) => start)), new Set([0]));
 });
 
 test('a complete word or contiguous phrase matches inside the leading transcript', () => {

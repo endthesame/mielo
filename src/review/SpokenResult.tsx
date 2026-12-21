@@ -5,12 +5,10 @@ import { File, Paths } from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
 import { useTranslation } from '../i18n/use-translation';
 import { asWave } from '../speech/audio-attempt';
-import type { SpeechGrade } from '../speech/grader';
+import type { DiffSegment, SpeechGrade } from '../speech/grader';
 import { pronunciationEngine } from '../pronunciation';
 import { Host, Icon } from '@expo/ui';
 import PronunciationButton from './PronunciationButton';
-import { heardPartIndexes } from '../speech/phrase-progress';
-import { speechLanguage, speechParts } from '../speech/speech-language';
 import { colors, fontSize, radius, spacing } from '../theme';
 
 export default function SpokenResult({ grade, audio, visible, expected, language }: {
@@ -53,18 +51,6 @@ export default function SpokenResult({ grade, audio, visible, expected, language
     } catch { if (id === request.current) setError(true); }
   }
 
-  const targetParts = speechParts(expected, speechLanguage(language));
-  const recognized = new Set(heardPartIndexes(targetParts, grade.transcript, language));
-  const showHighlights = grade.verdict !== 'exact' && recognized.size > 0 && recognized.size < targetParts.length;
-  const targetText = showHighlights ? targetParts.map(({ text, start }, index) => {
-    const end = start + text.length;
-    return <Text key={start}>
-      {index === 0 && expected.slice(0, start)}
-      <Text style={recognized.has(index) && styles.matchedWord}>{text}</Text>
-      {expected.slice(end, targetParts[index + 1]?.start ?? expected.length)}
-    </Text>;
-  }) : undefined;
-
   return <View style={styles.panel}>
     <Text style={[styles.verdict, grade.verdict === 'exact' ? styles.correct : grade.verdict === 'close' ? styles.close : styles.miss]}
       accessibilityLiveRegion="polite">
@@ -72,13 +58,13 @@ export default function SpokenResult({ grade, audio, visible, expected, language
     </Text>
     <View style={styles.target}>
       <Text style={styles.label}>{t("On the card")}</Text>
-      <PronunciationButton text={expected} language={language} displayText={targetText} inline
+      <PronunciationButton text={expected} language={language} displayText={highlightDiff(expected, grade.diff.expected)} inline
         onPlay={() => { request.current++; player.pause(); }} />
     </View>
     <View style={styles.heard}>
       <Text style={styles.label}>{t("What Mielo heard")}</Text>
       <View style={[styles.answerRow, stackPlayback && styles.stackedPlayback]}>
-        <Text style={styles.transcript} selectable>{grade.transcript}</Text>
+        <Text style={styles.transcript} selectable>{highlightDiff(grade.transcript, grade.diff.heard) ?? grade.transcript}</Text>
         <Pressable style={({ pressed }) => [styles.play, playing && styles.playing, pressed && styles.pressed]}
           accessibilityRole="button" accessibilityLabel={playing ? t("Stop playback") : t("Hear my recording")}
           onPress={() => void play()}>
@@ -88,6 +74,15 @@ export default function SpokenResult({ grade, audio, visible, expected, language
       {error && <Text style={styles.miss} accessibilityLiveRegion="polite">{t("Couldn’t play the recording.")}</Text>}
     </View>
   </View>;
+}
+
+function highlightDiff(text: string, segments: readonly DiffSegment[]) {
+  if (!segments.length) return undefined;
+  return segments.map(({ start, end, kind }, index) => <Text key={start}>
+    {index === 0 && text.slice(0, start)}
+    <Text style={kind === 'missing' ? styles.missingWord : styles.extraWord}>{text.slice(start, end)}</Text>
+    {text.slice(end, segments[index + 1]?.start ?? text.length)}
+  </Text>);
 }
 
 const styles = StyleSheet.create({
@@ -102,7 +97,8 @@ const styles = StyleSheet.create({
   answerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   stackedPlayback: { flexDirection: 'column', alignItems: 'flex-start', gap: spacing.xs },
   transcript: { color: colors.text, fontSize: fontSize.heading, flexShrink: 1 },
-  matchedWord: { color: colors.primaryDark, textDecorationLine: 'underline' },
+  missingWord: { color: colors.muted, textDecorationLine: 'underline', textDecorationStyle: 'dotted' },
+  extraWord: { color: colors.caution, backgroundColor: colors.peach, textDecorationLine: 'underline' },
   play: { width: 48, height: 48, borderRadius: radius.button, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
   playing: { backgroundColor: colors.peach },
   pressed: { opacity: 0.7 },

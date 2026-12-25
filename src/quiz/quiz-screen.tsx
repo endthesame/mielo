@@ -1,3 +1,5 @@
+import SessionProgress from '../practice/session-progress';
+import SessionSummary from '../practice/session-summary';
 import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -123,8 +125,8 @@ export default function QuizScreen({ deckIds, loadCards, preferenceDeckId, initi
       {round.usedFallback && round.index === 0 && (
         <Text style={styles.hint}>{t("Too few distinct answers for this direction. This round uses mixed directions.")}</Text>
       )}
+      <SessionProgress completed={round.answers.length} total={round.questions.length} />
       <View style={styles.panel}>
-        <Text style={styles.hint}>{t("Question {current} of {total}", { current: round.index + 1, total: round.questions.length })}</Text>
         {deckIds.length > 1 && <Text style={styles.hint}>{question.card.deckName}</Text>}
         <Text style={styles.hint}>{question.direction === 'word-to-translation' ? t("Choose the translation") : t("Choose the word")}</Text>
         <Text style={styles.prompt} accessibilityRole="header">{question.prompt}</Text>
@@ -132,7 +134,7 @@ export default function QuizScreen({ deckIds, loadCards, preferenceDeckId, initi
       <AnswerOptions options={question.options} answerKey={question.answerKey} selected={selected} onChoose={choose} />
       {selected !== undefined && (
         <View style={styles.result}>
-          <Text style={correct ? styles.correctLabel : styles.wrongLabel} accessibilityRole="alert">
+          <Text style={correct ? styles.correctLabel : styles.wrongLabel} accessibilityLiveRegion="polite">
             {correct ? t("Correct") : t("Incorrect")}
           </Text>
           <PronunciationButton key={question.card.cardId} text={question.card.text} language={question.card.targetLanguage} />
@@ -143,11 +145,8 @@ export default function QuizScreen({ deckIds, loadCards, preferenceDeckId, initi
   } else {
     const missed = round.questions.filter(({ answerKey }, index) => round.answers[index] !== answerKey);
     content = <>
-      <View style={styles.panel}>
-        <Text style={styles.heading} accessibilityRole="header">{t("Round complete")}</Text>
-        <Text style={styles.prompt}>{t("{current} of {total}", { current: round.questions.length - missed.length, total: round.questions.length })}</Text>
-        <Text style={styles.hint}>{t("Correct answers")}</Text>
-      </View>
+      <SessionSummary title={t("Round complete")} completed={round.questions.length}
+        correct={round.questions.length - missed.length} />
       {missed.length > 0 && (
         <Button title={t("Review mistakes")} disabled={savingDirection} onPress={() => showRound(round.mode, repeatQuizQuestions(pool, missed))} />
       )}
@@ -183,7 +182,7 @@ const styles = StyleSheet.create({
   hint: { color: colors.muted, fontSize: fontSize.caption },
   error: { color: colors.danger, fontSize: fontSize.body },
   optionLabel: { color: colors.text, fontSize: fontSize.body, fontWeight: '600' },
-  correctLabel: { color: colors.primaryDark, fontSize: fontSize.caption, fontWeight: '700' },
+  correctLabel: { color: colors.success, fontSize: fontSize.caption, fontWeight: '700' },
   wrongLabel: { color: colors.danger, fontSize: fontSize.caption, fontWeight: '700' },
   result: { backgroundColor: colors.surface, borderRadius: radius.card, padding: spacing.md, gap: spacing.xs },
 });

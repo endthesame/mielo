@@ -1,3 +1,6 @@
+import { useEffect } from 'react';
+import SuccessMark from './success-mark';
+import { playSuccessHaptic } from '../utils/haptics';
 import { useTranslation } from '../i18n/use-translation';
 import { Host, Icon } from '@expo/ui';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -14,6 +17,9 @@ export default function AnswerOptions({ options, answerKey, selected, onChoose }
   const t = useTranslation();
   const answered = selected !== undefined;
   const nativeMarks = Platform.OS === 'ios';
+  useEffect(() => {
+    if (answered && selected === answerKey) void playSuccessHaptic();
+  }, [answered, answerKey, selected]);
   return (
     <View style={styles.options}>
       {options.map(({ key, label }) => {
@@ -28,11 +34,8 @@ export default function AnswerOptions({ options, answerKey, selected, onChoose }
             style={({ pressed }) => [styles.option, nativeMarks && styles.inlineOption, correct && styles.correct, wrong && styles.wrong, pressed && styles.pressed]}>
             <Text style={[styles.label, nativeMarks && styles.inlineLabel]}>{label}</Text>
             {nativeMarks ? <View style={styles.mark} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              {(correct || wrong) && (
-                <Host matchContents pointerEvents="none">
-                  <Icon name={correct ? 'checkmark' : 'xmark'} size={fontSize.body} color={correct ? colors.primaryDark : colors.danger} />
-                </Host>
-              )}
+              {correct ? <SuccessMark animate={selected === key} /> : wrong &&
+                <Host matchContents pointerEvents="none"><Icon name="xmark" size={fontSize.body} color={colors.danger} /></Host>}
             </View> : status ? <Text style={[styles.status, wrong && styles.statusWrong]}>{status}</Text> : null}
           </Pressable>
         );
@@ -52,8 +55,8 @@ const styles = StyleSheet.create({
   inlineLabel: { flex: 1, minWidth: 0 },
   mark: { width: fontSize.heading, alignItems: 'center' },
   pressed: { opacity: 0.7 },
-  correct: { backgroundColor: colors.softBlue, borderColor: colors.primary },
-  wrong: { backgroundColor: colors.peach, borderColor: colors.danger },
+  correct: { backgroundColor: colors.successSoft, borderColor: colors.success },
+  wrong: { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
   status: { color: colors.primaryDark, fontSize: fontSize.caption, fontWeight: '700' },
   statusWrong: { color: colors.danger },
 });

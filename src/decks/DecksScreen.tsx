@@ -1,6 +1,6 @@
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Button from '../components/Button';
@@ -16,15 +16,16 @@ import { loadDeckCounts, type DeckCounts } from './deck-counts';
 import { DeckTransferSheet, LibraryIcon, LibraryMenu, SelectionMark } from './library-controls';
 import LibraryForm, { type LibraryFormState } from './library-form';
 
-type Props = { repository: DeckRepository; folderId?: string; headerAccessory?: ReactNode };
+type Props = { repository: DeckRepository; folderId?: string; rootAccessory?: ReactNode };
 type Transfer = { type: 'move'; ids: string[] } | { type: 'add'; folder: Folder };
 type Entry = { type: 'heading'; title: string } | { type: 'folder'; folder: Folder } | { type: 'deck'; deck: Deck };
 
 const selectionEntrance = FadeInDown.duration(170).reduceMotion(ReduceMotion.System);
 
-export default function DecksScreen({ repository, folderId, headerAccessory }: Props) {
+export default function DecksScreen({ repository, folderId, rootAccessory }: Props) {
   const router = useRouter();
   const t = useTranslation();
+  const { width, fontScale } = useWindowDimensions();
   const locale = useInterfaceLanguage();
   const drafts = useStudyDrafts();
   const [decks, setDecks] = useState<Deck[]>([]);
@@ -231,6 +232,7 @@ export default function DecksScreen({ repository, folderId, headerAccessory }: P
     }
     const deck = item.deck;
     const checked = selection?.has(deck.id) ?? false;
+    const due = counts[deck.id]?.due;
     return <View style={[styles.deckCard, checked && styles.selected]}>
       <Pressable accessibilityRole={selection ? 'checkbox' : 'button'} accessibilityState={selection ? { checked } : undefined}
         accessibilityLabel={selection ? deck.name : t("Open {name}. Total words: {words}. Due: {due}", {
@@ -245,10 +247,9 @@ export default function DecksScreen({ repository, folderId, headerAccessory }: P
         <Text style={styles.deckName}>{deck.name}</Text>
         <View style={styles.stats}>
           <Text style={styles.hint}>{t("Total words: {value}", { value: countLabel(counts[deck.id]?.words) })}</Text>
-          <View style={styles.dueRow}>
-            {(counts[deck.id]?.due ?? 0) > 0 && <View style={styles.dueDot} />}
-            <Text style={styles.hint}>{t("Due: {value}", { value: countLabel(counts[deck.id]?.due) })}</Text>
-          </View>
+          <Text style={[styles.hint, due != null && due > 0 && styles.dueBadge]}>
+            {t("Due: {value}", { value: countLabel(due) })}
+          </Text>
         </View>
       </Pressable>
       {!selection && <View style={styles.deckActions}>
@@ -267,8 +268,10 @@ export default function DecksScreen({ repository, folderId, headerAccessory }: P
   const summary = folder ? folderStats[folder.id] : undefined;
   const hasSelectionItems = folderId ? visibleDecks.length > 0 : decks.length > 0;
   const unavailableFolder = folderId && !folder && !loading && !loadError;
+  const selectInList = width < 360 || fontScale >= 1.4;
   const selectControl = (hasSelectionItems || selection) && !form && <Pressable accessibilityRole="button"
-    onPress={() => setSelection(selection ? null : new Set())} style={({ pressed }) => [styles.select, pressed && styles.pressed]}>
+    onPress={() => setSelection(selection ? null : new Set())}
+    style={({ pressed }) => [styles.select, selectInList && styles.listSelect, pressed && styles.pressed]}>
     <Text style={styles.selectText}>{selection ? t("Done") : t("Select")}</Text>
   </Pressable>;
   const addControl = !selection && !form && !unavailableFolder && <LibraryMenu
@@ -286,8 +289,9 @@ export default function DecksScreen({ repository, folderId, headerAccessory }: P
   return <>
     <Stack.Screen options={{
       title: folder?.name ?? (folderId ? t("Folder") : t("My decks")),
+      headerLeft: !folderId && rootAccessory && !form && !selection ? () => rootAccessory : undefined,
       headerRight: form ? undefined :
-        () => <View style={styles.toolbar}>{selectControl}{addControl}{!selection && headerAccessory}</View>,
+        () => <View style={styles.toolbar}>{!selectInList && selectControl}{addControl}</View>,
     }} />
     <FlatList data={entries} renderItem={renderEntry}
       keyExtractor={(item) => item.type === 'heading' ? `heading:${item.title}` : item.type === 'folder' ? item.folder.id : item.deck.id}
@@ -295,6 +299,7 @@ export default function DecksScreen({ repository, folderId, headerAccessory }: P
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={styles.container}
       ListHeaderComponent={
         <View style={styles.header}>
+          {selectInList && selectControl}
           {loading && <Text style={styles.hint}>{t("Loading decks…")}</Text>}
           {loadError && <View>
             <Text accessibilityRole="alert" style={styles.error}>{t("Couldn’t load the library.")}</Text>
@@ -312,7 +317,7 @@ export default function DecksScreen({ repository, folderId, headerAccessory }: P
               "Couldn’t save the deck. Try again.", () => setForm(null))}
             onSaveFolder={(name, id) => write(() => id ? folderRepository.rename(id, name) : folderRepository.create(name),
               "Couldn’t save the folder. Try again.", () => setForm(null))} />}
-          {folder && !form && !selection && <>
+          {folder && !form && !selection && <View style={styles.folderSummary}>
             <Text style={styles.hint}>{t("Decks: {count}", { count: visibleDecks.length })} · {t("Total words: {value}", { value: countLabel(summary?.wordCount ?? (statisticsError ? null : undefined)) })}
               {' · '}{t("Due: {value}", { value: countLabel(summary?.dueCount ?? (statisticsError ? null : undefined)) })}</Text>
             {visibleDecks.length > 0 ? <>
@@ -323,7 +328,7 @@ export default function DecksScreen({ repository, folderId, headerAccessory }: P
               <Button title={t("Create deck")} onPress={() => showForm({ kind: 'deck' })} />
               <Button title={t("Add existing decks")} variant="secondary" onPress={() => showTransfer({ type: 'add', folder })} />
             </View>}
-          </>}
+          </View>}
           {!folderId && !loading && !loadError && !form && !decks.length && !folders.length && <View style={styles.empty}>
             <View style={styles.folderIcon}><LibraryIcon name="rectangle.stack" /></View>
             <Text accessibilityRole="header" style={styles.name}>{t("Your decks will appear here")}</Text>
@@ -341,10 +346,10 @@ export default function DecksScreen({ repository, folderId, headerAccessory }: P
           <Text style={styles.hint} accessibilityLiveRegion="polite">
             {t("Selected decks: {count}", { count: selectedIds.length })} · {t("Total words: {value}", { value: countLabel(aggregate(selectedIds, 'words')) })}
           </Text>
-          <View style={styles.footerActions}>
-            <Button title={t("Study")} style={styles.footerButton} disabled={!selectedIds.length || aggregate(selectedIds, 'words') === 0}
+          <View style={[styles.footerActions, fontScale >= 1.5 && styles.stackedFooterActions]}>
+            <Button title={t("Study")} style={fontScale < 1.5 ? styles.footerButton : undefined} disabled={!selectedIds.length || aggregate(selectedIds, 'words') === 0}
               onPress={() => openStudy(selectedIds)} />
-            <Button title={t("Move to folder")} style={styles.footerButton} variant="secondary"
+            <Button title={t("Move to folder…")} style={fontScale < 1.5 ? styles.footerButton : undefined} variant="secondary"
               disabled={!selectedIds.length || !folders.length} onPress={() => showTransfer({ type: 'move', ids: selectedIds })} />
           </View>
         </View>
@@ -363,6 +368,8 @@ const styles = StyleSheet.create({
   header: { gap: spacing.sm },
   toolbar: { flexDirection: 'row', alignItems: 'center' },
   select: { minHeight: 44, minWidth: 44, paddingHorizontal: spacing.xs, justifyContent: 'center' },
+  listSelect: { alignSelf: 'flex-start', paddingHorizontal: 0 },
+  folderSummary: { padding: spacing.md, backgroundColor: colors.surface, borderRadius: radius.card, gap: spacing.sm },
   selectText: { color: colors.primaryDark, fontSize: fontSize.body, fontWeight: '600' },
   section: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700', marginTop: spacing.xs },
   folderRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: radius.input, paddingEnd: spacing.xs },
@@ -379,14 +386,14 @@ const styles = StyleSheet.create({
   deckName: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700', marginTop: spacing.sm },
   deckActions: { position: 'absolute', end: spacing.sm, top: spacing.sm },
   selected: { backgroundColor: colors.softBlue },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, marginTop: spacing.xs },
-  dueRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  dueDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.orange },
+  stats: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs },
+  dueBadge: { color: colors.caution, backgroundColor: colors.cautionSoft, paddingHorizontal: spacing.xs, paddingVertical: 4, borderRadius: spacing.xs, fontWeight: '700' },
   hint: { color: colors.muted, fontSize: fontSize.caption, flexShrink: 1 },
   error: { color: colors.danger, fontSize: fontSize.body },
   pressed: { opacity: 0.6 },
   footer: { backgroundColor: colors.background, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   footerContent: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: spacing.screen, paddingVertical: spacing.sm, gap: spacing.xs },
   footerActions: { flexDirection: 'row', gap: spacing.xs },
+  stackedFooterActions: { flexDirection: 'column' },
   footerButton: { flex: 1 },
 });

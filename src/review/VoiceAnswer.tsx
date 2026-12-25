@@ -1,5 +1,5 @@
 import { useTranslation } from '../i18n/use-translation';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { requestRecordingPermissionsAsync, setAudioModeAsync, useAudioStream } from 'expo-audio';
 import { Host, Icon } from '@expo/ui';
@@ -15,6 +15,8 @@ import { colors, spacing } from '../theme';
 import Button from '../components/Button';
 
 type Props = {
+  children: ReactNode;
+  transcript?: string;
   language: string;
   phrase: boolean;
   hints: () => Promise<readonly string[]>;
@@ -43,7 +45,7 @@ type Phase = 'idle' | 'preparing' | 'listening' | 'finishing';
 // A new card can mount while the previous attempt is releasing the audio session.
 let audioCleanup = Promise.resolve();
 
-export default function VoiceAnswer({ language, phrase, hints, settings, targets, parts, onPartial, onProgress, onActivity, onResult, onSettings }: Props) {
+export default function VoiceAnswer({ children, transcript, language, phrase, hints, settings, targets, parts, onPartial, onProgress, onActivity, onResult, onSettings }: Props) {
   const t = useTranslation();
   const [phase, setPhase] = useState<Phase>('idle');
   const attempting = phase !== 'idle';
@@ -243,6 +245,8 @@ export default function VoiceAnswer({ language, phrase, hints, settings, targets
   }
 
   return <View style={styles.container}>
+    <View style={styles.row}>
+    {children}
     <Pressable disabled={installing || phase === 'finishing'} onPress={() => {
       if (phase === 'idle') void start();
       else if (phase === 'preparing') { cancel(); setPhase('idle'); setStatus(''); }
@@ -252,17 +256,20 @@ export default function VoiceAnswer({ language, phrase, hints, settings, targets
       accessibilityState={{ busy: phase === 'preparing' || phase === 'finishing', disabled: installing || phase === 'finishing', selected: phase === 'listening' }}>
       <Host matchContents pointerEvents="none"><Icon name={phase === 'idle' ? 'mic' : 'mic.fill'} size={22} color={colors.primaryDark} /></Host>
     </Pressable>
+    </View>
     {status ? <Text style={styles.status} accessibilityLiveRegion="polite">{status}</Text> : null}
+    {transcript ? <Text style={styles.status}>{transcript}</Text> : null}
     {installable && <Button title={t("Download language pack")} variant="text" disabled={installing} onPress={() => void installLanguage()} />}
     {offerSettings && !installing && <Button title={t("Voice settings")} variant="text" onPress={onSettings} />}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  container: { gap: spacing.xs, flexShrink: 1 },
+  container: { gap: spacing.xs },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   button: { backgroundColor: colors.softBlue, width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
   active: { backgroundColor: colors.peach },
   speaking: { borderColor: colors.orange },
   pressed: { opacity: 0.7 },
-  status: { color: colors.muted, maxWidth: 240 },
+  status: { color: colors.muted },
 });

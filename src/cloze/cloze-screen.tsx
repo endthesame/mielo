@@ -1,3 +1,5 @@
+import SessionProgress from '../practice/session-progress';
+import SessionSummary from '../practice/session-summary';
 import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -85,8 +87,8 @@ export default function ClozeScreen({ loadQuestions, onBack, grouped }: Props) {
     </>;
   } else if (question) {
     content = <>
+      <SessionProgress completed={round.answers.length} total={round.questions.length} />
       <View style={styles.panel}>
-        <Text style={styles.progress}>{t("Exercise {current} of {total}", { current: round.index + 1, total: round.questions.length })}</Text>
         {grouped && question.deckName && <Text style={styles.hint}>{question.deckName}</Text>}
         <GapSentence before={question.before} after={question.after} answer={feedback ? question.answer : undefined}
           style={styles.sentence} heading />
@@ -102,11 +104,8 @@ export default function ClozeScreen({ loadQuestions, onBack, grouped }: Props) {
   } else {
     const missed = round.questions.filter(({ answerKey }, index) => round.answers[index] !== answerKey);
     content = <>
-      <View style={styles.panel}>
-        <Text style={styles.heading} accessibilityRole="header">{t("Round complete")}</Text>
-        <Text style={styles.sentence}>{t("{current} of {total}", { current: round.questions.length - missed.length, total: round.questions.length })}</Text>
-        <Text style={styles.hint}>{t("Correct answers")}</Text>
-      </View>
+      <SessionSummary title={t("Round complete")} completed={round.questions.length}
+        correct={round.questions.length - missed.length} />
       {missed.length > 0 && <Button title={t("Review mistakes")} onPress={() => { setRound({
         questions: shuffle(missed).map((question) => ({ ...question, options: shuffle(question.options) })),
         index: 0,
@@ -135,10 +134,9 @@ const styles = StyleSheet.create({
   panel: { padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.softBlue, gap: spacing.sm },
   heading: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700' },
   sentence: { color: colors.text, fontSize: 24, fontWeight: '600', writingDirection: 'auto' },
-  progress: { color: colors.primaryDark, fontSize: fontSize.caption, fontVariant: ['tabular-nums'] },
   hint: { color: colors.muted, fontSize: fontSize.caption },
   feedback: { paddingHorizontal: spacing.xs, gap: spacing.xs },
   translation: { color: colors.muted, fontSize: fontSize.body },
-  correct: { color: colors.primaryDark, fontSize: fontSize.caption, fontWeight: '700' },
+  correct: { color: colors.success, fontSize: fontSize.caption, fontWeight: '700' },
   wrong: { color: colors.danger, fontSize: fontSize.caption, fontWeight: '700' },
 });

@@ -1,6 +1,6 @@
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { loadClozeContent } from '../cloze/cloze-content';
 import { prepareStudyCloze } from '../cloze/cloze-study';
 import Button from '../components/Button';
@@ -27,7 +27,7 @@ type Preview = {
 export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft }) {
   const t = useTranslation();
   const locale = useInterfaceLanguage();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const router = useRouter();
   const drafts = useStudyDrafts();
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -36,6 +36,7 @@ export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft 
   const [updating, setUpdating] = useState(true);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [showDecks, setShowDecks] = useState(false);
   const [showWords, setShowWords] = useState(false);
   const [due, setDue] = useState<number | null>(null);
   const [dueError, setDueError] = useState(false);
@@ -101,7 +102,8 @@ export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft 
   const title = preview?.folderName ?? t("Study together");
   const effectiveMode = canStartQuiz(selection.quiz, quizMode) ? quizMode : 'mixed';
   const dueLabel = due?.toLocaleString(locale);
-  const chipWidth = { maxWidth: Math.min(width - 2 * spacing.screen, 360) };
+  const chipWidth = { maxWidth: Math.min(width - 2 * spacing.screen, 480) };
+  const collapseDecks = selection.decks.length > 3;
   function launch(mode: StudyMode) {
     if (routePending.current || updating || error || !selection.decks.length) return;
     routePending.current = true;
@@ -134,7 +136,9 @@ export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft 
       {selection.decks.length > 0 && <>
         <View style={styles.group}>
           <Text style={styles.heading} accessibilityRole="header">{t("Selected decks: {count}", { count: selection.decks.length })}</Text>
-          <ScrollView horizontal contentContainerStyle={styles.chips}>
+          {collapseDecks && <Button title={t(showDecks ? "Hide selected decks" : "Show selected decks")}
+            variant="text" expanded={showDecks} onPress={() => setShowDecks((open) => !open)} />}
+          {(!collapseDecks || showDecks) && <View style={[styles.chips, fontScale >= 1.5 && styles.stackedChips]}>
             {selection.decks.map((deck) => {
               if (selection.decks.length === 1) return <View key={deck.id} style={[styles.chip, chipWidth]}>
                 <Text style={styles.chipText}>{deck.name}</Text>
@@ -146,7 +150,7 @@ export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft 
                 <LibraryIcon name="xmark" size={12} />
               </Pressable>;
             })}
-          </ScrollView>
+          </View>}
           <Text accessibilityLiveRegion="polite" style={styles.hint}>
             {t("Total words: {value}", { value: selection.words.length.toLocaleString(locale) })}
             {' · '}{t("Due: {value}", { value: dueLabel ?? t(dueError ? "unavailable" : "loading…") })}
@@ -181,7 +185,8 @@ const styles = StyleSheet.create({
   container: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: spacing.screen },
   header: { gap: spacing.screen },
   group: { gap: spacing.xs },
-  chips: { gap: spacing.xs },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  stackedChips: { flexDirection: 'column' },
   chip: { minHeight: 44, paddingVertical: spacing.xs, paddingHorizontal: spacing.sm, backgroundColor: colors.softBlue,
     borderRadius: radius.input, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   heading: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700' },

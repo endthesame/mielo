@@ -9,11 +9,11 @@ import type { RecallChoice } from './review-flow';
 import PronunciationButton from './PronunciationButton';
 import Button from '../components/Button';
 
-type Props = { cue: string; image?: string; revealed: boolean; answer: string; language: string; reading: string | null; note: string | null; example: string | null; frontAccessory?: ReactNode; spokenAnswer?: ReactNode; onReveal: () => void; onRecall: (choice: RecallChoice) => void };
+type Props = { showGestureHint?: boolean; cue: string; image?: string; revealed: boolean; answer: string; language: string; reading: string | null; note: string | null; example: string | null; frontAccessory?: ReactNode; spokenAnswer?: ReactNode; onReveal: () => void; onRecall: (choice: RecallChoice) => void };
 
 const flipTiming = { duration: 240, easing: Easing.bezier(0.65, 0, 0.35, 1), reduceMotion: ReduceMotion.System };
 
-export default function SwipeCard({ cue, image, revealed, answer, language, reading, note, example, frontAccessory, spokenAnswer, onReveal, onRecall }: Props) {
+export default function SwipeCard({ showGestureHint, cue, image, revealed, answer, language, reading, note, example, frontAccessory, spokenAnswer, onReveal, onRecall }: Props) {
   const t = useTranslation();
   const x = useSharedValue(0);
   const flip = useSharedValue(revealed ? 1 : 0);
@@ -65,8 +65,8 @@ export default function SwipeCard({ cue, image, revealed, answer, language, read
         pointerEvents={revealed ? 'none' : 'auto'} accessibilityElementsHidden={revealed}
         importantForAccessibility={revealed ? 'no-hide-descendants' : 'auto'}>
         {!revealed && <>
-          <Animated.View pointerEvents="none" style={[styles.overlay, styles.known, left]}><Text style={styles.knownText}>{t("REMEMBERED")}</Text></Animated.View>
-          <Animated.View pointerEvents="none" style={[styles.overlay, styles.unknown, right]}><Text style={styles.unknownText}>{t("FORGOT")}</Text></Animated.View>
+          <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.overlay, styles.known, left]}><Text style={styles.knownText}>{t("REMEMBERED")}</Text></Animated.View>
+          <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.overlay, styles.unknown, right]}><Text style={styles.unknownText}>{t("FORGOT")}</Text></Animated.View>
         </>}
         <View style={styles.content}>
           <Pressable style={({ pressed }) => [StyleSheet.absoluteFill, pressed && styles.pressedFace]}
@@ -76,9 +76,9 @@ export default function SwipeCard({ cue, image, revealed, answer, language, read
             <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               <View style={styles.mark} />
               {renderPrompt(Boolean(frontAccessory))}
-              {!frontAccessory && <Text style={styles.hint}>{t("Tap to reveal the answer, or swipe the card")}</Text>}
             </View>
             {frontAccessory}
+            {showGestureHint && <Text style={styles.hint} accessibilityElementsHidden importantForAccessibility="no">{t("Swipe left if you remembered, right if you forgot.")}</Text>}
           </View>
         </View>
       </Animated.View>
@@ -105,9 +105,9 @@ const styles = StyleSheet.create({
   face: { backgroundColor: colors.surface, borderRadius: 24, overflow: 'hidden', backfaceVisibility: 'hidden', borderBottomWidth: 4, borderBottomColor: colors.border },
   outgoing: { position: 'absolute', top: 0, left: 0, right: 0 },
   content: { padding: 24, flexGrow: 1, justifyContent: 'center', minHeight: 210 }, mark: { width: 30, height: 4, borderRadius: 2, backgroundColor: colors.orange, marginBottom: 16 },
-  label: { color: colors.primaryDark, fontSize: 11, letterSpacing: 1.2, fontWeight: '700' }, cue: { color: colors.text, fontSize: 30, fontWeight: '700', marginVertical: 24 }, hint: { color: colors.muted, fontSize: 14 }, image: { width: '100%', height: 150, marginVertical: 8 },
+  label: { color: colors.primaryDark, fontSize: 11, letterSpacing: 1.2, fontWeight: '700' }, cue: { color: colors.text, fontSize: 30, fontWeight: '700', marginVertical: 24 }, hint: { color: colors.muted, fontSize: 14, marginTop: spacing.xs }, image: { width: '100%', height: 150, marginVertical: 8 },
   detail: { color: colors.muted, fontSize: 16, lineHeight: 22, marginTop: 8 },
-  overlay: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, zIndex: 1, justifyContent: 'flex-start', alignItems: 'flex-end', padding: 22 }, known: { backgroundColor: '#E0E7FF' }, unknown: { backgroundColor: '#FFEDD5' }, knownText: { color: colors.primaryDark, fontWeight: '800' }, unknownText: { color: '#88310D', fontWeight: '800' },
+  overlay: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, zIndex: 1, justifyContent: 'flex-start', alignItems: 'flex-end', padding: 22 }, known: { backgroundColor: colors.successSoft }, unknown: { backgroundColor: colors.peach }, knownText: { color: colors.success, fontWeight: '800' }, unknownText: { color: colors.caution, fontWeight: '800' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
   action: { flexGrow: 1 },
   compactCue: { marginBottom: spacing.sm },

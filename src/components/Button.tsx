@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { colors, fontSize, radius, spacing } from '../theme';
 
 type Props = {
@@ -8,29 +9,42 @@ type Props = {
   align?: 'center' | 'start';
   disabled?: boolean;
   busy?: boolean;
+  expanded?: boolean;
   badge?: { text: string; accessibilityLabel: string };
   style?: StyleProp<ViewStyle>;
 };
 
-export default function Button({ title, onPress, variant = 'primary', align = 'center', disabled = false, busy = false, badge, style }: Props) {
+export default function Button({ title, onPress, variant = 'primary', align = 'center', disabled = false, busy = false, expanded, badge, style }: Props) {
   const { fontScale } = useWindowDimensions();
   const stackBadge = fontScale >= 1.8;
   const inactive = disabled || busy;
+  const primary = variant === 'primary';
+  const offset = useSharedValue(0);
+  const faceStyle = useAnimatedStyle(() => ({ transform: [{ translateY: offset.get() }] }));
+  function moveFace(y: number) {
+    if (primary) offset.set(withTiming(y, { duration: 100, reduceMotion: ReduceMotion.System }));
+  }
   const label = <Text style={[styles.label, align === 'start' && styles.startLabel,
     variant === 'primary' ? styles.primaryText : variant === 'destructive' ? styles.dangerText : styles.otherText,
     badge && !stackBadge && styles.badgeLabel]}>{title}</Text>;
-  return <Pressable accessibilityRole="button" accessibilityLabel={badge?.accessibilityLabel} accessibilityState={{ disabled: inactive, busy }}
-    disabled={inactive} onPress={onPress} style={({ pressed }) => [styles.base, styles[variant], align === 'start' && styles.start, style, inactive && styles.disabled, pressed && styles.pressed]}>
-    {badge ? <View style={[styles.badgedContent, stackBadge && styles.stackedBadge]}>
-      {label}
-      <Text style={styles.badge}>{badge.text}</Text>
-    </View> : label}
+  const content = badge ? <View style={[styles.badgedContent, stackBadge && styles.stackedBadge]}>
+    {label}
+    <Text style={styles.badge}>{badge.text}</Text>
+  </View> : label;
+  return <Pressable accessibilityRole="button" accessibilityLabel={badge?.accessibilityLabel} accessibilityState={{ disabled: inactive, busy, expanded }}
+    disabled={inactive} onPress={onPress} onPressIn={() => moveFace(3)} onPressOut={() => moveFace(0)}
+    style={({ pressed }) => [primary ? styles.primary : styles.base, !primary && styles[variant],
+      !primary && align === 'start' && styles.start, style, inactive && styles.disabled, pressed && !primary && styles.pressed]}>
+    {primary ? <Animated.View pointerEvents="none" style={[styles.base, styles.primaryFace, align === 'start' && styles.start, faceStyle]}>
+      {content}
+    </Animated.View> : content}
   </Pressable>;
 }
 
 const styles = StyleSheet.create({
   base: { minHeight: 48, borderRadius: radius.button, paddingHorizontal: spacing.md, paddingVertical: spacing.md, alignItems: 'center', justifyContent: 'center' },
-  primary: { backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryDark },
+  primary: { backgroundColor: colors.primaryDark, borderRadius: radius.button, paddingBottom: 4, justifyContent: 'center' },
+  primaryFace: { backgroundColor: colors.primary },
   secondary: { backgroundColor: colors.surface },
   text: { backgroundColor: 'transparent' },
   destructive: { backgroundColor: 'transparent' },

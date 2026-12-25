@@ -8,6 +8,7 @@ import { asWave } from '../speech/audio-attempt';
 import type { DiffSegment, SpeechGrade } from '../speech/grader';
 import { pronunciationEngine } from '../pronunciation';
 import { Host, Icon } from '@expo/ui';
+import SuccessMark from '../practice/success-mark';
 import PronunciationButton from './PronunciationButton';
 import { colors, fontSize, radius, spacing } from '../theme';
 
@@ -52,10 +53,13 @@ export default function SpokenResult({ grade, audio, visible, expected, language
   }
 
   return <View style={styles.panel}>
-    <Text style={[styles.verdict, grade.verdict === 'exact' ? styles.correct : grade.verdict === 'close' ? styles.close : styles.miss]}
-      accessibilityLiveRegion="polite">
-      {grade.verdict === 'exact' ? t("Answer matches") : grade.verdict === 'close' ? t("Close match") : t("The answers differ")}
-    </Text>
+    <View style={[styles.feedback, grade.verdict === 'exact' && styles.correctFeedback, grade.verdict === 'close' && styles.closeFeedback]}>
+      {grade.verdict === 'exact' && <SuccessMark onCardBack />}
+      <Text style={[styles.verdict, grade.verdict === 'exact' ? styles.correct : grade.verdict === 'close' ? styles.close : styles.miss]}
+        accessibilityLiveRegion="polite">
+        {grade.verdict === 'exact' ? t("Answer matches") : grade.verdict === 'close' ? t("Close match") : t("The answers differ")}
+      </Text>
+    </View>
     <View style={styles.target}>
       <Text style={styles.label}>{t("On the card")}</Text>
       <PronunciationButton text={expected} language={language} displayText={highlightDiff(expected, grade.diff.expected)} inline
@@ -87,7 +91,10 @@ function highlightDiff(text: string, segments: readonly DiffSegment[]) {
 
 const styles = StyleSheet.create({
   panel: { gap: spacing.sm },
-  verdict: { fontSize: fontSize.heading, fontWeight: '700' },
+  feedback: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, padding: spacing.xs, borderRadius: radius.input },
+  correctFeedback: { backgroundColor: colors.successSoft },
+  closeFeedback: { backgroundColor: colors.cautionSoft },
+  verdict: { flexShrink: 1, fontSize: fontSize.heading, fontWeight: '700' },
   correct: { color: colors.success },
   close: { color: colors.caution },
   miss: { color: colors.danger },

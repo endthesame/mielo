@@ -23,3 +23,14 @@ export async function saveLanguagePreference(value: LanguagePreference) {
   await db.runAsync('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'interface_language', value);
   updateLanguage(value);
 }
+
+export async function getHapticsEnabled(): Promise<boolean> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM settings WHERE key = ?', 'haptics_enabled');
+  return row?.value !== 'false';
+}
+
+export async function setHapticsEnabled(enabled: boolean): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'haptics_enabled', String(enabled));
+}

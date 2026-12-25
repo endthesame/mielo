@@ -165,3 +165,16 @@ test('combined review keeps independently scheduled copies and filters disabled 
     db.close();
   }
 });
+
+test('review interval previews use the scheduler and localize minutes, hours, and days', async () => {
+  const { scheduleReview } = await import('../src/review/scheduler.ts');
+  const { formatReviewInterval } = await import('../src/review/review-interval.ts');
+  const now = new Date('2026-01-01T00:00:00Z');
+  const state = JSON.parse(JSON.stringify(createEmptyCard(now)));
+  const again = scheduleReview(state, Rating.Again, now).card.due;
+  const hard = scheduleReview(state, Rating.Hard, now).card.due;
+  assert.equal(formatReviewInterval(again, now, 'en'), '1 min');
+  assert.equal(formatReviewInterval(hard, now, 'ru'), '6 мин');
+  assert.equal(formatReviewInterval(new Date('2026-01-01T02:00:00Z'), now, 'en'), '2 h');
+  assert.equal(formatReviewInterval(new Date('2026-01-04T00:00:00Z'), now, 'en'), '3 d');
+});

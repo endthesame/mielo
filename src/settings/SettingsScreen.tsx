@@ -1,21 +1,25 @@
 import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
 import { deleteWhisperModel, isWhisperModelDownloaded, prepareWhisperModel } from '../speech/whisper-engine';
-import { Host, Picker, Switch } from '@expo/ui';
+import { Host, Picker } from '@expo/ui';
 import { defaultSpeechSettings, readSpeechSettings, saveSpeechSetting, type SpeechSettings } from '../speech/speech-settings';
 import KoreanDownloadSettings from '../korean-examples/download-settings';
 import { colors, fontSize, radius, spacing } from '../theme';
 import SettingsAction from './SettingsAction';
-import { getVoiceEnabled, saveLanguagePreference, setVoiceEnabled } from './settings-repository';
+import { getHapticsEnabled, getVoiceEnabled, saveLanguagePreference, setHapticsEnabled, setVoiceEnabled } from './settings-repository';
 import { getLanguagePreference, interfaceLanguages, parsePreference, subscribeLanguage, type LanguagePreference } from '../i18n/messages';
 
 export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyChange: (busy: boolean) => void; onOpenDebug: () => void }) {
   const t = useTranslation();
+  const largeText = useWindowDimensions().fontScale >= 1.4;
   const preference = useSyncExternalStore(subscribeLanguage, getLanguagePreference, getLanguagePreference);
   const changingLanguage = useRef(false);
+  const changingHaptics = useRef(false);
   const [languageBusy, setLanguageBusy] = useState(false);
   const [languageError, setLanguageError] = useState(false);
+  const [haptics, setHaptics] = useState<boolean | null>(null);
+  const [hapticsError, setHapticsError] = useState(false);
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [speech, setSpeech] = useState(defaultSpeechSettings);
   const [downloaded, setDownloaded] = useState(false);
@@ -29,6 +33,9 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
   useEffect(() => {
     let active = true;
     getVoiceEnabled().then((value) => { if (active) setEnabled(value); }).catch((err) => { console.error(err); if (active) setError(t("Couldn’t load settings. Open this screen again.")); });
+    getHapticsEnabled().then((value) => { if (active) setHaptics(value); }).catch(() => {
+      if (active) setHapticsError(true);
+    });
     readSpeechSettings().then((settings) => { if (active) setSpeech(settings); }).catch(console.warn);
     setDownloaded(isWhisperModelDownloaded());
     return () => { active = false; download.current?.abort(); };
@@ -59,6 +66,19 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
     try { await setVoiceEnabled(value); setEnabled(value); setMessage(''); }
     catch (err) { console.error(err); setError(t("Couldn’t save the setting. Try again.")); }
     finally { setBusy(false); onBusyChange(false); }
+  }
+  async function changeHaptics(value: boolean) {
+    if (blocked || changingHaptics.current || haptics === null) return;
+    changingHaptics.current = true;
+    setBusy(true); onBusyChange(true); setHapticsError(false);
+    try {
+      await setHapticsEnabled(value);
+      setHaptics(value);
+    } catch { setHapticsError(true); }
+    finally {
+      changingHaptics.current = false;
+      setBusy(false); onBusyChange(false);
+    }
   }
   async function changeSpeech<K extends keyof SpeechSettings>(field: K, value: SpeechSettings[K]) {
     setBusy(true); onBusyChange(true); setError(''); setMessage('');
@@ -122,48 +142,50 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
       } },
     ]);
   }
+  const languageOptions = [
+    { value: 'system', label: t('Use device language') },
+    ...Object.entries(interfaceLanguages).map(([value, language]) => ({ value, label: language.name })),
+  ];
+  const engineOptions = [
+    { value: 'ios_native', label: t("Apple (offline)") },
+    { value: 'whisper', label: 'Whisper' },
+  ];
+
   return <View style={styles.container}>
     <View style={styles.section}>
       <Text style={styles.heading} accessibilityRole="header">{t('App language')}</Text>
       <View style={styles.card}>
-        <Host matchContents={{ vertical: true }} colorScheme="light">
-          <Picker selectedValue={preference} enabled={!blocked} accessibilityLabel={t('App language')}
-            onValueChange={(value) => { void changeLanguage(parsePreference(value)); }}>
-            <Picker.Item value="system" label={t('Use device language')} />
-            {Object.entries(interfaceLanguages).map(([code, language]) =>
-              <Picker.Item key={code} value={code} label={language.name} />)}
-          </Picker>
-        </Host>
+        <SettingsPicker label={t('App language')} value={preference} options={languageOptions}
+          expanded={largeText} disabled={blocked} onChange={(value) => { void changeLanguage(parsePreference(value)); }} />
         {languageError && <Text style={styles.error} accessibilityRole="alert">{t('Couldn’t save the language. Try again.')}</Text>}
+      </View>
+    </View>
+    <View style={styles.section}>
+      <Text style={styles.heading} accessibilityRole="header">{t("Feedback")}</Text>
+      <View style={styles.card}>
+        <SettingsToggle label={t("Haptic feedback")} value={haptics ?? false} onValueChange={changeHaptics}
+          disabled={blocked || haptics === null} stacked={largeText} />
+        {hapticsError && <Text style={styles.error} accessibilityRole="alert">{t(haptics === null
+          ? "Couldn’t load settings. Open this screen again." : "Couldn’t save the setting. Try again.")}</Text>}
       </View>
     </View>
     <View style={styles.section}>
       <Text style={styles.heading} accessibilityRole="header" maxFontSizeMultiplier={2}>{t("Voice answers")}</Text>
       <View style={styles.card}>
-        <Host matchContents={{ vertical: true }} seedColor={colors.primary} colorScheme="light">
-          <Switch label={t("Answer by voice")} value={enabled ?? false} onValueChange={changeVoice} disabled={blocked || enabled === null} />
-        </Host>
+        <SettingsToggle label={t("Answer by voice")} value={enabled ?? false} onValueChange={changeVoice}
+          disabled={blocked || enabled === null} stacked={largeText} />
         {process.env.EXPO_OS === 'ios' && <>
           <Text style={styles.label}>{t("Recognition engine")}</Text>
-          <Host matchContents={{ vertical: true }} colorScheme="light">
-            <Picker selectedValue={speech.engine} enabled={!blocked} accessibilityLabel={t("Recognition engine")}
-              onValueChange={selectEngine}>
-              <Picker.Item value="ios_native" label={t("Apple (offline)")} />
-              <Picker.Item value="whisper" label="Whisper" />
-            </Picker>
-          </Host>
+          <SettingsPicker label={t("Recognition engine")} value={speech.engine} options={engineOptions}
+            expanded={largeText} disabled={blocked} onChange={selectEngine} />
         </>}
         <Text style={styles.caption}>{speech.engine === 'ios_native'
           ? t("Uses Apple recognition when available for the card’s language. An installed Whisper model can serve as a fallback.")
           : t("Speech recognition runs on your device after the model downloads.")}</Text>
-        <Host matchContents={{ vertical: true }} seedColor={colors.primary} colorScheme="light">
-          <Switch label={t("Stop after a pause")} value={speech.autoStop} disabled={blocked}
-            onValueChange={(value) => void changeSpeech('autoStop', value)} />
-        </Host>
-        <Host matchContents={{ vertical: true }} seedColor={colors.primary} colorScheme="light">
-          <Switch label={t("Use deck vocabulary as hints")} value={speech.useHints} disabled={blocked}
-            onValueChange={(value) => void changeSpeech('useHints', value)} />
-        </Host>
+        <SettingsToggle label={t("Stop after a pause")} value={speech.autoStop} disabled={blocked} stacked={largeText}
+          onValueChange={(value) => void changeSpeech('autoStop', value)} />
+        <SettingsToggle label={t("Use deck vocabulary as hints")} value={speech.useHints} disabled={blocked} stacked={largeText}
+          onValueChange={(value) => void changeSpeech('useHints', value)} />
         <View style={styles.model}>
           <Text style={styles.label}>{t("Whisper model")}</Text>
           <Text style={styles.caption}>{downloaded ? t("Downloaded") : t("Not downloaded")}</Text>
@@ -182,11 +204,57 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
     {__DEV__ && <SettingsAction title={t("Test speech recognition")} onPress={onOpenDebug} disabled={blocked} />}
   </View>;
 }
+function SettingsToggle({ label, stacked, ...props }: {
+  label: string; stacked: boolean; value: boolean; disabled: boolean; onValueChange: (value: boolean) => void;
+}) {
+  return <View style={[styles.toggle, stacked && styles.stackedToggle]}>
+    <Text style={[styles.toggleText, !stacked && styles.inlineToggleText]} accessibilityElementsHidden
+      importantForAccessibility="no">{label}</Text>
+    <Switch accessibilityLabel={label} hitSlop={{ top: 7, bottom: 7 }} trackColor={{ true: colors.primary }} {...props} />
+  </View>;
+}
+
+function SettingsPicker({ label, value, options, expanded, disabled, onChange }: {
+  label: string; value: string; options: { value: string; label: string }[];
+  expanded: boolean; disabled: boolean; onChange: (value: string) => void;
+}) {
+  if (!expanded) return <Host matchContents={{ vertical: true }} colorScheme="light">
+    <Picker selectedValue={value} enabled={!disabled} accessibilityLabel={label}
+      onValueChange={(value) => { if (typeof value === 'string') onChange(value); }}>
+      {options.map((option) => <Picker.Item key={option.value} value={option.value} label={option.label} />)}
+    </Picker>
+  </Host>;
+
+  return <View style={styles.choices} accessibilityRole="radiogroup" accessibilityLabel={label}>
+    {options.map((option) => {
+      const selected = value === option.value;
+      return <Pressable key={option.value} accessibilityRole="radio" accessibilityState={{ checked: selected, disabled }}
+        disabled={disabled} onPress={() => onChange(option.value)}
+        style={({ pressed }) => [styles.choice, selected && styles.selectedChoice, pressed && styles.pressed, disabled && styles.disabled]}>
+        <View style={[styles.radio, selected && styles.selectedRadio]} />
+        <Text style={styles.choiceText}>{option.label}</Text>
+      </Pressable>;
+    })}
+  </View>;
+}
+
 const styles = StyleSheet.create({
   container: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: spacing.screen, gap: spacing.screen },
   section: { gap: spacing.sm },
   heading: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700' },
   card: { padding: spacing.md, borderRadius: radius.card, backgroundColor: colors.surface, gap: spacing.xs },
+  toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, minHeight: 44 },
+  stackedToggle: { flexDirection: 'column', justifyContent: 'flex-start', alignItems: 'flex-start' },
+  toggleText: { color: colors.text, fontSize: fontSize.body },
+  inlineToggleText: { flexShrink: 1 },
+  choices: { gap: spacing.xs },
+  choice: { flexDirection: 'row', minHeight: 44, alignItems: 'center', padding: spacing.xs, gap: spacing.xs, borderRadius: radius.input },
+  selectedChoice: { backgroundColor: colors.softBlue },
+  choiceText: { flex: 1, color: colors.text, fontSize: fontSize.body },
+  radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: colors.muted },
+  selectedRadio: { borderWidth: 5, borderColor: colors.primary },
+  pressed: { opacity: 0.7 },
+  disabled: { opacity: 0.55 },
   model: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.sm, marginTop: spacing.xs, gap: spacing.xs },
   actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.lg },
   label: { color: colors.text, fontSize: fontSize.body, fontWeight: '700' },

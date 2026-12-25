@@ -7,7 +7,7 @@ import { deckRepository } from '../../database/deck-repository';
 import { colors, fontSize } from '../../theme';
 
 export default function DecksRoute() {
-  return <DecksScreen repository={deckRepository} headerAccessory={<SettingsLink />} />;
+  return <DecksScreen repository={deckRepository} rootAccessory={<SettingsLink />} />;
 }
 
 function SettingsLink() {

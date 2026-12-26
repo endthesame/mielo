@@ -7,6 +7,7 @@ export type TextObservation = { text: string; confidence: number; bounds: ImageR
 declare class NativeOCR extends NativeModule {
   canTakePhoto(): Promise<boolean>;
   isSupported(): Promise<boolean>;
+  canBuildPhotoPhrases?(): Promise<boolean>;
   recognize(uri: string, region: ImageRegion | null): Promise<TextObservation[]>;
 }
 

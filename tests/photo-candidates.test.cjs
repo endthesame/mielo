@@ -54,3 +54,19 @@ test('deselecting an edited word does not automatically select its duplicate', (
   rows[1].selected = true;
   assert.equal(checkCandidates(rows, existing)[1].checked, true);
 });
+
+test('adding disjoint photo fragments preserves their order and existing translations', () => {
+  const { appendWords, checkPhotoFragment } = require('../src/vocabulary/import/photo/draft.ts');
+  const existing = ['도서관'];
+  const first = '아침을 먹다';
+  const second = '학교에 가다';
+  const draft = [{ ...appendWords([], [first])[0], translation: 'have breakfast' }];
+  assert.equal(checkPhotoFragment(second, existing, draft), undefined);
+  const updated = appendWords(draft, [second]);
+  assert.deepEqual(updated.map(word => [word.text, word.translation]),
+    [[first, 'have breakfast'], [second, '']]);
+  assert.equal(checkPhotoFragment(first.normalize('NFD'), existing, updated), 'draft');
+  assert.equal(checkPhotoFragment('도서관', existing, updated), 'deck');
+  assert.equal(checkPhotoFragment('page 1', existing, updated), 'language');
+  assert.equal(checkPhotoFragment('커피', existing, Array(5000).fill(draft[0])), 'limit');
+});

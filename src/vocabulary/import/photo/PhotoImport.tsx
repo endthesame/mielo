@@ -8,7 +8,9 @@ import { useTranslation } from '../../../i18n/use-translation';
 import { colors, fontSize, radius, spacing } from '../../../theme';
 import { koreanOCR, type ImageRegion, type TextObservation } from './ocr';
 import { releasePickerFile } from './picker-file';
+import type { checkPhotoFragment } from './draft';
 import PhotoPreview from './PhotoPreview';
+import PhotoSelectionSheet from './PhotoSelectionSheet';
 import PhotoImportStep from './PhotoImportStep';
 import { photoImportStyle as layout } from './photo-import-style';
 
@@ -16,10 +18,13 @@ type Props = {
   deckName: string;
   topActions: ReactNode;
   onClose: () => void;
+  draftCount: number;
+  onAddFragment: (text: string) => ReturnType<typeof checkPhotoFragment>;
+  onOpenDraft: () => void;
   onResult: (lines: TextObservation[]) => void;
 };
 
-export default function PhotoImport({ deckName, topActions, onClose, onResult }: Props) {
+export default function PhotoImport({ deckName, topActions, onClose, onResult, draftCount, onAddFragment, onOpenDraft }: Props) {
   const t = useTranslation();
   const { height, fontScale } = useWindowDimensions();
   const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset>();
@@ -30,6 +35,8 @@ export default function PhotoImport({ deckName, topActions, onClose, onResult }:
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
   const [settings, setSettings] = useState(false);
+  const [composerAvailable, setComposerAvailable] = useState(false);
+  const [photoSelection, setPhotoSelection] = useState<'open' | 'dismiss' | 'list' | 'draft' | null>(null);
   const active = useRef(true);
   const pickerOpen = useRef(false);
   const currentPhoto = useRef<string | undefined>(undefined);
@@ -48,6 +55,9 @@ export default function PhotoImport({ deckName, topActions, onClose, onResult }:
 
   useEffect(() => {
     active.current = true;
+    void koreanOCR?.canBuildPhotoPhrases?.().then(available => {
+      if (active.current) setComposerAvailable(available);
+    }).catch(() => { /* Keep the list available if the photo composer is unavailable. */ });
     return () => { active.current = false; releasePhoto(); };
   }, []);
 
@@ -167,9 +177,21 @@ export default function PhotoImport({ deckName, topActions, onClose, onResult }:
         <ActivityIndicator color={colors.primary} accessible={false} />
         <Text style={styles.privacy}>{t("Text recognition runs on your device.")}</Text>
       </View>}
-      <Button title={t(processing ? "Recognizing text…" : error ? "Try again" : "Recognize text")}
-        busy={processing} onPress={recognize} />
+      {composerAvailable ? <>
+        <Button title={t("Build a phrase from photo")} disabled={processing} onPress={() => setPhotoSelection('open')} />
+        <Button title={t(processing ? "Recognizing text…" : "View word list")} variant="text"
+          busy={processing} onPress={recognize} />
+      </> : <Button title={t(processing ? "Recognizing text…" : error ? "Try again" : "Recognize text")}
+        busy={processing} onPress={recognize} />}
     </View>}
+    {preview && photoSelection && <PhotoSelectionSheet uri={preview.uri} region={region}
+      visible={photoSelection === 'open'} draftCount={draftCount} onAdd={onAddFragment}
+      onClose={() => setPhotoSelection('dismiss')} onReviewList={() => setPhotoSelection('list')}
+      onOpenDraft={() => setPhotoSelection('draft')} onDismiss={() => {
+        setPhotoSelection(null);
+        if (photoSelection === 'list') void recognize();
+        if (photoSelection === 'draft') onOpenDraft();
+      }} />}
   </SafeAreaView>;
 }
 

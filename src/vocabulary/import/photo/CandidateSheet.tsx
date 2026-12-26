@@ -7,7 +7,7 @@ import { useTranslation } from '../../../i18n/use-translation';
 import { colors, fontSize, radius, spacing } from '../../../theme';
 import { importWordKey, MAX_IMPORT_ROWS } from '../import-row';
 import { applySelection, checkCandidates, cleanPhrase, type Candidate, type PhotoReview } from './candidates';
-import WordField from './WordField';
+import WordField, { candidateIssues } from './WordField';
 import PhotoImportStep from './PhotoImportStep';
 import { photoImportStyle as layout } from './photo-import-style';
 
@@ -28,6 +28,7 @@ export default function CandidateSheet({ review, existingWords, draftWords, onCo
   const [showSource, setShowSource] = useState(!review.rows.length);
   const [fragment, setFragment] = useState('');
   const [manual, setManual] = useState('');
+  const [sourceMessage, setSourceMessage] = useState('');
   const existing = useMemo(() => new Set(existingWords.map(importWordKey)), [existingWords]);
   const draft = useMemo(() => new Set(draftWords.map(importWordKey)), [draftWords]);
   const rows = checkCandidates(review.rows, existing, draft);
@@ -43,12 +44,22 @@ export default function CandidateSheet({ review, existingWords, draftWords, onCo
 
   function add(text: string, source: string) {
     if (limit || !text.trim()) return;
-    Keyboard.dismiss();
     const row = { id: review.rows.length, text: cleanPhrase(text), selected: true, source };
+    if (source) {
+      const match = rows.find(item => importWordKey(item.text) === importWordKey(row.text));
+      const issue = checkCandidates([row], existing, draft)[0].issue;
+      if (issue || match?.checked) {
+        setSourceMessage(t(candidateIssues[issue ?? 'duplicate']));
+        return;
+      }
+      if (match) update(match.id, { selected: true });
+      else onChange(applySelection([...review.rows, row], existing, draft));
+      setSourceMessage(t("Added to selection: {word}", { word: row.text }));
+      return;
+    }
+    Keyboard.dismiss();
     onChange(applySelection([...review.rows, row], existing, draft));
     setManual('');
-    setFragment('');
-    setShowSource(false);
     requestAnimationFrame(() => list.current?.scrollToEnd());
   }
 
@@ -77,7 +88,7 @@ export default function CandidateSheet({ review, existingWords, draftWords, onCo
             {!review.ambiguous && !rows.length && <Text style={styles.hint}>{t("No clear vocabulary entries found. Select a phrase in the source text.")}</Text>}
             <View style={styles.tools}>
               <Button title={showSource ? t("Hide source text") : t("Show source text")} variant="text"
-                expanded={showSource} onPress={() => { setFragment(''); setShowSource(!showSource); }} />
+                expanded={showSource} onPress={() => { setFragment(''); setSourceMessage(''); setShowSource(!showSource); }} />
               {rows.length > 0 && <Button variant="text" title={count ? t("Clear selection") : t("Select all words")}
                 onPress={() => onChange(applySelection(review.rows.map(row => ({ ...row, selected: !count })), existing, draft))} />}
             </View>
@@ -85,6 +96,7 @@ export default function CandidateSheet({ review, existingWords, draftWords, onCo
               <TextInput readOnly multiline value={review.source} style={styles.source}
                 accessibilityLabel={t("Source text")} onSelectionChange={({ nativeEvent: { selection } }) => {
                   setFragment(review.source.slice(selection.start, selection.end).trim());
+                  setSourceMessage('');
                 }} />
               <Button title={t("Add selected text")} disabled={!fragment || limit} onPress={() => add(fragment, fragment)} />
             </>}

@@ -12,7 +12,7 @@ import { MAX_IMPORT_BYTES, parseImport, type ImportDelimiter, type ImportPreview
 import type { ImportRow } from './import-row';
 import PhotoImport from './photo/PhotoImport';
 import TranslationDraft from './photo/TranslationDraft';
-import { appendWords, type DraftWord } from './photo/draft';
+import { appendWords, checkPhotoFragment, type DraftWord } from './photo/draft';
 import { koreanOCR, type TextObservation } from './photo/ocr';
 import CandidateSheet from './photo/CandidateSheet';
 import { preparePhotoReview, type PhotoReview } from './photo/candidates';
@@ -63,6 +63,14 @@ export default function ImportWords({ targetLanguage, deckId, deckName, existing
   useEffect(() => { onDraftChange(hasDraft); }, [hasDraft, onDraftChange]);
   const [completed, setCompleted] = useState(false);
   const locked = useRef(false);
+
+  function addPhotoFragment(text: string) {
+    const issue = checkPhotoFragment(text, existingWords, draft);
+    if (issue) return issue;
+    setAddingPhoto(true);
+    setPhotoMessage('');
+    setDraft(current => checkPhotoFragment(text, existingWords, current) ? current : appendWords(current, [text]));
+  }
 
   function reviewPhoto(lines: TextObservation[]) {
     function open() {
@@ -176,7 +184,8 @@ export default function ImportWords({ targetLanguage, deckId, deckName, existing
   }
 
   if (fromPhoto) return <>
-    <PhotoImport deckName={deckName} onResult={reviewPhoto} onClose={onClose} topActions={<>
+    <PhotoImport deckName={deckName} onResult={reviewPhoto} onClose={onClose}
+      draftCount={draft.length} onAddFragment={addPhotoFragment} onOpenDraft={() => setAddingPhoto(false)} topActions={<>
       {!draft.length && sources}
       {!!photoMessage && <Text style={styles.message} accessibilityLiveRegion="polite">{photoMessage}</Text>}
       {draft.length > 0 && <Button title={t("Back to translations")} variant="text"

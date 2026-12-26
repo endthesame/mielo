@@ -22,8 +22,8 @@ enum KoreanOCR {
     (try? makeRequest()) != nil
   }
 
-  static func recognize(uri: String, region: CGRect?) throws -> [[String: Any]] {
-    let request = try makeRequest()
+  // Both import modes analyze the same upright, optionally cropped image.
+  static func prepareImage(uri: String, region: CGRect?) throws -> (input: CGImage, crop: CGRect, bounds: CGRect) {
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
       kCGImageSourceCreateThumbnailWithTransform: true,
@@ -46,6 +46,39 @@ enum KoreanOCR {
       input = cropped
     }
 
+    return (input, crop, bounds)
+  }
+
+  struct PhotoWord: Sendable {
+    let text: String
+    let bounds: CGRect
+  }
+
+  static func recognizeWords(in image: CGImage) throws -> [PhotoWord] {
+    let request = try makeRequest()
+    try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+
+    return (request.results ?? []).flatMap { observation -> [PhotoWord] in
+      guard let candidate = observation.topCandidates(1).first else { return [] }
+      let words = candidate.string.split(whereSeparator: \.isWhitespace)
+      return words.compactMap { word in
+        let text = word.trimmingCharacters(in: .punctuationCharacters)
+        guard !text.isEmpty,
+              let box = try? candidate.boundingBox(for: word.startIndex..<word.endIndex)?.boundingBox,
+              !box.isEmpty,
+              words.count == 1 || box.width < observation.boundingBox.width * 0.98
+        else { return nil }
+
+        // Coordinates are relative to the upright image displayed in the composer.
+        return PhotoWord(text: text, bounds: CGRect(x: box.minX, y: 1 - box.maxY,
+                                                   width: box.width, height: box.height))
+      }
+    }
+  }
+
+  static func recognize(uri: String, region: CGRect?) throws -> [[String: Any]] {
+    let request = try makeRequest()
+    let (input, crop, bounds) = try prepareImage(uri: uri, region: region)
     try VNImageRequestHandler(cgImage: input, options: [:]).perform([request])
     return (request.results ?? []).compactMap { observation in
       guard let candidate = observation.topCandidates(1).first else { return nil }

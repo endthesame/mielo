@@ -1,3 +1,5 @@
+import DeckCover from '../decks/deck-cover';
+import ModeRow from './mode-row';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -135,6 +137,7 @@ export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft 
       </View>}
       {selection.decks.length > 0 && <>
         <View style={styles.group}>
+          <DeckCover title={title} wordCount={selection.words.length} />
           <Text style={styles.heading} accessibilityRole="header">{t("Selected decks: {count}", { count: selection.decks.length })}</Text>
           {collapseDecks && <Button title={t(showDecks ? "Hide selected decks" : "Show selected decks")}
             variant="text" expanded={showDecks} onPress={() => setShowDecks((open) => !open)} />}
@@ -163,12 +166,12 @@ export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft 
             }} onPress={() => launch('spaced')} />
           {due === 0 && <Text style={styles.hint}>{t("No cards are due right now.")}</Text>}
           {dueError && <Button title={t("Refresh counts")} variant="text" align="start" onPress={() => setAttempt((value) => value + 1)} />}
-          <Button title={t("All cards")} variant="secondary" align="start" disabled={updating || error || !selection.practiceCount} onPress={() => launch('practice')} />
+          <ModeRow title={t("All cards")} icon="rectangle.stack" disabled={updating || error || !selection.practiceCount} onPress={() => launch('practice')} />
           <QuizLaunchControls mode={effectiveMode} disabled={updating || error || !canStartQuiz(selection.quiz, 'mixed')}
             allowsMode={(mode) => canStartQuiz(selection.quiz, mode)} onChange={(mode: QuizMode) => { setQuizMode(mode); draft.quizMode = mode; }}
             onStart={() => launch('quiz')} />
           {!canStartQuiz(selection.quiz, 'mixed') && <Text style={styles.hint}>{t("You need at least two cards with different answers.")}</Text>}
-          <Button title={t("Fill in the blank")} variant="secondary" align="start" disabled={updating || error || !selection.clozeCount} onPress={() => launch('cloze')} />
+          <ModeRow title={t("Fill in the blank")} icon="text.alignleft" disabled={updating || error || !selection.clozeCount} onPress={() => launch('cloze')} />
           <Text style={styles.hint}>{selection.clozeCount ? t("Available exercises: {count}", { count: selection.clozeCount }) : t("No examples ready for this mode.")}</Text>
         </View>
         {selection.words.length > 0 && <Pressable accessibilityRole="button" accessibilityState={{ expanded: showWords }}

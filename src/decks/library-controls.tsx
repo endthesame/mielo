@@ -9,6 +9,8 @@ import { useTranslation } from '../i18n/use-translation';
 import { colors, fontSize, radius, spacing } from '../theme';
 import type { Deck } from './deck';
 
+export const libraryAddButtonSize = 56;
+
 export function LibraryIcon({ name, size = 20, color = colors.primaryDark }: {
   name: Parameters<typeof Icon>[0]['name']; size?: number; color?: string;
 }) {
@@ -19,15 +21,15 @@ export function LibraryIcon({ name, size = 20, color = colors.primaryDark }: {
 
 type Action = { label: string; run: () => void; destructive?: boolean; disabled?: boolean };
 
-export function LibraryMenu({ label, icon, actions, disabled }: {
-  label: string; icon: Parameters<typeof LibraryIcon>[0]['name']; actions: Action[]; disabled?: boolean;
+export function LibraryMenu({ label, icon, actions, disabled, prominent }: {
+  label: string; icon: Parameters<typeof LibraryIcon>[0]['name']; actions: Action[]; disabled?: boolean; prominent?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const accessibility = { accessible: true, accessibilityRole: 'button' as const, accessibilityLabel: label };
-  const glyph = <LibraryIcon name={icon} />;
-  if (disabled) return <View {...accessibility} accessibilityState={{ disabled: true }} style={[styles.iconButton, styles.pressed]}>{glyph}</View>;
+  const glyph = <LibraryIcon name={icon} color={prominent ? colors.surface : undefined} size={prominent ? 24 : 20} />;
+  if (disabled) return <View {...accessibility} accessibilityState={{ disabled: true }} style={[styles.iconButton, prominent && styles.prominent, styles.pressed]}>{glyph}</View>;
   if (process.env.EXPO_OS === 'web') return <>
-    <Pressable {...accessibility} onPress={() => setOpen(true)} style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>{glyph}</Pressable>
+    <Pressable {...accessibility} onPress={() => setOpen(true)} style={({ pressed }) => [styles.iconButton, prominent && styles.prominent, pressed && styles.pressed]}>{glyph}</Pressable>
     {open && <LibrarySheet title={label} onClose={() => setOpen(false)}>
       {actions.map((action) => <Button key={action.label} title={action.label} disabled={action.disabled}
         variant={action.destructive ? 'destructive' : 'secondary'} onPress={() => { setOpen(false); action.run(); }} />)}
@@ -36,12 +38,12 @@ export function LibraryMenu({ label, icon, actions, disabled }: {
   return <ActionMenu label={label} items={actions.map((action, index) => ({
     id: String(index), title: action.label, attributes: { destructive: action.destructive, disabled: action.disabled },
   }))} onSelect={(id) => actions[Number(id)]?.run()}>
-    <View {...accessibility} style={styles.iconButton}>{glyph}</View>
+    <View {...accessibility} style={[styles.iconButton, prominent && styles.prominent]}>{glyph}</View>
   </ActionMenu>;
 }
 
-export function SelectionMark({ checked }: { checked: boolean | 'mixed' }) {
-  return <View style={[styles.check, checked !== false && styles.checked]}>
+export function SelectionMark({ checked, radio }: { checked: boolean | 'mixed'; radio?: boolean }) {
+  return <View style={[styles.check, radio && styles.radio, checked !== false && styles.checked]}>
     {checked && <LibraryIcon name={checked === 'mixed' ? 'minus' : 'checkmark'} size={13} color={colors.surface} />}
   </View>;
 }
@@ -86,7 +88,7 @@ export function DeckTransferSheet({ transfer, decks, folders, onClose, onMove, b
               setSelected((current) => checked ? current.filter((value) => value !== id) : [...current, id]);
             } else setDestination(item.id);
           }} style={({ pressed }) => [styles.sheetRow, pressed && styles.pressed]}>
-          <SelectionMark checked={checked} />
+          <SelectionMark checked={checked} radio={!addFolder} />
           <Text style={styles.rowTitle}>{item.name}</Text>
         </Pressable>;
       }} />
@@ -102,8 +104,10 @@ export function DeckTransferSheet({ transfer, decks, folders, onClose, onMove, b
 
 const styles = StyleSheet.create({
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  prominent: { width: libraryAddButtonSize, height: libraryAddButtonSize, borderRadius: radius.round, backgroundColor: colors.primary },
   pressed: { opacity: 0.6 },
-  check: { width: 24, height: 24, flexShrink: 0, borderRadius: 12, borderWidth: 1.5, borderColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
+  check: { width: 24, height: 24, flexShrink: 0, borderRadius: 6, borderWidth: 1.5, borderColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
+  radio: { borderRadius: radius.round },
   checked: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
   sheet: { flex: 1, backgroundColor: colors.background },
   sheetHeader: { paddingStart: spacing.screen, paddingEnd: spacing.xs, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },

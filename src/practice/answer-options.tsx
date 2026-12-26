@@ -55,8 +55,8 @@ const styles = StyleSheet.create({
   inlineLabel: { flex: 1, minWidth: 0 },
   mark: { width: fontSize.heading, alignItems: 'center' },
   pressed: { opacity: 0.7 },
-  correct: { backgroundColor: colors.successSoft, borderColor: colors.success },
-  wrong: { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+  correct: { backgroundColor: colors.successCard, borderColor: colors.successBorder },
+  wrong: { backgroundColor: colors.cautionSoft, borderColor: colors.caution },
   status: { color: colors.primaryDark, fontSize: fontSize.caption, fontWeight: '700' },
   statusWrong: { color: colors.danger },
 });

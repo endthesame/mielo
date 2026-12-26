@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
-import { colors, fontSize, radius, spacing } from '../theme';
+import { colors, fontSize, spacing, studyCard } from '../theme';
 import SuccessMark from './success-mark';
 
 export default function SessionSummary({ title, completed, correct }: {
@@ -19,7 +19,7 @@ export default function SessionSummary({ title, completed, correct }: {
 }
 
 const styles = StyleSheet.create({
-  panel: { padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.surface, gap: spacing.sm },
-  title: { color: colors.text, fontSize: 24, fontWeight: '700' },
-  stat: { color: colors.muted, fontSize: fontSize.body, fontVariant: ['tabular-nums'] },
+  panel: { ...studyCard, padding: spacing.screen, alignItems: 'center', gap: spacing.sm },
+  title: { color: colors.text, fontSize: fontSize.title, fontWeight: '800', textAlign: 'center' },
+  stat: { color: colors.muted, fontSize: fontSize.body, textAlign: 'center', fontVariant: ['tabular-nums'] },
 });

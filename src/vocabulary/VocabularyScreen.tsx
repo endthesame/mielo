@@ -1,9 +1,11 @@
 import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Host, Icon } from '@expo/ui';
-import { Stack } from 'expo-router';
-import type { Deck } from '../decks/deck';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Alert, FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Stack, useFocusEffect } from 'expo-router';
+import DeckCover from '../decks/deck-cover';
+import { LibraryIcon, LibraryMenu } from '../decks/library-controls';
+import ModeRow from '../study/mode-row';
+import type { Deck, DeckRepository } from '../decks/deck';
 import type { VocabularyItem, VocabularyRepository } from './vocabulary';
 import Examples, { type ExampleDraft } from './Examples';
 import WordImage from '../media/WordImage';
@@ -15,11 +17,13 @@ import { usePreventRemove } from 'expo-router/react-navigation';
 import type { ReviewMode } from '../review/review';
 import QuizLaunchRow from '../quiz/quiz-launch-row';
 
-type Props = { deck: Deck; repository: VocabularyRepository; onReview: (mode: ReviewMode) => void; onQuiz: () => void; onCloze: () => void; onFindExamples?: () => void };
+type Props = { deck: Deck; repository: VocabularyRepository; countDue: DeckRepository['countDue']; onReview: (mode: ReviewMode) => void; onQuiz: () => void; onCloze: () => void; onFindExamples?: () => void };
 
-export default function VocabularyScreen({ deck, repository, onReview, onQuiz, onCloze, onFindExamples }: Props) {
+export default function VocabularyScreen({ deck, repository, countDue, onReview, onQuiz, onCloze, onFindExamples }: Props) {
   const t = useTranslation();
   const locale = useInterfaceLanguage();
+  const { width, fontScale } = useWindowDimensions();
+  const search = useRef<ComponentRef<typeof TextInput>>(null);
   const [items, setItems] = useState<VocabularyItem[]>([]);
   const [text, setText] = useState('');
   const [translation, setTranslation] = useState('');
@@ -36,7 +40,31 @@ export default function VocabularyScreen({ deck, repository, onReview, onQuiz, o
   const [importOpen, setImportOpen] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const [importDraft, setImportDraft] = useState(false);
-  const [extraModesOpen, setExtraModesOpen] = useState(false);
+  const [due, setDue] = useState<number | null>();
+  const wordsOffset = useRef(0);
+  const [wordsOpen, setWordsOpen] = useState(false);
+  const [searchPending, setSearchPending] = useState(false);
+  const showWords = wordsOpen || formOpen || items.length === 0;
+  useEffect(() => {
+    if (!searchPending || !showWords) return;
+    const frame = requestAnimationFrame(() => {
+      search.current?.focus();
+      setSearchPending(false);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [searchPending, showWords]);
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    countDue(deck.id, new Date()).then((count) => {
+      if (active) setDue(count);
+    }).catch((error) => {
+      console.warn('Could not load the due count:', error);
+      if (active) setDue(null);
+    });
+    return () => { active = false; };
+  }, [countDue, deck.id, items.length]));
+
   const onImportBusyChange = useCallback((busy: boolean) => setImportBusy(busy), []);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -90,7 +118,7 @@ export default function VocabularyScreen({ deck, repository, onReview, onQuiz, o
       const item = editingId ? await repository.update(editingId, input) : await repository.create({ deckId: deck.id, ...input });
       setItems((current) => editingId ? current.map((previous) => previous.id === item.id ? item : previous) : [...current, item]);
       setText(''); setTranslation(''); setReading(''); setNote(''); setAlternatives('');
-      setEditingId(null); setFormOpen(false);
+      setEditingId(null); setFormOpen(false); setWordsOpen(true);
     } catch (err) {
       console.error('Failed to save vocabulary:', err);
       setError(t("Couldn’t save the word. Try again."));
@@ -101,8 +129,8 @@ export default function VocabularyScreen({ deck, repository, onReview, onQuiz, o
   }
 
   function edit(item: VocabularyItem) {
-    setEditingId(item.id); setFormOpen(true);
-    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+    setEditingId(item.id); setFormOpen(true); setWordsOpen(true);
+    scrollToWords();
     setText(item.text); setTranslation(item.translation); setReading(item.reading ?? ''); setNote(item.meaningNote ?? '');
     setAlternatives(item.acceptedAnswers.join('\n'));
     setError(null);
@@ -136,32 +164,64 @@ export default function VocabularyScreen({ deck, repository, onReview, onQuiz, o
       .some((value) => value?.toLocaleLowerCase().includes(normalizedQuery)));
   }, [items, query]);
 
+  function scrollToWords() {
+    listRef.current?.scrollToOffset({ offset: wordsOffset.current, animated: true });
+  }
+
   return (
     <>
-    <Stack.Screen options={{ title: importOpen ? t("Import words") : t("Deck"), gestureEnabled: !importOpen && !saving, headerBackVisible: !importBusy && !saving }} />
+    <Stack.Screen options={{
+      title: importOpen ? t("Import words") : t("Deck"), gestureEnabled: !importOpen && !saving, headerBackVisible: !importBusy && !saving,
+      headerRight: importOpen || formOpen ? undefined : () => <View style={styles.toolbar}>
+        {items.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel={t("Search words")}
+          style={({ pressed }) => [styles.search, pressed && styles.pressed]}
+          onPress={() => { setWordsOpen(true); setSearchPending(true); scrollToWords(); }}><LibraryIcon name="magnifyingglass" size={19} /></Pressable>}
+        <LibraryMenu label={t("Add")} icon="plus" disabled={loading || saving || loadError}
+        actions={[
+          { label: t("Add word"), run: () => { setFormOpen(true); setWordsOpen(true); scrollToWords(); } },
+          { label: t("Import words"), run: () => setImportOpen(true) },
+          ...(onFindExamples && items.length ? [{ label: t("Find examples"), run: onFindExamples }] : []),
+        ]} /></View>,
+    }} />
     <View style={{ flex: 1, display: importOpen ? 'none' : 'flex' }}>
-    <FlatList ref={listRef} data={visibleItems} keyExtractor={(item) => item.id} contentContainerStyle={styles.container}
+    <FlatList ref={listRef} data={showWords ? visibleItems : []} keyExtractor={(item) => item.id} contentContainerStyle={styles.container}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets
       ListHeaderComponent={<View>
-      <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={2}>{deck.name}</Text>
-      <Text style={styles.language}>{languageName(deck.targetLanguage, locale)}</Text>
+      <DeckCover title={deck.name} language={languageName(deck.targetLanguage, locale)}
+        wordCount={loading || loadError ? undefined : items.length} korean={deck.targetLanguage.toLowerCase().split('-')[0] === 'ko'} />
       {items.length > 0 && <View style={styles.reviewModes}>
-        <Button title={t("Spaced repetition")} align="start" onPress={() => onReview('spaced')} disabled={saving} />
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: extraModesOpen }}
-          onPress={() => setExtraModesOpen((open) => !open)}
-          style={({ pressed }) => [styles.disclosure, pressed && styles.pressed]}>
-          <Text style={styles.disclosureLabel}>{t("Other modes")}</Text>
-          <Host matchContents pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Icon name={extraModesOpen ? 'chevron.up' : 'chevron.down'} size={14} color={colors.primaryDark} />
-          </Host>
-        </Pressable>
-        {extraModesOpen && <>
-          <Button title={t("Review all cards")} variant="secondary" align="start" onPress={() => onReview('practice')} disabled={saving} />
-          <QuizLaunchRow deckId={deck.id} onStart={onQuiz} disabled={saving} />
-          <Button title={t("Fill in the blank")} variant="secondary" align="start" onPress={onCloze} disabled={saving} />
-        </>}
+        <View style={[styles.startPanel, width >= 365 && fontScale < 1.4 && styles.inlineStart]}>
+          <View style={styles.startSummary}>
+            <View style={styles.clock}><LibraryIcon name="clock" size={18} /></View>
+            <View style={styles.startText}>
+              <Text style={styles.startTitle}>{t("Spaced repetition")}</Text>
+              <Text style={styles.startHint}>{due === 0 ? t("No cards are due right now.") : typeof due === 'number' ? t("Due today: {count}", { count: due }) : t(due === null ? "unavailable" : "loading…")}</Text>
+            </View>
+          </View>
+          <Button title={t("Start review")} onPress={() => onReview('spaced')} disabled={saving || due === 0} />
+        </View>
+        <Text accessibilityRole="header" style={styles.label}>{t("Other modes")}</Text>
+        <ModeRow title={t("Review all cards")} icon="rectangle.stack" onPress={() => onReview('practice')} disabled={saving} />
+        <QuizLaunchRow deckId={deck.id} onStart={onQuiz} disabled={saving} />
+        <ModeRow title={t("Fill in the blank")} icon="text.alignleft" onPress={onCloze} disabled={saving} />
       </View>}
-      <Text style={styles.label} accessibilityRole="header">{t("Words")}</Text>
+      <View onLayout={(event) => { wordsOffset.current = event.nativeEvent.layout.y; }}>
+        {items.length > 0 && !formOpen
+          ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: wordsOpen }}
+            onPress={() => {
+              if (wordsOpen) {
+                Keyboard.dismiss();
+                setSearchPending(false);
+              }
+              setWordsOpen(!wordsOpen);
+            }}
+            style={({ pressed }) => [styles.wordsToggle, pressed && styles.pressed]}>
+            <Text style={styles.wordsTitle}>{t("List of words")}</Text>
+            <LibraryIcon name={wordsOpen ? 'chevron.up' : 'chevron.down'} size={13} color={colors.muted} />
+          </Pressable>
+          : <Text style={styles.label} accessibilityRole="header">{t("Words")}</Text>}
+      </View>
+      {showWords && <>
       {!loading && !loadError && items.length === 0 && <Text style={styles.hint}>{t("Add your first word or import a list to start reviewing.")}</Text>}
       {!formOpen && <View style={styles.deckActions}>
         <Button title={t("Add word")} variant={items.length ? 'secondary' : 'primary'} onPress={() => setFormOpen(true)} disabled={loading || saving || loadError} />
@@ -180,15 +240,17 @@ export default function VocabularyScreen({ deck, repository, onReview, onQuiz, o
       <Button title={saving ? t("Saving…") : editingId ? t("Save changes") : t("Add word")} onPress={createWord} disabled={loading || loadError} busy={saving} style={styles.mainButton} />
       <Pressable style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={() => { setEditingId(null); setText(''); setTranslation(''); setReading(''); setNote(''); setAlternatives(''); setError(null); setFormOpen(false); }} disabled={saving}><Text style={styles.action}>{t("Cancel editing")}</Text></Pressable></View>}
       {error && !formOpen && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
-      {items.length > 0 && <TextInput accessibilityLabel={t("Search words")} style={styles.input} placeholder={t("Search words")} placeholderTextColor={colors.muted} value={query} onChangeText={setQuery} clearButtonMode="while-editing" />}
+      {items.length > 0 && <TextInput ref={search} accessibilityLabel={t("Search words")} style={styles.input} placeholder={t("Search words")} placeholderTextColor={colors.muted} value={query} onChangeText={setQuery} clearButtonMode="while-editing" />}
+      </>}
       </View>}
       ListEmptyComponent={loading ? <Text style={styles.hint}>{t("Loading words…")}</Text> : loadError ? <>
         <Text style={styles.error} accessibilityRole="alert">{t("Couldn’t load words.")}</Text>
         <Button title={t("Try loading again")} variant="text" onPress={() => setLoadAttempt((value) => value + 1)} />
-      </> : items.length > 0 ? <Text style={styles.hint}>{t("No matches.")}</Text> : undefined}
+      </> : showWords && items.length > 0 ? <Text style={styles.hint}>{t("No matches.")}</Text> : undefined}
       renderItem={({ item }) => (
         <View style={styles.word} key={item.id}>
-          <Text style={styles.wordText}>{item.text} — {item.translation}</Text>
+          <Text style={styles.wordText}>{item.text}</Text>
+          <Text style={styles.translation}>{item.translation}</Text>
           {item.reading && <Text style={styles.hint}>{item.reading}</Text>}
           {item.meaningNote && <Text style={styles.hint}>{item.meaningNote}</Text>}
           <View style={styles.actions}>
@@ -205,27 +267,38 @@ export default function VocabularyScreen({ deck, repository, onReview, onQuiz, o
       )} />
     </View>
     {importOpen && <ScrollView contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"><ImportWords deckId={deck.id} existingWords={items.map((item) => item.text)} repository={repository}
-      onComplete={async () => { setItems(await repository.listByDeck(deck.id)); }} onClose={closeImport} onBusyChange={onImportBusyChange} onDraftChange={setImportDraft} /></ScrollView>}
+      onComplete={async () => { setItems(await repository.listByDeck(deck.id)); setWordsOpen(true); }} onClose={closeImport} onBusyChange={onImportBusyChange} onDraftChange={setImportDraft} /></ScrollView>}
     </>
   );
 }
 
 const styles = StyleSheet.create({
   container: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: spacing.screen },
-  title: { fontSize: 32, color: colors.text, fontWeight: '800', marginTop: 8 }, language: { color: colors.muted, fontSize: 15, marginTop: 6, marginBottom: 24 },
-  reviewModes: { gap: spacing.xs, marginBottom: spacing.sm },
-  disclosure: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 44, alignSelf: 'flex-start', paddingHorizontal: spacing.md },
-  disclosureLabel: { color: colors.primaryDark, fontSize: fontSize.body, fontWeight: '600', flexShrink: 1 },
-  pressed: { opacity: 0.7 },
+  reviewModes: { marginTop: spacing.md, marginBottom: spacing.sm },
+  startPanel: { padding: spacing.md, borderRadius: radius.button, backgroundColor: colors.surface,
+    borderWidth: 1, borderColor: colors.border, gap: spacing.sm },
+  toolbar: { flexDirection: 'row', alignItems: 'center' },
+  search: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.65 },
+  inlineStart: { flexDirection: 'row', alignItems: 'center' },
+  startSummary: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  startText: { flex: 1, gap: spacing.xxs },
+  startTitle: { color: colors.text, fontSize: fontSize.body, fontWeight: '700' },
+  startHint: { color: colors.muted, fontSize: fontSize.caption },
+  clock: { width: 38, height: 38, borderRadius: radius.round, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
   deckActions: { gap: spacing.xs, marginBottom: spacing.xs },
   wordTools: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   toolButton: { paddingHorizontal: spacing.xs },
   form: { backgroundColor: colors.surface, borderRadius: radius.card, padding: spacing.lg, marginBottom: 24 },
-  label: { color: colors.text, fontSize: 20, fontWeight: '700', marginBottom: 12, marginTop: 12 }, fieldLabel: { color: colors.muted, fontSize: 14, fontWeight: '600', marginBottom: 6 },
+  wordsToggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm,
+    minHeight: 48, marginVertical: spacing.xs, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  wordsTitle: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700', flexShrink: 1 },
+  label: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700', marginBottom: 12, marginTop: 12 }, fieldLabel: { color: colors.muted, fontSize: 14, fontWeight: '600', marginBottom: 6 },
   input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.input, padding: 14, marginBottom: 14, fontSize: fontSize.body, color: colors.text },
   mainButton: { marginTop: spacing.sm },
   error: { color: colors.danger, marginBottom: 12 },
   errorAction: { color: colors.danger },
-  hint: { color: colors.muted, marginVertical: 6, lineHeight: 20 }, word: { padding: 18, borderRadius: 18, backgroundColor: colors.surface, marginBottom: 10 },
-  wordText: { fontSize: 17, color: colors.text, fontWeight: '600' }, actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 20, marginTop: 10 }, action: { color: colors.primaryDark, fontWeight: '600', paddingVertical: 8 },
+  hint: { color: colors.muted, marginVertical: 6, lineHeight: 20 }, word: { paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  translation: { color: colors.muted, fontSize: fontSize.caption, marginTop: spacing.xxs },
+  wordText: { fontSize: fontSize.body, color: colors.text, fontWeight: '600' }, actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 20, marginTop: 10 }, action: { color: colors.primaryDark, fontWeight: '600', paddingVertical: 8 },
 });

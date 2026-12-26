@@ -242,7 +242,7 @@ const styles = StyleSheet.create({
   container: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: spacing.screen, gap: spacing.screen },
   section: { gap: spacing.sm },
   heading: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700' },
-  card: { padding: spacing.md, borderRadius: radius.card, backgroundColor: colors.surface, gap: spacing.xs },
+  card: { padding: spacing.md, borderRadius: radius.button, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, gap: spacing.xs },
   toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, minHeight: 44 },
   stackedToggle: { flexDirection: 'column', justifyContent: 'flex-start', alignItems: 'flex-start' },
   toggleText: { color: colors.text, fontSize: fontSize.body },

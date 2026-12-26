@@ -19,8 +19,8 @@ export default function Button({ title, onPress, variant = 'primary', align = 'c
   const stackBadge = fontScale >= 1.8;
   const inactive = disabled || busy;
   const primary = variant === 'primary';
-  const offset = useSharedValue(0);
-  const faceStyle = useAnimatedStyle(() => ({ transform: [{ translateY: offset.get() }] }));
+  const offset = useSharedValue(1);
+  const faceStyle = useAnimatedStyle(() => ({ transform: [{ scale: offset.get() }] }));
   function moveFace(y: number) {
     if (primary) offset.set(withTiming(y, { duration: 100, reduceMotion: ReduceMotion.System }));
   }
@@ -32,9 +32,9 @@ export default function Button({ title, onPress, variant = 'primary', align = 'c
     <Text style={styles.badge}>{badge.text}</Text>
   </View> : label;
   return <Pressable accessibilityRole="button" accessibilityLabel={badge?.accessibilityLabel} accessibilityState={{ disabled: inactive, busy, expanded }}
-    disabled={inactive} onPress={onPress} onPressIn={() => moveFace(3)} onPressOut={() => moveFace(0)}
+    disabled={inactive} onPress={onPress} onPressIn={() => moveFace(0.98)} onPressOut={() => moveFace(1)}
     style={({ pressed }) => [primary ? styles.primary : styles.base, !primary && styles[variant],
-      !primary && align === 'start' && styles.start, style, inactive && styles.disabled, pressed && !primary && styles.pressed]}>
+      !primary && align === 'start' && styles.start, variant === 'text' && styles.textInset, style, inactive && styles.disabled, pressed && !primary && styles.pressed]}>
     {primary ? <Animated.View pointerEvents="none" style={[styles.base, styles.primaryFace, align === 'start' && styles.start, faceStyle]}>
       {content}
     </Animated.View> : content}
@@ -42,11 +42,12 @@ export default function Button({ title, onPress, variant = 'primary', align = 'c
 }
 
 const styles = StyleSheet.create({
-  base: { minHeight: 48, borderRadius: radius.button, paddingHorizontal: spacing.md, paddingVertical: spacing.md, alignItems: 'center', justifyContent: 'center' },
-  primary: { backgroundColor: colors.primaryDark, borderRadius: radius.button, paddingBottom: 4, justifyContent: 'center' },
+  base: { minHeight: 48, borderRadius: radius.button, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, alignItems: 'center', justifyContent: 'center' },
+  primary: { borderRadius: radius.button, justifyContent: 'center' },
   primaryFace: { backgroundColor: colors.primary },
-  secondary: { backgroundColor: colors.surface },
+  secondary: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 },
   text: { backgroundColor: 'transparent' },
+  textInset: { paddingHorizontal: spacing.xs },
   destructive: { backgroundColor: 'transparent' },
   label: { fontSize: fontSize.body, fontWeight: '700', textAlign: 'center' },
   start: { alignItems: 'stretch' },

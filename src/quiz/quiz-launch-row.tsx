@@ -2,8 +2,8 @@ import { useTranslation } from '../i18n/use-translation';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Button from '../components/Button';
-import { colors, fontSize, radius, spacing } from '../theme';
+import ModeRow from '../study/mode-row';
+import { colors, fontSize, spacing } from '../theme';
 import type { QuizMode } from './quiz';
 import QuizDirectionMenu from './quiz-direction-menu';
 import { defaultQuizMode, getQuizMode, setQuizMode } from './quiz-preferences';
@@ -64,21 +64,18 @@ export function QuizLaunchControls({ mode, disabled, onStart, onChange, allowsMo
   allowsMode?: (mode: QuizMode) => boolean;
 }) {
   const t = useTranslation();
-  return <View style={styles.row}>
-    <Button title={t("Multiple choice")} variant="secondary" align="start" disabled={disabled || allowsMode?.(mode) === false}
-      style={styles.launch} onPress={onStart} />
+  return <View style={styles.group}>
+    <ModeRow divider={false} title={t("Multiple choice")} icon="square.grid.2x2" onPress={onStart}
+      disabled={disabled || allowsMode?.(mode) === false} />
     <View style={styles.direction}>
-      <View pointerEvents="none" style={styles.divider} />
-      <QuizDirectionMenu compact value={mode} disabled={disabled} onChange={onChange} allowsMode={allowsMode} />
+      <QuizDirectionMenu inline value={mode} disabled={disabled} onChange={onChange} allowsMode={allowsMode} />
     </View>
   </View>;
 }
 
 const styles = StyleSheet.create({
+  group: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  direction: { paddingStart: 32 + spacing.sm, alignItems: 'flex-start' },
   container: { gap: spacing.xs },
-  row: { flexDirection: 'row', borderRadius: radius.button, backgroundColor: colors.surface },
-  launch: { flex: 1, minWidth: 0, backgroundColor: 'transparent' },
-  direction: { width: 52, justifyContent: 'center' },
-  divider: { position: 'absolute', top: spacing.xs, bottom: spacing.xs, start: 0, width: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   error: { color: colors.danger, fontSize: fontSize.caption },
 });

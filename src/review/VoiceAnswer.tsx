@@ -245,8 +245,8 @@ export default function VoiceAnswer({ children, transcript, language, phrase, hi
   }
 
   return <View style={styles.container}>
-    <View style={styles.row}>
-    {children}
+    <View style={[styles.row, phase !== 'idle' && styles.centered]}>
+    {phase === 'idle' ? children : null}
     <Pressable disabled={installing || phase === 'finishing'} onPress={() => {
       if (phase === 'idle') void start();
       else if (phase === 'preparing') { cancel(); setPhase('idle'); setStatus(''); }
@@ -254,7 +254,7 @@ export default function VoiceAnswer({ children, transcript, language, phrase, hi
     }} style={({ pressed }) => [styles.button, phase === 'listening' && styles.active, speaking && phase === 'listening' && styles.speaking, pressed && styles.pressed]}
       accessibilityRole="button" accessibilityLabel={phase === 'idle' ? t("Start voice input") : t("Stop voice input")}
       accessibilityState={{ busy: phase === 'preparing' || phase === 'finishing', disabled: installing || phase === 'finishing', selected: phase === 'listening' }}>
-      <Host matchContents pointerEvents="none"><Icon name={phase === 'idle' ? 'mic' : 'mic.fill'} size={22} color={colors.primaryDark} /></Host>
+      <Host matchContents pointerEvents="none"><Icon name={phase === 'idle' ? 'mic' : 'mic.fill'} size={22} color={colors.warmInk} /></Host>
     </Pressable>
     </View>
     {status ? <Text style={styles.status} accessibilityLiveRegion="polite">{status}</Text> : null}
@@ -267,9 +267,10 @@ export default function VoiceAnswer({ children, transcript, language, phrase, hi
 const styles = StyleSheet.create({
   container: { gap: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  button: { backgroundColor: colors.softBlue, width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
-  active: { backgroundColor: colors.peach },
+  centered: { justifyContent: 'center' },
+  button: { backgroundColor: colors.peach, width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
+  active: { borderColor: colors.orange },
   speaking: { borderColor: colors.orange },
   pressed: { opacity: 0.7 },
-  status: { color: colors.muted },
+  status: { color: colors.muted, textAlign: 'center' },
 });

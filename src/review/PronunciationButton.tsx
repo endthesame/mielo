@@ -1,13 +1,13 @@
 import { useTranslation } from '../i18n/use-translation';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Host, Icon } from '@expo/ui';
 import { useFocusEffect } from 'expo-router';
 import { pronunciationEngine } from '../pronunciation';
-import { colors } from '../theme';
+import { colors, fontSize, radius, spacing } from '../theme';
 
-export default function PronunciationButton({ text, language, onPlay, inline, displayText }: {
-  text: string; language: string; onPlay?: () => void; inline?: boolean; displayText?: ReactNode;
+export default function PronunciationButton({ text, language, onPlay }: {
+  text: string; language: string; onPlay?: () => void;
 }) {
   const t = useTranslation();
   const stackPlayback = useWindowDimensions().fontScale >= 1.8;
@@ -49,8 +49,8 @@ export default function PronunciationButton({ text, language, onPlay, inline, di
   }
 
   return <View style={styles.container}>
-    <View style={[styles.answerRow, inline && styles.inlineRow, inline && stackPlayback && styles.stackedPlayback]}>
-    <Text style={[styles.answer, inline && styles.inlineAnswer]} accessibilityLabel={text}>{displayText ?? text}</Text>
+    <View style={[styles.answerRow, stackPlayback && styles.stackedPlayback]}>
+    <Text style={styles.answer} accessibilityLabel={text}>{text}</Text>
     <Pressable onPress={() => { void play(); }} accessibilityRole="button"
       accessibilityLabel={t("Hear pronunciation: {text}", { text })}
       accessibilityHint={t("Tap again to replay the word")}
@@ -64,13 +64,11 @@ export default function PronunciationButton({ text, language, onPlay, inline, di
 }
 
 const styles = StyleSheet.create({
-  container: { alignItems: 'flex-start' },
-  answerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  inlineRow: { width: '100%', justifyContent: 'space-between' },
-  stackedPlayback: { flexDirection: 'column', alignItems: 'flex-start', gap: 8 },
-  inlineAnswer: { fontSize: 20 },
-  answer: { color: colors.primaryDark, fontSize: 27, fontWeight: '700', flexShrink: 1 },
-  button: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
+  container: { alignItems: 'center', maxWidth: '100%' },
+  answerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
+  stackedPlayback: { flexDirection: 'column', alignItems: 'center', gap: spacing.xs },
+  answer: { color: colors.text, fontSize: fontSize.display, fontWeight: '800', flexShrink: 1, textAlign: 'center' },
+  button: { width: 44, height: 44, borderRadius: radius.round, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
   playing: { backgroundColor: colors.peach },
   pressed: { opacity: 0.7 },
   error: { color: colors.danger, marginTop: 8, lineHeight: 20 },

@@ -132,8 +132,8 @@ const styles = StyleSheet.create({
   container: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: spacing.screen },
   label: { color: colors.text, fontSize: 16, fontWeight: '700', marginVertical: 10 }, hint: { color: colors.muted, marginVertical: 8, lineHeight: 21 },
   example: { marginVertical: 4, color: colors.muted },
-  input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.button, padding: 14, minHeight: 140, marginVertical: 12, fontSize: fontSize.body },
-  delimiters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, choice: { minHeight: 44, paddingVertical: 12, paddingHorizontal: 12, color: colors.muted, backgroundColor: colors.surface, borderRadius: 12 },
+  input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.button, padding: spacing.md, color: colors.text, minHeight: 140, marginVertical: 12, fontSize: fontSize.body },
+  delimiters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, choice: { minHeight: 44, paddingVertical: 12, paddingHorizontal: 12, color: colors.muted, backgroundColor: colors.surface, borderRadius: radius.input, borderWidth: 1, borderColor: colors.border },
   selected: { fontWeight: '700', color: colors.primaryDark, backgroundColor: colors.softBlue },
   buttonSpacing: { marginVertical: spacing.sm }, message: { color: colors.muted, marginVertical: 10 }, error: { color: colors.danger, marginVertical: 4 },
 });

@@ -1,6 +1,6 @@
 import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useMemo, useReducer, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, Keyboard, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Grade } from 'ts-fsrs';
 import type { DueCard, ReviewCard, ReviewMode, ReviewRepository } from './review';
 import VoiceAnswer from './VoiceAnswer';
@@ -11,10 +11,11 @@ import { getVoiceEnabled } from '../settings/settings-repository';
 import { defaultSpeechSettings, readSpeechSettings } from '../speech/speech-settings';
 import { pickSpeechHints } from '../speech/context-hints';
 import type { SpeechGrade } from '../speech/grader';
-import SpokenResult from './SpokenResult';
+import SpokenResult, { type RecordingControls } from './SpokenResult';
+import { LibraryIcon, LibraryMenu } from '../decks/library-controls';
 import PhraseProgress from './PhraseProgress';
 import { speechLanguage, speechParts } from '../speech/speech-language';
-import { colors, spacing, radius, fontSize } from '../theme';
+import { colors, spacing, radius, fontSize, studyCard } from '../theme';
 import Button from '../components/Button';
 import { initialReviewFlow, reviewFlowReducer, type RecallChoice } from './review-flow';
 import SwipeCard from './SwipeCard';
@@ -24,7 +25,6 @@ import { Stack, useRouter } from 'expo-router';
 import RatingChoices from './RatingChoices';
 import SessionProgress from '../practice/session-progress';
 import SessionSummary from '../practice/session-summary';
-import SuccessMark from '../practice/success-mark';
 import { playSuccessHaptic } from '../utils/haptics';
 
 type ReviewSession =
@@ -47,8 +47,9 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [flow, dispatch] = useReducer(reviewFlowReducer, initialReviewFlow);
   const [answer, setAnswer] = useState('');
-  const [showAnswerEditor, setShowAnswerEditor] = useState(false);
-  const [typedSuccess, setTypedSuccess] = useState(false);
+  const [checkedTyped, setCheckedTyped] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const recording = useRef<RecordingControls>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   usePreventRemove(saving, () => {});
@@ -93,18 +94,17 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
     dispatch({ type: 'self-assessment', choice });
     announceReveal();
   }
-  function showAnswer() {
+  function showAnswer(check = false) {
     if (revealLocked.current) return;
     revealLocked.current = true;
     Keyboard.dismiss();
-    const hasAnswer = Boolean(answer.trim());
-    setShowAnswerEditor(hasAnswer);
+    const hasAnswer = check && Boolean(answer.trim());
+    setCheckedTyped(hasAnswer);
     if (hasAnswer && exactTypedAnswer) {
-      setTypedSuccess(true);
       void playSuccessHaptic();
     }
     dispatch({ type: 'show-answer' });
-    announceReveal(feedback);
+    announceReveal(hasAnswer ? feedback : null);
   }
   function announceReveal(status?: string | null) {
     if (Platform.OS !== 'ios' || !card) return;
@@ -117,8 +117,8 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
     setVoiceActive(false);
     setPartial('');
     setConfirmed([]);
-    setShowAnswerEditor(false);
-    setTypedSuccess(false);
+    setCheckedTyped(false);
+    setEditing(false);
     dispatch({ type: 'reset' });
   }
   function advance() {
@@ -162,15 +162,24 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
 
   const finished = session && position > 0 && !card && !error;
   const entry = <TextInput style={[styles.input, styles.entryInput]} placeholder={t("Enter your answer")}
-    placeholderTextColor={colors.muted} value={answer} onChangeText={setAnswer} onSubmitEditing={showAnswer}
+    placeholderTextColor={colors.muted} value={answer} onChangeText={setAnswer} selectionColor={colors.primary} onSubmitEditing={() => { if (answer.trim()) showAnswer(true); }}
     returnKeyType="done" accessibilityLabel={t("Enter your answer")} />;
 
+  const exact = spoken?.grade.verdict === 'exact' || (checkedTyped && exactTypedAnswer) || flow.recall === 'remembered';
+  const miss = (spoken && spoken.grade.verdict !== 'exact') || (checkedTyped && !exactTypedAnswer) || flow.recall === 'not-remembered';
+
   return <>
-    <Stack.Screen options={{ title: isPractice ? t("All cards") : t("Spaced repetition"), gestureEnabled: !saving, headerBackVisible: !saving }} />
+    <Stack.Screen options={{
+      title: isPractice ? t("All cards") : t("Spaced repetition"), gestureEnabled: !saving, headerBackVisible: !saving,
+      headerRight: card && !flow.revealed ? () => <LibraryMenu label={t("Recall options")} icon="ellipsis" actions={[
+        { label: t("Remembered"), run: () => selfAssess('remembered') },
+        { label: t("Forgot"), run: () => selfAssess('not-remembered') },
+      ]} /> : undefined,
+    }} />
     <ScrollView ref={scroll} contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={styles.container}>
     {onClose && !finished && <Button title={t("Back to the deck")} variant="text" onPress={onClose} disabled={saving} style={styles.textButton} />}
-    <Text style={styles.deckName}>{card?.deckName ?? title}</Text>
+    {(!card || deckIds.length > 1) && <Text style={styles.deckName}>{card?.deckName ?? title}</Text>}
     {!session && !error && <Text>{t("Loading…")}</Text>}
     {session && !card && !error && <>
       {finished
@@ -185,13 +194,14 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
       </>}
     </>}
     {session && card && <>
-      {!isPractice && <SessionProgress completed={position} total={session.cards.length} />}
-      <SwipeCard key={card.cardId} showGestureHint={position === 0} cue={card.translation} image={card.imageName ? imageUri(card.imageName) : undefined} revealed={flow.revealed} answer={card.text} language={card.targetLanguage} reading={card.reading} note={card.meaningNote} example={card.example}
+      <SessionProgress current={position + 1} total={session.cards.length} />
+      <SwipeCard key={card.cardId} cue={card.translation} image={card.imageName ? imageUri(card.imageName) : undefined} revealed={flow.revealed} answer={card.text} language={card.targetLanguage} reading={card.reading} note={card.meaningNote} example={card.example}
         frontAccessory={parts.length > 1
           ? <PhraseProgress parts={parts} confirmed={confirmed} listening={voiceActive} />
           : null}
-        spokenAnswer={spoken && <SpokenResult {...spoken} visible={focused} expected={card.text} language={card.targetLanguage} />}
-        onReveal={showAnswer} onRecall={selfAssess} />
+        tone={exact ? 'success' : miss ? 'miss' : undefined}
+        onPronounce={() => recording.current?.stop()}
+        onReveal={() => showAnswer()} onRecall={selfAssess} />
       {!flow.revealed ? <>
         <View style={styles.entry}>
           {focused && voiceEnabled ? <VoiceAnswer key={card.cardId} language={card.targetLanguage}
@@ -219,16 +229,26 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
                   : grade.verdict === 'close' ? "Close match" : "The answers differ"));
               }
             }}>{entry}</VoiceAnswer> : entry}
-          <Button title={t(answer.trim() ? "Check answer" : "Show answer")} onPress={showAnswer} />
+          {!voiceActive && <View style={styles.entryActions}>
+            <Button title={t("Check")} variant="text" disabled={!answer.trim()} onPress={() => showAnswer(true)} />
+            <Button title={t("Show answer")} variant="text" onPress={() => showAnswer()} />
+          </View>}
+          {position === 0 && !voiceActive && <Text style={styles.swipeHint}>{t("Swipe left if you remembered, right if you forgot.")}</Text>}
         </View>
       </> : <>
         {!spoken && flow.recall && <Text style={styles.hint}>{flow.recall === 'remembered' ? t("You marked this word as remembered.") : t("You marked this word as forgotten.")}</Text>}
-        {showAnswerEditor && <><Text style={styles.hint}>{t("Your answer · tap to edit")}</Text>
-          <TextInput accessibilityLabel={t("Your answer")} style={styles.input} value={answer} onChangeText={(value) => { setAnswer(value); dispatch({ type: 'edit-answer' }); }} />
-          {feedback && <View style={[styles.feedback, exactTypedAnswer && styles.correctFeedback]}>
-            {exactTypedAnswer && <SuccessMark animate={typedSuccess} />}
-            <Text style={[styles.feedbackText, exactTypedAnswer && styles.correctText]} accessibilityLiveRegion="polite">{feedback}</Text>
-          </View>}</>}
+        {spoken && <SpokenResult ref={recording} {...spoken} visible={focused} expected={card.text} />}
+        {checkedTyped && (!exactTypedAnswer || editing) && (editing
+          ? <TextInput accessibilityLabel={t("Your answer")} style={styles.input}
+            value={answer} onChangeText={setAnswer} editable={!saving} autoFocus returnKeyType="done"
+            onSubmitEditing={() => setEditing(false)} />
+          : <Pressable accessibilityRole="button" accessibilityHint={t("Edit answer")} disabled={saving}
+            onPress={() => setEditing(true)} style={({ pressed }) => [styles.comparisonRow, pressed && styles.pressed]}>
+            <Text style={styles.comparison} accessibilityLiveRegion="polite">
+              {t("Compared answer: {heard} → {expected}", { heard: answer.trim(), expected: card.text })}
+            </Text>
+            <LibraryIcon name="pencil" size={16} color={colors.muted} />
+          </Pressable>)}
         {isPractice ? (
           <Button title={position === session.cards.length - 1 ? t("Finish") : t("Next")} onPress={nextPracticeCard} />
         ) : (
@@ -251,14 +271,15 @@ const styles = StyleSheet.create({
   deckName: { color: colors.muted, fontSize: fontSize.body, fontWeight: '600' },
   textButton: { alignSelf: 'flex-start', paddingHorizontal: 0 },
   hint: { color: colors.muted, marginVertical: 12, lineHeight: 21 },
-  card: { backgroundColor: colors.surface, borderRadius: 24, padding: 24, minHeight: 190, justifyContent: 'center', marginVertical: 12, borderBottomWidth: 4, borderBottomColor: colors.border },
+  card: { ...studyCard, padding: spacing.screen, minHeight: 190, justifyContent: 'center', marginVertical: spacing.sm },
   cue: { color: colors.text, fontSize: 30, fontWeight: '700' },
-  input: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.input, padding: 14, marginBottom: spacing.md, fontSize: fontSize.body },
+  input: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.input, paddingHorizontal: spacing.sm, minHeight: 48, color: colors.text, fontSize: fontSize.body },
   entry: { gap: spacing.sm, marginTop: spacing.sm },
   entryInput: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-  feedback: { flexDirection: 'row', alignItems: 'center', padding: spacing.sm, gap: spacing.xs, marginTop: spacing.xs, borderRadius: radius.input },
-  correctFeedback: { backgroundColor: colors.successSoft },
-  feedbackText: { flexShrink: 1, color: colors.muted, fontSize: fontSize.body },
-  correctText: { color: colors.success, fontWeight: '600' },
+  entryActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: spacing.xxs },
+  swipeHint: { color: colors.muted, fontSize: fontSize.caption, textAlign: 'center' },
+  comparisonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, minHeight: 44 },
+  comparison: { color: colors.muted, fontSize: fontSize.caption, flexShrink: 1 },
+  pressed: { opacity: 0.65 },
   error: { color: colors.danger, marginTop: 16 },
 });

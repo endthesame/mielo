@@ -1,8 +1,8 @@
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useCallback, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../components/Button';
 import { folderRepository } from '../database/folder-repository';
 import type { Folder, FolderWithStats } from '../folders/folder';
@@ -13,22 +13,26 @@ import { useStudyDrafts } from '../study/study-drafts';
 import { colors, fontSize, radius, spacing } from '../theme';
 import type { Deck, DeckRepository } from './deck';
 import { loadDeckCounts, type DeckCounts } from './deck-counts';
-import { DeckTransferSheet, LibraryIcon, LibraryMenu, SelectionMark } from './library-controls';
+import { DeckTransferSheet, libraryAddButtonSize, LibraryIcon, LibraryMenu, LibrarySheet, SelectionMark } from './library-controls';
 import LibraryForm, { type LibraryFormState } from './library-form';
 
 type Props = { repository: DeckRepository; folderId?: string; rootAccessory?: ReactNode };
 type Transfer = { type: 'move'; ids: string[] } | { type: 'add'; folder: Folder };
-type Entry = { type: 'heading'; title: string } | { type: 'folder'; folder: Folder } | { type: 'deck'; deck: Deck };
 
 const selectionEntrance = FadeInDown.duration(170).reduceMotion(ReduceMotion.System);
 
 export default function DecksScreen({ repository, folderId, rootAccessory }: Props) {
   const router = useRouter();
   const t = useTranslation();
-  const { width, fontScale } = useWindowDimensions();
+  const { fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const locale = useInterfaceLanguage();
   const drafts = useStudyDrafts();
   const [decks, setDecks] = useState<Deck[]>([]);
+  const [folderFilter, setFolderFilter] = useState<string | null>(null);
+  const [folderPicker, setFolderPicker] = useState(false);
+  const folderTabs = useRef<ComponentRef<typeof ScrollView>>(null);
+  const tabOffsets = useRef(new Map<string, number>());
   const [folders, setFolders] = useState<Folder[]>([]);
   const [folderStats, setFolderStats] = useState<Record<string, FolderWithStats>>({});
   const [counts, setCounts] = useState<Record<string, DeckCounts>>({});
@@ -89,8 +93,8 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
     return () => { active = false; };
   }, [repository, folderId, loadAttempt]));
 
-  const folder = folders.find((item) => item.id === folderId);
-  const visibleDecks = decks.filter((deck) => deck.folderId === (folderId ?? null));
+  const folder = folders.find((item) => item.id === (folderId ?? folderFilter));
+  const visibleDecks = folderId || folder ? decks.filter((deck) => deck.folderId === (folder?.id ?? folderId)) : decks;
   const folderDecks = new Map<string, Deck[]>();
   for (const deck of decks) {
     if (!deck.folderId) continue;
@@ -188,9 +192,8 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
   function folderActions(location: Folder) {
     const ids = (folderDecks.get(location.id) ?? []).map(({ id }) => id);
     return [
-      { label: t("Study folder"), run: () => studyFolder(location), disabled: !ids.length || folderStats[location.id]?.wordCount === 0 },
       { label: t("Rename folder"), run: () => showForm({ kind: 'folder', folder: location }) },
-      { label: t("Select"), run: () => toggle(ids), disabled: !ids.length },
+      { label: t("Select all decks"), run: () => toggle(ids), disabled: !ids.length },
       { label: t("Delete folder"), run: () => confirmDeleteFolder(location), destructive: true },
     ];
   }
@@ -199,58 +202,34 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
     return value === undefined ? t("loading…") : value === null ? t("unavailable") : value.toLocaleString(locale);
   }
 
-  const entries: Entry[] = [];
-  if (!form && !folderId && folders.length) {
-    entries.push({ type: 'heading', title: t("Folders") });
-    for (const location of folders) entries.push({ type: 'folder', folder: location });
-    if (visibleDecks.length) entries.push({ type: 'heading', title: t("Decks") });
-  }
-  if (!form) for (const deck of visibleDecks) entries.push({ type: 'deck', deck });
-
-  function renderEntry({ item }: { item: Entry }) {
-    if (item.type === 'heading') return <Text accessibilityRole="header" style={styles.section}>{item.title}</Text>;
-    if (item.type === 'folder') {
-      const location = item.folder;
-      const members = folderDecks.get(location.id) ?? [];
-      const memberIds = members.map(({ id }) => id);
-      const selectedCount = members.filter(({ id }) => selection?.has(id)).length;
-      const checked = selectedCount === 0 ? false : selectedCount === members.length ? true : 'mixed';
-      const disabled = selection !== null && !members.length;
-      return <View style={[styles.folderRow, checked && styles.selected]}>
-        <Pressable accessibilityRole={selection ? 'checkbox' : 'button'} accessibilityState={{ checked: selection ? checked : undefined, disabled }}
-          disabled={disabled} onPress={() => selection ? toggle(memberIds) : router.push({ pathname: '/folders/[id]', params: { id: location.id } })}
-          style={({ pressed }) => [styles.folderLink, pressed && styles.pressed]}>
-          {selection ? <SelectionMark checked={checked} /> : <View style={styles.folderIcon}><LibraryIcon name="folder.fill" /></View>}
-          <View style={styles.folderText}>
-            <Text style={styles.name}>{location.name}</Text>
-            <Text style={styles.hint}>{t("Decks: {count}", { count: members.length })} · {t("Due: {value}", { value: countLabel(folderStats[location.id]?.dueCount ?? (statisticsError ? null : undefined)) })}</Text>
-          </View>
-          {!selection && <LibraryIcon name="chevron.right" size={13} color={colors.muted} />}
-        </Pressable>
-        {!selection && <LibraryMenu label={t("Actions for {name}", { name: location.name })} icon="ellipsis" actions={folderActions(location)} disabled={saving} />}
-      </View>;
-    }
-    const deck = item.deck;
+  function renderDeck({ item: deck }: { item: Deck }) {
     const checked = selection?.has(deck.id) ?? false;
-    const due = counts[deck.id]?.due;
-    return <View style={[styles.deckCard, checked && styles.selected]}>
+    const { due, words } = counts[deck.id] ?? {};
+    return <View style={styles.deckCard}>
       <Pressable accessibilityRole={selection ? 'checkbox' : 'button'} accessibilityState={selection ? { checked } : undefined}
         accessibilityLabel={selection ? deck.name : t("Open {name}. Total words: {words}. Due: {due}", {
-          name: deck.name, words: countLabel(counts[deck.id]?.words), due: countLabel(counts[deck.id]?.due),
+          name: deck.name, words: countLabel(words), due: countLabel(due),
         })}
         onPress={() => selection ? toggle([deck.id]) : openDeck(deck)}
         style={({ pressed }) => [styles.deckLink, pressed && styles.pressed]}>
-        <View style={styles.deckHeader}>
-          {selection ? <SelectionMark checked={checked} /> : <View style={styles.deckIcon}><LibraryIcon name="rectangle.stack" size={19} /></View>}
-          <Text style={styles.deckLanguage}>{languageName(deck.targetLanguage, locale)}</Text>
+        <View style={styles.deckIcon}>
+          {deck.targetLanguage.toLowerCase().split('-')[0] === 'ko'
+            ? <Text style={styles.languageGlyph}>한</Text>
+            : <LibraryIcon name="rectangle.stack" size={18} color={colors.muted} />}
         </View>
-        <Text style={styles.deckName}>{deck.name}</Text>
-        <View style={styles.stats}>
-          <Text style={styles.hint}>{t("Total words: {value}", { value: countLabel(counts[deck.id]?.words) })}</Text>
-          <Text style={[styles.hint, due != null && due > 0 && styles.dueBadge]}>
-            {t("Due: {value}", { value: countLabel(due) })}
+        <View style={styles.deckText}>
+          <Text style={styles.deckName}>{deck.name}</Text>
+          <Text style={styles.hint}>{languageName(deck.targetLanguage, locale)}
+            {typeof words === 'number' && ` · ${t("Cards: {count}", { count: words.toLocaleString(locale) })}`}
           </Text>
         </View>
+        <View style={styles.due}>
+          {typeof due === 'number' && <LibraryIcon name="clock" size={14} color={due ? colors.primaryDark : colors.muted} />}
+          <Text style={[styles.dueText, !due && styles.hint]}>{due?.toLocaleString(locale) ?? '—'}</Text>
+        </View>
+        {selection && <View style={styles.rowCheck} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <SelectionMark checked={checked} />
+        </View>}
       </Pressable>
       {!selection && <View style={styles.deckActions}>
         <LibraryMenu label={t("Actions for {name}", { name: deck.name })} icon="ellipsis" disabled={saving} actions={[
@@ -266,17 +245,38 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
   }
 
   const summary = folder ? folderStats[folder.id] : undefined;
+  const folderIds = folder ? visibleDecks.map(({ id }) => id) : [];
+  const allInFolderSelected = folderIds.length > 0 && folderIds.every((id) => selection?.has(id));
   const hasSelectionItems = folderId ? visibleDecks.length > 0 : decks.length > 0;
   const unavailableFolder = folderId && !folder && !loading && !loadError;
-  const selectInList = width < 360 || fontScale >= 1.4;
   const selectControl = (hasSelectionItems || selection) && !form && <Pressable accessibilityRole="button"
+    accessibilityLabel={t(selection ? "Done" : "Select")}
+    accessibilityState={{ selected: selection !== null }}
     onPress={() => setSelection(selection ? null : new Set())}
-    style={({ pressed }) => [styles.select, selectInList && styles.listSelect, pressed && styles.pressed]}>
-    <Text style={styles.selectText}>{selection ? t("Done") : t("Select")}</Text>
+    style={({ pressed }) => [styles.select, selection && styles.selectionToggle, pressed && styles.pressed]}>
+    <LibraryIcon name={selection ? 'checkmark.square.fill' : 'checkmark.square'} size={21} />
   </Pressable>;
+  const totalDue = aggregate(decks.map(({ id }) => id), 'due');
+
+  function openFolderFromPicker(id: string) {
+    setFolderFilter(id);
+    setFolderPicker(false);
+    const offset = tabOffsets.current.get(id);
+    if (offset !== undefined) folderTabs.current?.scrollTo({ x: Math.max(0, offset - spacing.xs), animated: true });
+  }
+
+  function folderTab(id: string | null, label: string) {
+    const selected = (folder?.id ?? null) === id;
+    return <Pressable key={id ?? 'all'} accessibilityRole="tab" accessibilityState={{ selected }}
+      accessibilityLabel={label} onPress={() => setFolderFilter(id)}
+      onLayout={(event) => tabOffsets.current.set(id ?? 'all', event.nativeEvent.layout.x)}
+      style={({ pressed }) => [styles.tab, selected && styles.activeTab, pressed && styles.pressed]}>
+      <Text numberOfLines={1} style={[styles.tabText, selected && styles.activeTabText]}>{label}</Text>
+    </Pressable>;
+  }
   const addControl = !selection && !form && !unavailableFolder && <LibraryMenu
-    label={folderId ? t("Folder actions") : t("Add")} icon={folderId ? 'ellipsis' : 'plus'} disabled={saving || loading}
-    actions={folder ? [
+    label={folderId ? t("Folder actions") : t("Add")} icon={folderId ? 'ellipsis' : 'plus'} prominent={!folderId} disabled={saving || loading}
+    actions={folderId && folder ? [
       { label: t("New deck"), run: () => showForm({ kind: 'deck' }) },
       { label: t("Add existing decks"), run: () => showTransfer({ type: 'add', folder }) },
       { label: t("Rename folder"), run: () => showForm({ kind: 'folder', folder }) },
@@ -285,21 +285,46 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
       { label: t("New deck"), run: () => showForm({ kind: 'deck' }) },
       { label: t("New folder"), run: () => showForm({ kind: 'folder' }) },
     ]} />;
+  const showFloatingAdd = !folderId && !loading && !loadError && Boolean(addControl);
+  const addButtonBottom = insets.bottom + spacing.md;
+  const listBottomPadding = showFloatingAdd
+    ? addButtonBottom + libraryAddButtonSize + spacing.xs
+    : spacing.sm + (selection ? 0 : insets.bottom);
 
   return <>
     <Stack.Screen options={{
       title: folder?.name ?? (folderId ? t("Folder") : t("My decks")),
-      headerLeft: !folderId && rootAccessory && !form && !selection ? () => rootAccessory : undefined,
-      headerRight: form ? undefined :
-        () => <View style={styles.toolbar}>{!selectInList && selectControl}{addControl}</View>,
+      headerShown: Boolean(folderId),
+      headerRight: folderId && !form ? () => <View style={styles.toolbar}>{selectControl}{addControl}</View> : undefined,
     }} />
-    <FlatList data={entries} renderItem={renderEntry}
-      keyExtractor={(item) => item.type === 'heading' ? `heading:${item.title}` : item.type === 'folder' ? item.folder.id : item.deck.id}
-      contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets
-      keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={styles.container}
+    <SafeAreaView edges={folderId ? ['left', 'right'] : ['top', 'left', 'right']} style={styles.screen}>
+    <FlatList data={form ? [] : visibleDecks} renderItem={renderDeck}
+      keyExtractor={(deck) => deck.id}
+      contentInsetAdjustmentBehavior={folderId ? 'automatic' : 'never'} automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"
+      contentContainerStyle={[styles.container, { paddingBottom: listBottomPadding }]}
       ListHeaderComponent={
         <View style={styles.header}>
-          {selectInList && selectControl}
+          {!folderId && <>
+            <View style={styles.titleRow}>
+              <Text accessibilityRole="header" style={styles.title}>{t("My decks")}<Text style={styles.dot}>.</Text></Text>
+              {!form && rootAccessory}
+            </View>
+            {!loading && !loadError && typeof totalDue === 'number' && decks.length > 0 &&
+              <Text style={styles.hint}>{totalDue ? t("Due today: {count}", { count: totalDue.toLocaleString(locale) }) : t("No cards are due right now.")}</Text>}
+            {!form && (folders.length > 0 || hasSelectionItems) && <View style={styles.folderBar}>
+              <ScrollView ref={folderTabs} horizontal showsHorizontalScrollIndicator keyboardShouldPersistTaps="handled"
+                style={styles.tabScroll} contentContainerStyle={styles.tabs}>
+                {folderTab(null, t("All decks"))}
+                {folders.map((location) => folderTab(location.id, location.name))}
+              </ScrollView>
+              {folders.length > 3 && <Pressable accessibilityRole="button" accessibilityLabel={t("Folders")}
+                onPress={() => setFolderPicker(true)} style={({ pressed }) => [styles.select, pressed && styles.pressed]}>
+                <LibraryIcon name="folder" size={20} />
+              </Pressable>}
+              {selectControl}
+            </View>}
+          </>}
           {loading && <Text style={styles.hint}>{t("Loading decks…")}</Text>}
           {loadError && <View>
             <Text accessibilityRole="alert" style={styles.error}>{t("Couldn’t load the library.")}</Text>
@@ -310,36 +335,56 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
             <Button title={t("My decks")} variant="text" onPress={() => router.replace('/decks')} />
           </>}
           {error && !form && !transfer && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
-          {form && <LibraryForm form={form} folders={folders} defaultFolder={folderId ?? null}
+          {form && <LibraryForm form={form} folders={folders} defaultFolder={folder?.id ?? null}
             busy={saving} error={error && t(error)}
             onClose={() => { setForm(null); setError(null); }}
             onSaveDeck={(input, id) => write(() => id ? repository.rename(id, input.name, input.folderId) : repository.create(input),
               "Couldn’t save the deck. Try again.", () => setForm(null))}
             onSaveFolder={(name, id) => write(() => id ? folderRepository.rename(id, name) : folderRepository.create(name),
               "Couldn’t save the folder. Try again.", () => setForm(null))} />}
-          {folder && !form && !selection && <View style={styles.folderSummary}>
-            <Text style={styles.hint}>{t("Decks: {count}", { count: visibleDecks.length })} · {t("Total words: {value}", { value: countLabel(summary?.wordCount ?? (statisticsError ? null : undefined)) })}
-              {' · '}{t("Due: {value}", { value: countLabel(summary?.dueCount ?? (statisticsError ? null : undefined)) })}</Text>
-            {visibleDecks.length > 0 ? <>
-              <Button title={t("Study folder")} disabled={summary?.wordCount === 0} onPress={() => studyFolder(folder)} />
-              {summary?.wordCount === 0 && <Text style={styles.hint}>{t("Add words to a deck to study this folder.")}</Text>}
-            </> : <View style={styles.empty}>
+          {folder && !form && <>
+            <View style={styles.folderToolbar}>
+              {selection
+                ? <Button title={t(allInFolderSelected ? "Deselect all decks" : "Select all decks")} variant="text" align="start" style={styles.folderStudy}
+                  disabled={!folderIds.length} onPress={() => toggle(folderIds)} />
+                : <>
+                  <Button title={t("Study folder")} variant="text" align="start" style={styles.folderStudy}
+                    disabled={!folderIds.length || summary?.wordCount === 0} onPress={() => studyFolder(folder)} />
+                  {!folderId && <LibraryMenu label={t("Folder actions")} icon="ellipsis" disabled={saving} actions={[
+                    ...folderActions(folder), { label: t("Add existing decks"), run: () => showTransfer({ type: 'add', folder }) },
+                  ]} />}
+                </>}
+            </View>
+            {!selection && visibleDecks.length === 0 && <View style={styles.empty}>
               <Text accessibilityRole="header" style={styles.name}>{t("This folder is empty")}</Text>
               <Button title={t("Create deck")} onPress={() => showForm({ kind: 'deck' })} />
               <Button title={t("Add existing decks")} variant="secondary" onPress={() => showTransfer({ type: 'add', folder })} />
             </View>}
-          </View>}
+          </>}
           {!folderId && !loading && !loadError && !form && !decks.length && !folders.length && <View style={styles.empty}>
             <View style={styles.folderIcon}><LibraryIcon name="rectangle.stack" /></View>
             <Text accessibilityRole="header" style={styles.name}>{t("Your decks will appear here")}</Text>
             <Text style={styles.hint}>{t("Create your first deck and add words to study.")}</Text>
-            <Button title={t("Create deck")} onPress={() => showForm({ kind: 'deck' })} />
           </View>}
         </View>
       }
       ListFooterComponent={!form && (statisticsError || visibleDecks.some((deck) => counts[deck.id]?.due === null || counts[deck.id]?.words === null))
         ? <Button title={t("Refresh counts")} variant="text" onPress={refresh} /> : undefined}
     />
+    {showFloatingAdd && <View pointerEvents="box-none" style={[styles.floatingAdd, { bottom: addButtonBottom }]}>
+      {addControl}
+    </View>}
+    </SafeAreaView>
+    {folderPicker && <LibrarySheet title={t("Folders")} onClose={() => setFolderPicker(false)}>
+      <FlatList data={folders} keyExtractor={({ id }) => id} contentContainerStyle={styles.folderPicker}
+        renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityState={{ selected: folder?.id === item.id }}
+          onPress={() => openFolderFromPicker(item.id)}
+          style={({ pressed }) => [styles.folderLink, pressed && styles.pressed]}>
+          <LibraryIcon name="folder" size={18} />
+          <Text style={styles.folderText}>{item.name}</Text>
+          {folder?.id === item.id && <LibraryIcon name="checkmark" size={16} />}
+        </Pressable>} />
+    </LibrarySheet>}
     {selection && !form && <Animated.View entering={selectionEntrance}>
       <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.footer}>
         <View style={styles.footerContent}>
@@ -364,30 +409,44 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
 }
 
 const styles = StyleSheet.create({
-  container: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: spacing.screen, gap: spacing.sm },
+  screen: { flex: 1 },
+  container: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: spacing.screen, paddingTop: spacing.sm },
   header: { gap: spacing.sm },
   toolbar: { flexDirection: 'row', alignItems: 'center' },
-  select: { minHeight: 44, minWidth: 44, paddingHorizontal: spacing.xs, justifyContent: 'center' },
-  listSelect: { alignSelf: 'flex-start', paddingHorizontal: 0 },
-  folderSummary: { padding: spacing.md, backgroundColor: colors.surface, borderRadius: radius.card, gap: spacing.sm },
-  selectText: { color: colors.primaryDark, fontSize: fontSize.body, fontWeight: '600' },
-  section: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700', marginTop: spacing.xs },
-  folderRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: radius.input, paddingEnd: spacing.xs },
-  folderLink: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 60, padding: spacing.sm, gap: spacing.sm },
-  folderIcon: { width: 40, height: 40, borderRadius: radius.input, backgroundColor: colors.peach, alignItems: 'center', justifyContent: 'center' },
-  folderText: { flex: 1, gap: 4 },
-  name: { color: colors.text, fontSize: fontSize.body, fontWeight: '700' },
-  empty: { backgroundColor: colors.surface, borderRadius: radius.card, padding: spacing.lg, gap: spacing.sm },
-  deckCard: { backgroundColor: colors.surface, borderRadius: radius.card, borderBottomWidth: 3, borderBottomColor: colors.border },
-  deckLink: { padding: spacing.lg },
-  deckHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingEnd: 44 },
-  deckIcon: { width: 36, height: 36, backgroundColor: colors.softBlue, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  deckLanguage: { flexShrink: 1, color: colors.muted, fontSize: fontSize.caption, fontWeight: '600' },
-  deckName: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700', marginTop: spacing.sm },
-  deckActions: { position: 'absolute', end: spacing.sm, top: spacing.sm },
-  selected: { backgroundColor: colors.softBlue },
-  stats: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs },
-  dueBadge: { color: colors.caution, backgroundColor: colors.cautionSoft, paddingHorizontal: spacing.xs, paddingVertical: 4, borderRadius: spacing.xs, fontWeight: '700' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs },
+  title: { flexShrink: 1, color: colors.text, fontSize: fontSize.title, fontWeight: '800', letterSpacing: -1 },
+  dot: { color: colors.primary },
+  folderBar: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, marginTop: spacing.sm },
+  tabScroll: { flex: 1 },
+  tabs: { gap: spacing.md },
+  tab: { minHeight: 44, maxWidth: 190, justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  activeTab: { borderBottomColor: colors.primary },
+  tabText: { color: colors.muted, fontSize: fontSize.caption, fontWeight: '600' },
+  activeTabText: { color: colors.primaryDark, fontWeight: '700' },
+  select: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' },
+  folderPicker: { paddingHorizontal: spacing.screen },
+  floatingAdd: { position: 'absolute', width: '100%', maxWidth: 640, alignSelf: 'center',
+    alignItems: 'flex-end', paddingHorizontal: spacing.screen },
+  selectionToggle: { borderRadius: radius.input, backgroundColor: colors.softBlue },
+  folderToolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  folderStudy: { flexShrink: 1, paddingStart: 0 },
+  folderLink: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingVertical: spacing.xs, gap: spacing.sm },
+  folderIcon: { width: 40, height: 40, borderRadius: radius.input, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
+  folderText: { flex: 1, color: colors.text, fontSize: fontSize.body, gap: 4 },
+  name: { color: colors.text, fontSize: fontSize.body, fontWeight: '700', flexShrink: 1 },
+  empty: { paddingVertical: spacing.lg, gap: spacing.sm },
+  deckCard: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  deckLink: { flex: 1, minHeight: 74, flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.sm, gap: spacing.sm },
+  deckIcon: { width: 40, height: 40, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1,
+    borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+  languageGlyph: { color: colors.muted, fontSize: fontSize.heading, fontWeight: '800' },
+  deckText: { flex: 1, gap: spacing.xxs },
+  deckName: { color: colors.text, fontSize: fontSize.body, fontWeight: '700' },
+  deckActions: { marginEnd: -spacing.xs },
+  rowCheck: { width: 44, marginEnd: -spacing.xs, marginStart: -spacing.sm, alignItems: 'center', justifyContent: 'center' },
+  due: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
+  dueText: { color: colors.primaryDark, fontSize: fontSize.caption, fontWeight: '700', fontVariant: ['tabular-nums'] },
   hint: { color: colors.muted, fontSize: fontSize.caption, flexShrink: 1 },
   error: { color: colors.danger, fontSize: fontSize.body },
   pressed: { opacity: 0.6 },

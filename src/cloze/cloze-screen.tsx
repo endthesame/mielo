@@ -1,3 +1,4 @@
+import QuestionCard from '../practice/question-card';
 import SessionProgress from '../practice/session-progress';
 import SessionSummary from '../practice/session-summary';
 import { useTranslation } from '../i18n/use-translation';
@@ -87,19 +88,14 @@ export default function ClozeScreen({ loadQuestions, onBack, grouped }: Props) {
     </>;
   } else if (question) {
     content = <>
-      <SessionProgress completed={round.answers.length} total={round.questions.length} />
-      <View style={styles.panel}>
+      <SessionProgress current={round.index + 1} total={round.questions.length} />
+      <QuestionCard result={feedback ? (correct ? 'correct' : 'incorrect') : undefined}>
         {grouped && question.deckName && <Text style={styles.hint}>{question.deckName}</Text>}
         <GapSentence before={question.before} after={question.after} answer={feedback ? question.answer : undefined}
           style={styles.sentence} heading />
-      </View>
+        {feedback && question.translation && <Text style={styles.translation}>{question.translation}</Text>}
+      </QuestionCard>
       <AnswerOptions key={question.exampleId} options={question.options} answerKey={question.answerKey} selected={selected} onChoose={choose} />
-      {feedback && (
-        <View style={styles.feedback}>
-          <Text accessibilityLiveRegion="polite" style={correct ? styles.correct : styles.wrong}>{feedback}</Text>
-          {question.translation && <Text style={styles.translation}>{question.translation}</Text>}
-        </View>
-      )}
     </>;
   } else {
     const missed = round.questions.filter(({ answerKey }, index) => round.answers[index] !== answerKey);
@@ -133,10 +129,8 @@ const styles = StyleSheet.create({
   loading: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   panel: { padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.softBlue, gap: spacing.sm },
   heading: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700' },
-  sentence: { color: colors.text, fontSize: 24, fontWeight: '600', writingDirection: 'auto' },
+  sentence: { color: colors.text, fontSize: 24, fontWeight: '700', textAlign: 'center', writingDirection: 'auto' },
   hint: { color: colors.muted, fontSize: fontSize.caption },
-  feedback: { paddingHorizontal: spacing.xs, gap: spacing.xs },
-  translation: { color: colors.muted, fontSize: fontSize.body },
-  correct: { color: colors.success, fontSize: fontSize.caption, fontWeight: '700' },
+  translation: { textAlign: 'center', color: colors.muted, fontSize: fontSize.body },
   wrong: { color: colors.danger, fontSize: fontSize.caption, fontWeight: '700' },
 });

@@ -130,15 +130,15 @@ export default function SuggestionsScreen({ deck, onBusyChange, onClose, onOpenS
 }
 
 const styles = StyleSheet.create({
-  layout: { padding: spacing.screen, gap: spacing.sm },
+  layout: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: spacing.screen, gap: spacing.sm },
   group: { gap: spacing.sm },
-  panel: { padding: spacing.md, borderRadius: radius.card, backgroundColor: colors.surface, gap: spacing.xs },
+  panel: { paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, gap: spacing.xs },
   heading: { color: colors.text, fontSize: fontSize.heading, fontWeight: '800' },
   label: { color: colors.primaryDark, fontSize: fontSize.caption, fontWeight: '700' },
   body: { color: colors.muted, fontSize: fontSize.caption },
   sentence: { color: colors.text, fontSize: fontSize.body, fontWeight: '600' },
   download: { gap: spacing.xs },
-  track: { height: 6, backgroundColor: colors.softBlue, borderRadius: radius.input, overflow: 'hidden' },
+  track: { height: 6, backgroundColor: colors.progressTrack, borderRadius: radius.input, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: colors.primary },
   errorPanel: { padding: spacing.sm, backgroundColor: colors.surface, borderRadius: radius.input, borderWidth: 1, borderColor: colors.border },
   progress: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

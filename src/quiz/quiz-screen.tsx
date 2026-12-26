@@ -1,3 +1,4 @@
+import QuestionCard from '../practice/question-card';
 import SessionProgress from '../practice/session-progress';
 import SessionSummary from '../practice/session-summary';
 import { useTranslation } from '../i18n/use-translation';
@@ -125,22 +126,18 @@ export default function QuizScreen({ deckIds, loadCards, preferenceDeckId, initi
       {round.usedFallback && round.index === 0 && (
         <Text style={styles.hint}>{t("Too few distinct answers for this direction. This round uses mixed directions.")}</Text>
       )}
-      <SessionProgress completed={round.answers.length} total={round.questions.length} />
-      <View style={styles.panel}>
+      <SessionProgress current={round.index + 1} total={round.questions.length} />
+      <QuestionCard result={selected === undefined ? undefined : correct ? 'correct' : 'incorrect'}>
         {deckIds.length > 1 && <Text style={styles.hint}>{question.card.deckName}</Text>}
-        <Text style={styles.hint}>{question.direction === 'word-to-translation' ? t("Choose the translation") : t("Choose the word")}</Text>
-        <Text style={styles.prompt} accessibilityRole="header">{question.prompt}</Text>
-      </View>
-      <AnswerOptions options={question.options} answerKey={question.answerKey} selected={selected} onChoose={choose} />
-      {selected !== undefined && (
-        <View style={styles.result}>
-          <Text style={correct ? styles.correctLabel : styles.wrongLabel} accessibilityLiveRegion="polite">
-            {correct ? t("Correct") : t("Incorrect")}
-          </Text>
+        {selected === undefined ? <>
+          <Text style={styles.hint}>{question.direction === 'word-to-translation' ? t("Choose the translation") : t("Choose the word")}</Text>
+          <Text style={styles.prompt} accessibilityRole="header">{question.prompt}</Text>
+        </> : <>
           <PronunciationButton key={question.card.cardId} text={question.card.text} language={question.card.targetLanguage} />
           <Text style={styles.optionLabel}>{question.card.translation}</Text>
-        </View>
-      )}
+        </>}
+      </QuestionCard>
+      <AnswerOptions options={question.options} answerKey={question.answerKey} selected={selected} onChoose={choose} />
     </>;
   } else {
     const missed = round.questions.filter(({ answerKey }, index) => round.answers[index] !== answerKey);
@@ -178,11 +175,8 @@ const styles = StyleSheet.create({
   container: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: spacing.screen, gap: spacing.sm },
   panel: { padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.softBlue, gap: spacing.xs },
   heading: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700' },
-  prompt: { color: colors.text, fontSize: 28, fontWeight: '800' },
+  prompt: { color: colors.text, fontSize: fontSize.title, fontWeight: '800', textAlign: 'center' },
   hint: { color: colors.muted, fontSize: fontSize.caption },
   error: { color: colors.danger, fontSize: fontSize.body },
-  optionLabel: { color: colors.text, fontSize: fontSize.body, fontWeight: '600' },
-  correctLabel: { color: colors.success, fontSize: fontSize.caption, fontWeight: '700' },
-  wrongLabel: { color: colors.danger, fontSize: fontSize.caption, fontWeight: '700' },
-  result: { backgroundColor: colors.surface, borderRadius: radius.card, padding: spacing.md, gap: spacing.xs },
+  optionLabel: { textAlign: 'center', color: colors.muted, fontSize: fontSize.body, fontWeight: '600' },
 });

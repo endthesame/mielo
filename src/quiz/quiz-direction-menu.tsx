@@ -11,10 +11,10 @@ type Props = {
   onChange: (mode: QuizMode) => void;
   disabled?: boolean;
   allowsMode?: (mode: QuizMode) => boolean;
-  compact?: boolean;
+  inline?: boolean;
 };
 
-export default function QuizDirectionMenu({ value, onChange, disabled, allowsMode, compact }: Props) {
+export default function QuizDirectionMenu({ value, onChange, disabled, allowsMode, inline }: Props) {
   const t = useTranslation();
   const quizModes = directions.map((mode) => ({ ...mode, label: t(mode.label) }));
   const label = quizModes.find(({ key }) => key === value)?.label ?? t('Mixed');
@@ -23,31 +23,12 @@ export default function QuizDirectionMenu({ value, onChange, disabled, allowsMod
   const chevron = (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Host matchContents pointerEvents="none">
-        <Icon name="chevron.down" size={compact ? 14 : 12} color={colors.primaryDark} />
+        <Icon name="chevron.down" size={12} color={colors.primaryDark} />
       </Host>
     </View>
   );
 
   if (process.env.EXPO_OS === 'web') {
-    if (compact) {
-      return (
-        <View style={[styles.compactTrigger, disabled && styles.disabled]}>
-          {chevron}
-          <select aria-label={accessibilityLabel} disabled={disabled} value={value}
-            onChange={(event) => {
-              const mode = choices.find(({ key }) => key === event.currentTarget.value)?.key;
-              if (mode) onChange(mode);
-            }}
-            style={{
-              position: 'absolute', inset: 0, width: '100%', height: '100%', appearance: 'none',
-              background: 'transparent', border: 0, borderRadius: radius.button, color: 'transparent',
-            }}>
-            {choices.map(({ key, label: title }) => <option key={key} value={key} style={{ color: colors.text }}>{title}</option>)}
-          </select>
-        </View>
-      );
-    }
-
     return (
       <Host matchContents={{ vertical: true }} style={styles.webTrigger}>
         <Picker selectedValue={value} onValueChange={onChange} enabled={!disabled}
@@ -60,8 +41,8 @@ export default function QuizDirectionMenu({ value, onChange, disabled, allowsMod
 
   const trigger = (
     <View accessible accessibilityRole="button" accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled }} style={[compact ? styles.compactTrigger : styles.trigger, disabled && styles.disabled]}>
-      {!compact && <Text style={styles.label}>{label}</Text>}
+      accessibilityState={{ disabled }} style={[inline ? styles.inlineTrigger : styles.trigger, disabled && styles.disabled]}>
+      <Text style={styles.label}>{label}</Text>
       {chevron}
     </View>
   );
@@ -69,7 +50,7 @@ export default function QuizDirectionMenu({ value, onChange, disabled, allowsMod
   if (disabled) return trigger;
 
   return (
-    <ActionMenu label={accessibilityLabel} title={t("Direction")} style={styles.menu}
+    <ActionMenu label={accessibilityLabel} title={t("Direction")} style={inline ? styles.inlineMenu : styles.menu}
       items={quizModes.map(({ key, label: title }) => ({
         id: key,
         title,
@@ -87,7 +68,8 @@ export default function QuizDirectionMenu({ value, onChange, disabled, allowsMod
 
 const styles = StyleSheet.create({
   menu: { minHeight: 48, flex: 1 },
-  compactTrigger: { minHeight: 48, minWidth: 48, flex: 1, alignItems: 'center', justifyContent: 'center' },
+  inlineMenu: { maxWidth: '100%', minHeight: 44 },
+  inlineTrigger: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.xxs },
   trigger: {
     minHeight: 48, paddingVertical: spacing.xs, paddingHorizontal: spacing.sm,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs,

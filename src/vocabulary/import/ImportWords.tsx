@@ -172,13 +172,14 @@ export default function ImportWords({ targetLanguage, deckId, existingWords, rep
       })} />;
   }
 
-  if (fromPhoto) return <ScrollView {...scrollProps} contentContainerStyle={styles.container}>
+  if (fromPhoto) return <ScrollView key="photo" {...scrollProps} contentContainerStyle={styles.container}>
     {sources}
     {!!photoMessage && <Text style={styles.message} accessibilityLiveRegion="polite">{photoMessage}</Text>}
     {draft.length > 0 && <Button title={t("Back to translations")} variant="secondary"
       onPress={() => setAddingPhoto(false)} style={styles.buttonSpacing} />}
-    {review && <Button title={t("Review photo words")} onPress={() => setReviewOpen(true)} style={styles.buttonSpacing} />}
     {!busy && <PhotoImport onResult={reviewPhoto} />}
+    {review && <Button title={t("Review photo words")} variant="secondary"
+      onPress={() => setReviewOpen(true)} style={styles.reviewButton} />}
     {reviewOpen && review && <CandidateSheet review={review} existingWords={existingWords}
       draftWords={draft.map(row => row.text)}
       onChange={rows => setReview({ ...review, rows })} onClose={() => setReviewOpen(false)}
@@ -244,5 +245,6 @@ const styles = StyleSheet.create({
   input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.button, padding: spacing.md, color: colors.text, minHeight: 140, marginVertical: 12, fontSize: fontSize.body },
   delimiters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, choice: { minHeight: 44, paddingVertical: 12, paddingHorizontal: 12, color: colors.muted, backgroundColor: colors.surface, borderRadius: radius.input, borderWidth: 1, borderColor: colors.border },
   selected: { fontWeight: '700', color: colors.primaryDark, backgroundColor: colors.softBlue },
+  reviewButton: { marginTop: spacing.xs },
   buttonSpacing: { marginVertical: spacing.sm }, message: { color: colors.muted, marginVertical: 10 }, error: { color: colors.danger, marginVertical: 4 },
 });

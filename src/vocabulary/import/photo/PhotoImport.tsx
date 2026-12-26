@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import Button from '../../../components/Button';
 import { useTranslation } from '../../../i18n/use-translation';
@@ -117,14 +117,13 @@ export default function PhotoImport({ onResult }: { onResult: (lines: TextObserv
       {photo && <Button title={t("Cancel")} variant="text" disabled={picking}
         onPress={() => { setChoosing(false); setError(''); }} />}
     </> : photo && <>
-      <PhotoPreview photo={photo} processing={processing} region={region} onChange={next => {
+      <PhotoPreview photo={photo} processing={processing} region={region}
+        onReplace={() => { setChoosing(true); setError(''); }} onChange={next => {
         setRegion(next);
         setError('');
         setEmpty(false);
       }} />
-      {processing ? <ActivityIndicator accessibilityLabel={t("Processing…")} color={colors.primary} />
-        : <Button title={t("Recognize text")} onPress={recognize} />}
-      <Button title={t("Choose another photo")} variant="text" onPress={() => { setChoosing(true); setError(''); }} />
+      <Button title={processing ? t("Processing…") : t("Recognize text")} busy={processing} onPress={recognize} />
       {empty && <Text style={styles.hint}>{t("No text found. Select one column or take a closer photo.")}</Text>}
     </>}
     {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}

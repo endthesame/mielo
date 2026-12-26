@@ -1,4 +1,4 @@
-import type { ImportRow } from './import/parse-import';
+import type { ImportRow } from './import/import-row';
 
 export type VocabularyItem = {
   id: string;

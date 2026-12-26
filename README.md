@@ -39,7 +39,13 @@ Use one record per entry, without a header. The columns are **word or phrase**, 
 학교에 가다,to go to school
 ```
 
-Wrap fields that contain a delimiter, line break, or double quote in double quotes. Escape a double quote inside a quoted field as `""`. Each import accepts up to 5,000 records and 5 MiB. The preview reports invalid rows and skips duplicate words and phrases.
+Wrap fields that contain a delimiter, line break, or double quote in double quotes. Escape a double quote inside a quoted field as `""`. Text imports accept up to 5,000 records and 5 MiB. The preview reports invalid rows and skips duplicate words and phrases.
+
+### Korean vocabulary from photos
+
+In a Korean deck on supported iOS devices, choose **Import words → From photo**. Take a picture or select one from your library. For a page with several columns, select a single vocabulary column before tapping **Recognize text**. Apple Vision processes the image on the device.
+
+Check the suggestions, correct any mistakes, and use **Show source text** to select missed phrases. Tap **Add to draft** and enter translations manually. You can combine several photos in a draft of up to 5,000 entries. **Add ready entries** saves checked words with translations. Other entries stay in memory until you close the import.
 
 ## Automatic Korean examples
 

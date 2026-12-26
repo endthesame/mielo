@@ -1,7 +1,7 @@
 import { t } from '../i18n/messages';
 import type { SQLiteDatabase, SQLiteStatement } from 'expo-sqlite';
 import { createEmptyCard } from 'ts-fsrs';
-import { importWordKey, MAX_IMPORT_ROWS, type ImportRow } from '../vocabulary/import/parse-import';
+import { importWordKey, MAX_IMPORT_ROWS, type ImportRow } from '../vocabulary/import/import-row';
 
 // Called inside a transaction. Recheck the deck and duplicates immediately before writing.
 export async function insertImportBatch(tx: SQLiteDatabase, deckId: string, rows: ImportRow[], createId: () => string, now: Date): Promise<{ added: number; skipped: number }> {

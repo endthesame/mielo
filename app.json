@@ -37,6 +37,7 @@
       [
         "expo-image-picker",
         {
+          "cameraPermission": "Allow Mielo to photograph textbook pages and recognize vocabulary on your device.",
           "photosPermission": "Allow Mielo to select images for your words."
         }
       ],
@@ -64,6 +65,7 @@
     "locales": {
       "ru": {
         "ios": {
+          "NSCameraUsageDescription": "Разрешите Mielo снимать страницы учебника, чтобы распознавать слова на устройстве.",
           "NSMicrophoneUsageDescription": "Разрешите Mielo использовать микрофон для записи ответа.",
           "NSPhotoLibraryUsageDescription": "Разрешите Mielo выбирать изображения для слов.",
           "NSSpeechRecognitionUsageDescription": "Разрешите Mielo распознавать голосовые ответы на устройстве."
@@ -71,6 +73,7 @@
       },
       "en": {
         "ios": {
+          "NSCameraUsageDescription": "Allow Mielo to photograph textbook pages and recognize vocabulary on your device.",
           "NSMicrophoneUsageDescription": "Allow Mielo to use your microphone to record your answer.",
           "NSPhotoLibraryUsageDescription": "Allow Mielo to select images for your words.",
           "NSSpeechRecognitionUsageDescription": "Allow Mielo to recognize spoken answers on your device."

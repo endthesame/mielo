@@ -98,3 +98,52 @@ test('предельный пакет создаёт 5000 слов с карто
   assert.equal(db.prepare('SELECT count(*) AS n FROM review_states').get().n, 5000);
   db.close();
 });
+
+test('photo import preserves drafts across pages, partial saves and transaction retries', async () => {
+  const { appendWords, prepareDraft } = require('../src/vocabulary/import/photo/draft.ts');
+  const { checkCandidates } = require('../src/vocabulary/import/photo/candidates.ts');
+  const { importWordKey } = require('../src/vocabulary/import/import-row.ts');
+  const first = appendWords([], ['학교', '아침을 먹다', '사과']);
+  first[0].translation = ' школа ';
+  first[1].translation = '   ';
+  first[2].translation = 'яблоко';
+  first[2].selected = false;
+  const keys = new Set(first.map(row => importWordKey(row.text)));
+  const next = checkCandidates([
+    { text: '학교', selected: true },
+    { text: '도서관', selected: true },
+    { text: '책', selected: false },
+  ], new Set(), keys);
+  assert.equal(next[0].issue, 'draft');
+  const draft = appendWords(first, next.filter(row => row.checked).map(row => row.text));
+  assert.equal(draft.length, 4);
+  assert.equal(draft[3].translation, '');
+  draft[3].translation = 'библиотека';
+  const batch = prepareDraft(draft, new Set());
+  assert.deepEqual(batch.ready.map(row => [row.line, row.text, row.translation]), [
+    [1, '학교', 'школа'], [4, '도서관', 'библиотека'],
+  ]);
+  assert.deepEqual(batch.remaining, first.slice(1));
+  assert.equal(prepareDraft(batch.remaining, new Set()).ready.length, 0);
+
+  const db = makeDb();
+  const generate = ids();
+  try {
+    db.exec('BEGIN');
+    await assert.rejects(insertImportBatch(adapter(db, 2), 'd', batch.ready, generate, now));
+    db.exec('ROLLBACK');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM learning_cards').get().n, 0);
+    assert.deepEqual(prepareDraft(draft, new Set()), batch);
+    db.exec('BEGIN');
+    assert.deepEqual(await insertImportBatch(adapter(db), 'd', batch.ready, generate, now), { added: 2, skipped: 0 });
+    db.exec('COMMIT');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM review_states').get().n, 2);
+    assert.equal(prepareDraft(draft, new Set(['학교', '도서관'])).ready.length, 0);
+    const continued = appendWords(batch.remaining, ['가방']);
+    assert.equal(new Set(continued.map(row => row.id)).size, 3);
+    continued[0].translation = 'завтракать';
+    assert.equal(prepareDraft(continued, new Set()).ready[0].text, '아침을 먹다');
+  } finally {
+    db.close();
+  }
+});

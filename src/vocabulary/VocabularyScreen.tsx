@@ -1,6 +1,6 @@
 import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Alert, FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Alert, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Stack, useFocusEffect } from 'expo-router';
 import DeckCover from '../decks/deck-cover';
 import { LibraryIcon, LibraryMenu } from '../decks/library-controls';
@@ -85,7 +85,7 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
   function closeImport() {
     if (importBusy) return;
     if (!importDraft) { setImportOpen(false); return; }
-    Alert.alert(t("Close import?"), t("Your entered text will be lost."), [
+    Alert.alert(t("Close import?"), t("Unsaved import data will be lost."), [
       { text: t("Continue importing"), style: 'cancel' },
       { text: t("Close"), style: 'destructive', onPress: () => { setImportDraft(false); setImportOpen(false); } },
     ]);
@@ -266,8 +266,8 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
         </View>
       )} />
     </View>
-    {importOpen && <ScrollView contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"><ImportWords deckId={deck.id} existingWords={items.map((item) => item.text)} repository={repository}
-      onComplete={async () => { setItems(await repository.listByDeck(deck.id)); setWordsOpen(true); }} onClose={closeImport} onBusyChange={onImportBusyChange} onDraftChange={setImportDraft} /></ScrollView>}
+    {importOpen && <ImportWords deckId={deck.id} targetLanguage={deck.targetLanguage} existingWords={items.map((item) => item.text)} repository={repository}
+      onComplete={async () => { setItems(await repository.listByDeck(deck.id)); setWordsOpen(true); }} onClose={closeImport} onBusyChange={onImportBusyChange} onDraftChange={setImportDraft} />}
     </>
   );
 }

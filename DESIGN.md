@@ -1,45 +1,63 @@
-# Mielo design system
+# Mielo Design System
 
-Mielo is an iOS-first vocabulary app. Its visual reference is [Mielo in Figma Make](https://www.figma.com/make/KugMpIaWVUbnBhExISbOiW/). Open straight to the library. Keep library and settings surfaces quiet, make the study word the focus, and reserve expressive motion for the card.
+## Design direction
 
-## Foundations
+Mielo is an iOS-first vocabulary app for building personal decks and practicing words in context. The experience should feel calm, direct, and easy to resume. Cool neutrals give the library a clear structure, cobalt draws attention to primary actions, and warm paper tones distinguish the study space.
 
-| Role | Token and value |
-|---|---|
-| Screen and controls | `background` #F4F6F9, `surface` #FFFFFF |
-| Study card | `card` #FFFEFB with a fine outline and soft downward shadow |
-| Ink and secondary copy | `text` #0F172A, `muted` #475569 |
-| Primary | `primary` #2B44FF, `primaryDark` #1D32C6, `softBlue` #E0E7FF |
-| Recording | `peach` #FFEDD5 with `warmInk` #763312, orange outline when listening |
-| Correct answer | `successCard` #F4FBF7, `successBorder` #BDDDCF, `success` #16724B |
-| Missed answer | `cautionSoft` #FFF1DB with `caution` #8F480B |
-| Dividers and progress | `border` #D9E0EB, `progressTrack` #E1E5F1 |
-| Destructive actions and system errors | `danger` #B42318 |
+- **Make the next action clear.** Open to the library, surface reviews due today, and give each step a clear primary action. Keep secondary actions close to the item they affect.
+- **Put vocabulary first.** Give the prompt and the revealed word the strongest visual emphasis in a study session. Keep progress, input controls, and supporting material in a consistent hierarchy.
+- **Make feedback specific.** Show what the learner entered or said and what the expected answer was. Give learners another way to act whenever a gesture or speech input is available.
+- **Keep work visible and recoverable.** Preview entries before importing, keep unfinished entries available during the import, and explain what happened when an operation fails.
 
-The app uses native system type and script fallback for multilingual text. The main screen title and the card prompt use 32pt with a heavy weight. The revealed word uses 36pt, controls use 16pt, and secondary copy uses 14pt. Keep Dynamic Type enabled. Favor wrap over truncation for study words, deck names in rows, and ratings. Folder tabs may truncate visually and expose their full labels in the folder picker.
+## Color and surfaces
 
-Use the spacing scale in `src/theme/index.ts`. Main content is centered with 24pt side insets. Buttons use 14pt corners, study cards and covers use 23pt corners, and microphone and speaker controls are circular. Give icon actions a minimum 44pt touch target. Secondary buttons have quiet outlines and primary actions use cobalt with a small press response.
+| Role | Tokens | Use |
+| --- | --- | --- |
+| Canvas and controls | `background` #F4F6F9, `surface` #FFFFFF | Cool gray for screen backgrounds and white for fields and grouped controls |
+| Study card | `card` #FFFEFB | Warm paper with a fine border and a soft shadow |
+| Text | `text` #0F172A, `muted` #475569 | Main content first, then metadata and supporting copy |
+| Primary | `primary` #2B44FF, `primaryDark` #1D32C6, `softBlue` #E0E7FF | Cobalt for primary actions, dark cobalt for action text, and pale blue for selected surfaces |
+| Recording | `peach` #FFEDD5, `warmInk` #763312, `orange` #FF6B35 | Peach microphone control with an orange outline while listening |
+| Correct answer | `successCard` #F4FBF7, `successBorder` #BDDDCF, `success` #16724B | Pale green feedback paired with a check or explicit answer state |
+| Missed answer | `cautionSoft` #FFF1DB, `caution` #8F480B | Warm feedback paired with the expected answer |
+| Structure | `border` #D9E0EB, `progressTrack` #E1E5F1 | Dividers, outlines, and progress tracks |
+| Destructive actions and errors | `danger` #B42318 | Destructive controls and actionable system errors |
 
-## Library and deck
+Use borders and spacing to group content. Reserve shadows for surfaces that need a sense of depth, especially the study card. Reinforce status colors with text, icons, or shape.
 
-- **My decks.** The title and settings gear sit above the daily due total. The horizontal folder strip filters in place. All decks shows the full library. With more than three folders, the folder icon opens a vertically scrolling picker with full names. The selection control remains outside the strip.
-- **Deck rows.** Place the name above the language and total cards. Align the clock and due count on the right, with an independent actions menu beyond them. Use a divider between rows. A filled blue checkbox indicates selection.
-- **Creation and selection.** The blue plus floats over the bottom-right of the list and opens creation actions. End padding lets the last row scroll completely above the button. Multi-select keeps row order, deck badges, and counts in place. A square checkbox takes the place of each row menu, and the bottom bar shows the count and batch actions. Within a folder, a compact toolbar gives access to folder study and management, or selects all visible decks while in selection mode.
-- **Deck overview.** The cobalt cover carries the deck name, language, and total. Korean decks use a small stacked-card illustration. The spaced repetition entry shows today's count and a single start action. Other study modes use aligned icon rows with a single trailing chevron. The current multiple-choice direction appears as a separate indented menu below the mode. The word list expands and collapses below the study modes. Header search and adding a word open the same virtualized list, with import, editing, and materials available there.
-- **Supporting screens.** Use separated rows for vocabulary and example suggestions, quiet bordered groups for settings, and outlined fields for editing and import. The existing navigation and native menus provide back and contextual actions.
+## Typography and layout
 
-## Study
+- Use the native system font with script fallback. Base sizes are 32 pt for screen titles and study prompts, 36 pt for revealed words, 20 pt for section headings, 16 pt for body text and controls, and 14 pt for supporting copy.
+- Support Dynamic Type. Let study words, deck names, and review ratings wrap. When compact folder tabs truncate, show the full name in the picker.
+- Center the main content with 24 pt side insets and use the shared spacing scale between elements. Keep actions above the safe area and account for the keyboard on screens with text input.
+- Use 14 pt corners for buttons and fields, 23 pt corners for study cards and covers, and circular controls for microphone and playback. Give icon actions a touch target of at least 44 × 44 pt.
 
-- **Before an answer.** Center the cue on a warm paper face. For multi-word answers, show equal slots in the card with fixed placeholders. Recognized words fill their slots in cobalt. Position the answer field and peach microphone below. Check is available with nonblank text and Reveal is also accessible by tapping the card.
-- **Gestures.** Drag left to mark remembered and right to mark forgotten. The face previews green or peach as the drag progresses. The header overflow and VoiceOver actions provide the same recall choices. A plain reveal has a neutral face.
-- **Reveal.** Flip to the target word with the speaker adjacent, translation below, and available reading, note, and example. Exact answers and remembered swipes get a pale green face and small check. Misses have a warm face. The spoken comparison highlights differences below the card and the transcript disclosure contains recording playback. Typed mismatches show the submitted and expected answers directly.
-- **Ratings.** Spaced repetition displays four equally weighted choices with the actual FSRS intervals. Use a row at standard sizes, two columns as space decreases, and a single column at the largest sizes. All Cards uses a next action and restart instead of ratings.
-- **Choice and gap.** Use the same progress header and prompt card. Keep choices visible after selection, mark the selected and expected options, and use the card face to signal the result. The gap mode reveals the completed sentence and its available translation. The round action sits above the bottom safe area.
-- **Motion.** A flashcard flips in 240ms. The successful back face adds a small 460ms scale response based on the Figma export. The result check and answer slot fill have short entrances. Respect Reduce Motion for flips, scale responses, and entrances.
+## Component and interaction patterns
+
+### Navigation and collections
+
+Use native navigation and contextual menus for back and secondary actions. Keep deck rows easy to scan with the name and metadata grouped on the left and the due count aligned to the right. When multi-select is active, replace the row menu with a checkbox and keep the rest of the row in place. Show the selection count and batch actions together. Leave enough scroll space for the last row to clear floating controls.
+
+On a deck screen, give the deck name and language a clear identity in the cover. Place today’s review action ahead of other study modes and keep the word list easy to access from search or editing.
+
+### Buttons, forms, and imports
+
+Use filled cobalt buttons for the primary action, outlined buttons for alternatives, and text buttons for lightweight or contextual actions. Label controls with the action they perform and give icon-only controls an accessible name.
+
+Keep editable fields visually distinct from source material and feedback. In an import, show what is selected and ready to save before writing it to the deck. Preserve unfinished entries during partial saves. When an operation fails, describe the outcome and show the next available action nearby.
+
+### Study and feedback
+
+Center the cue on the card. Place typing and microphone controls below it. Use equal slots for multi-word voice answers so progress is visible without revealing word lengths. Offer accessible alternatives to swipe gestures.
+
+After revealing the answer, lead with the target word and its pronunciation control, followed by the translation and any reading, notes, or examples. Show the submitted and expected answers when they differ. Keep recording playback with the transcript.
+
+Present spaced-repetition ratings with equal visual weight and their actual intervals. Reflow the ratings as text grows. In choice exercises, keep the options visible after selection and distinguish the chosen answer from the expected one. In fill-in-the-blank exercises, reveal the completed sentence and its translation when available.
+
+### Motion
+
+Use motion to explain a change of state. The study card flips in 240 ms, and a correct answer gets a subtle 460 ms scale response. Keep transitions brief and respect the system Reduce Motion setting.
 
 ## Implementation
 
-- `src/theme/index.ts` holds shared palette, sizing, and paper card styles.
-- `src/decks/DecksScreen.tsx` controls folder filters and selection. `DeckCover` and `ModeRow` are shared with combined study.
-- `src/review/` owns flashcard gestures, voice presentation, and FSRS choices. `src/practice/` supplies shared question cards, progress, options, and round summaries.
-- Use localized copy with `t()`, real accessibility labels for icon actions, and shape or text alongside answer colors. Include bottom safe area and keyboard insets on scrollable input screens.
+Use the shared palette and sizing tokens in `src/theme/index.ts` and reuse existing buttons, cards, and list patterns. Add interface strings through the localization helper. Check layouts with long translations, large system text, and VoiceOver, including selection, error, and completion states.

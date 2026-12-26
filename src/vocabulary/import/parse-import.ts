@@ -1,17 +1,12 @@
 import { t } from '../../i18n/messages';
 import Papa from 'papaparse';
 import { Buffer } from 'buffer';
+import { importWordKey, MAX_IMPORT_ROWS, type ImportRow } from './import-row';
 
-export const MAX_IMPORT_ROWS = 5000;
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 export type ImportDelimiter = ';' | ',' | '\t';
-export type ImportRow = { line: number; text: string; translation: string; reading: string; meaningNote: string };
 export type ImportError = { line: number; message: string };
 export type ImportPreview = { rows: ImportRow[]; errors: ImportError[]; duplicates: { line: number; text: string }[]; duplicateCount: number; totalRows: number };
-
-export function importWordKey(text: string): string {
-  return text.trim().normalize('NFKC').toLowerCase();
-}
 
 export function parseImport(text: string, delimiter: ImportDelimiter, existingWords: string[]): ImportPreview {
   if (![';', ',', '\t'].includes(delimiter)) throw new Error(t("Unsupported delimiter."));

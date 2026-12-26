@@ -42,6 +42,7 @@ export default function RootLayout() {
     <Stack.Screen name="study/[id]/index" options={{ title: t("Study together") }} />
     <Stack.Screen name="study/[id]/session" options={{ title: t("Study together") }} />
     <Stack.Screen name="settings" options={{ title: t("Settings") }} />
+    <Stack.Screen name="debug/ocr" options={{ title: t("Test Korean OCR") }} />
     <Stack.Screen name="debug/speech" options={{ title: t("Debug") }} />
   </Stack></GestureHandlerRootView></StudyDraftsProvider>;
 }

@@ -10,7 +10,7 @@ import SettingsAction from './SettingsAction';
 import { getHapticsEnabled, getVoiceEnabled, saveLanguagePreference, setHapticsEnabled, setVoiceEnabled } from './settings-repository';
 import { getLanguagePreference, interfaceLanguages, parsePreference, subscribeLanguage, type LanguagePreference } from '../i18n/messages';
 
-export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyChange: (busy: boolean) => void; onOpenDebug: () => void }) {
+export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyChange: (busy: boolean) => void; onOpenDebug: (screen: '/debug/speech' | '/debug/ocr') => void }) {
   const t = useTranslation();
   const largeText = useWindowDimensions().fontScale >= 1.4;
   const preference = useSyncExternalStore(subscribeLanguage, getLanguagePreference, getLanguagePreference);
@@ -201,7 +201,8 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
     </View>
     {process.env.EXPO_OS === 'ios' && <KoreanDownloadSettings disabled={blocked}
       onBusyChange={(value) => { setKoreanBusy(value); onBusyChange(value); }} />}
-    {__DEV__ && <SettingsAction title={t("Test speech recognition")} onPress={onOpenDebug} disabled={blocked} />}
+    {__DEV__ && <SettingsAction title={t("Test speech recognition")} onPress={() => onOpenDebug('/debug/speech')} disabled={blocked} />}
+    {__DEV__ && <SettingsAction title={t("Test Korean OCR")} onPress={() => onOpenDebug('/debug/ocr')} disabled={blocked} />}
   </View>;
 }
 function SettingsToggle({ label, stacked, ...props }: {

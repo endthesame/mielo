@@ -1,7 +1,7 @@
 import type { Message } from '../../i18n/messages';
 import { useTranslation } from '../../i18n/use-translation';
 import { useEffect, useRef, useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { File } from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
 import { Buffer } from 'buffer';
@@ -9,8 +9,16 @@ import type { VocabularyRepository } from '../vocabulary';
 import { colors, spacing, radius, fontSize } from '../../theme';
 import Button from '../../components/Button';
 import { MAX_IMPORT_BYTES, parseImport, type ImportDelimiter, type ImportPreview } from './parse-import';
+import type { ImportRow } from './import-row';
+import PhotoImport from './photo/PhotoImport';
+import TranslationDraft from './photo/TranslationDraft';
+import { appendWords, type DraftWord } from './photo/draft';
+import { koreanOCR, type TextObservation } from './photo/ocr';
+import CandidateSheet from './photo/CandidateSheet';
+import { preparePhotoReview, type PhotoReview } from './photo/candidates';
 
 type Props = {
+  targetLanguage: string;
   deckId: string;
   existingWords: string[];
   repository: VocabularyRepository;
@@ -26,17 +34,45 @@ const delimiters: { value: ImportDelimiter; label: Message }[] = [
   { value: '\t', label: "Tab" },
 ];
 
-export default function ImportWords({ deckId, existingWords, repository, onComplete, onClose, onBusyChange, onDraftChange }: Props) {
+export default function ImportWords({ targetLanguage, deckId, existingWords, repository, onComplete, onClose, onBusyChange, onDraftChange }: Props) {
   const t = useTranslation();
+  const [photoAvailable, setPhotoAvailable] = useState(false);
+  const [review, setReview] = useState<PhotoReview>();
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [draft, setDraft] = useState<DraftWord[]>([]);
+  const [addingPhoto, setAddingPhoto] = useState(false);
+  const [photoMessage, setPhotoMessage] = useState('');
+  const [fromPhoto, setFromPhoto] = useState(false);
+  useEffect(() => {
+    if (process.env.EXPO_OS !== 'ios' || !koreanOCR || !['ko', 'kor'].includes(targetLanguage)) return;
+    let active = true;
+    koreanOCR.isSupported().then(supported => {
+      if (active) setPhotoAvailable(supported);
+    }).catch(() => { /* Keep file import available on unsupported builds. */ });
+    return () => { active = false; };
+  }, [targetLanguage]);
   const [text, setText] = useState('');
   const [delimiter, setDelimiter] = useState<ImportDelimiter>(';');
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => { onBusyChange(busy); }, [busy, onBusyChange]);
-  useEffect(() => { onDraftChange(text.length > 0); }, [text.length, onDraftChange]);
+  const hasDraft = text.length > 0 || !!review || draft.length > 0;
+  useEffect(() => { onDraftChange(hasDraft); }, [hasDraft, onDraftChange]);
   const [completed, setCompleted] = useState(false);
   const locked = useRef(false);
+
+  function reviewPhoto(lines: TextObservation[]) {
+    function open() {
+      setReview(preparePhotoReview(lines));
+      setReviewOpen(true);
+    }
+    if (!review) return open();
+    Alert.alert(t("Replace the word list?"), t("This will discard your previous selection and edits."), [
+      { text: t("Cancel"), style: 'cancel' },
+      { text: t("Replace"), style: 'destructive', onPress: open },
+    ]);
+  }
 
   async function chooseFile() {
     if (locked.current) return;
@@ -74,28 +110,97 @@ export default function ImportWords({ deckId, existingWords, repository, onCompl
     }
   }
 
-  async function apply() {
-    if (locked.current || !preview || preview.errors.length > 0 || preview.rows.length === 0) return;
-    locked.current = true; setBusy(true); setMessage(t("Adding words…"));
+  async function save(rows: ImportRow[], duplicates: number, onSaved: () => void) {
+    if (locked.current || !rows.length) return;
+    locked.current = true;
+    Keyboard.dismiss();
+    setBusy(true);
+    const notify = fromPhoto ? setPhotoMessage : setMessage;
+    notify('');
     try {
-      const result = await repository.importBatch(deckId, preview.rows);
-      setPreview(null); setText(''); setCompleted(true);
-      setMessage(t("Added: {added}. Duplicates skipped: {skipped}.", { added: result.added, skipped: preview.duplicateCount + result.skipped }));
-      try { await onComplete(); }
-      catch (error) { console.error('Failed to refresh vocabulary:', error); setMessage(t("Added: {added}. Couldn’t refresh the list. Reopen the deck.", { added: result.added })); }
-    } catch (error) {
-      console.error('Failed to import words:', error);
-      setMessage(t("Couldn’t save the import. No changes were applied."));
-    } finally { locked.current = false; setBusy(false); }
+      const result = await repository.importBatch(deckId, rows);
+      onSaved();
+      notify(t("Added: {added}. Duplicates skipped: {skipped}.", {
+        added: result.added, skipped: duplicates + result.skipped,
+      }));
+      try {
+        await onComplete();
+      } catch {
+        notify(t("Added: {added}. Couldn’t refresh the list. Reopen the deck.", { added: result.added }));
+      }
+    } catch {
+      notify(t("Couldn’t save the import. No changes were applied."));
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
   }
 
-  if (completed) return <View style={styles.container}>
+  function apply() {
+    if (!preview || preview.errors.length) return;
+    return save(preview.rows, preview.duplicateCount, () => {
+      setPreview(null);
+      setText('');
+      setCompleted(true);
+    });
+  }
+
+  const scrollProps = {
+    contentInsetAdjustmentBehavior: 'automatic', automaticallyAdjustKeyboardInsets: true,
+    keyboardShouldPersistTaps: 'handled', keyboardDismissMode: 'interactive',
+  } as const;
+
+  const sources = photoAvailable && <View style={styles.sources}>
+    {([false, true] as const).map(photo => <Pressable key={String(photo)} accessibilityRole="tab"
+      accessibilityState={{ selected: photo === fromPhoto, disabled: busy }} disabled={busy}
+      onPress={() => { Keyboard.dismiss(); setFromPhoto(photo); }}
+      style={({ pressed }) => [styles.source, photo === fromPhoto && styles.activeSource, pressed && { opacity: 0.7 }]}>
+      <Text style={styles.sourceLabel}>{photo ? t("From photo") : t("Text or file")}</Text>
+    </Pressable>)}
+  </View>;
+
+  if (fromPhoto && draft.length > 0 && !addingPhoto) {
+    return <TranslationDraft draft={draft} existingWords={existingWords} sources={sources}
+      busy={busy} message={photoMessage} onChange={words => {
+        setDraft(words);
+        setPhotoMessage('');
+      }}
+      onAddPhoto={() => { setPhotoMessage(''); setAddingPhoto(true); }}
+      onSave={({ ready, remaining }) => save(ready, 0, () => {
+        setDraft(remaining);
+        setPreview(null);
+      })} />;
+  }
+
+  if (fromPhoto) return <ScrollView {...scrollProps} contentContainerStyle={styles.container}>
+    {sources}
+    {!!photoMessage && <Text style={styles.message} accessibilityLiveRegion="polite">{photoMessage}</Text>}
+    {draft.length > 0 && <Button title={t("Back to translations")} variant="secondary"
+      onPress={() => setAddingPhoto(false)} style={styles.buttonSpacing} />}
+    {review && <Button title={t("Review photo words")} onPress={() => setReviewOpen(true)} style={styles.buttonSpacing} />}
+    {!busy && <PhotoImport onResult={reviewPhoto} />}
+    {reviewOpen && review && <CandidateSheet review={review} existingWords={existingWords}
+      draftWords={draft.map(row => row.text)}
+      onChange={rows => setReview({ ...review, rows })} onClose={() => setReviewOpen(false)}
+      onConfirm={words => {
+        setDraft(appendWords(draft, words));
+        setPhotoMessage('');
+        setAddingPhoto(false);
+        setReviewOpen(false);
+        setReview(undefined);
+      }} />}
+    <Button title={t("Close import")} variant="text" onPress={onClose} disabled={busy} />
+  </ScrollView>;
+
+  if (completed) return <ScrollView {...scrollProps} contentContainerStyle={styles.container}>
+    {sources}
     <Text style={styles.label} accessibilityRole="header">{t("Import complete")}</Text>
     <Text style={styles.message} accessibilityLiveRegion="polite">{message}</Text>
     <Button title={t("Done")} onPress={onClose} disabled={busy} />
-  </View>;
+  </ScrollView>;
 
-  return <View style={styles.container}>
+  return <ScrollView {...scrollProps} contentContainerStyle={styles.container}>
+    {sources}
     <Text style={styles.hint}>{t("Start with data in the first row. Enter a word and translation, then optionally a reading and note. Maximum 5,000 entries and 5 MiB. Use UTF-8 encoding.")}</Text>
     <Text style={styles.example}>{['食べる', t("to eat"), 'たべる', t("used for eating food")].join(delimiter)}{'\n'}{['猫', t("cat"), 'ねこ'].join(delimiter)}</Text>
     <Button title={t("Choose CSV, TXT or TSV")} variant="secondary" onPress={chooseFile} disabled={busy} style={styles.buttonSpacing} />
@@ -126,9 +231,13 @@ export default function ImportWords({ deckId, existingWords, repository, onCompl
       {preview.errors.length === 0 && preview.rows.length > 0 && <Button title={busy ? t("Adding…") : t("Add to deck")} onPress={apply} busy={busy} style={styles.buttonSpacing} />}
     </View>}
     <Button title={t("Close import")} variant="text" onPress={onClose} disabled={busy} />
-  </View>;
+  </ScrollView>;
 }
 const styles = StyleSheet.create({
+  sources: { flexDirection: 'row', backgroundColor: colors.progressTrack, borderRadius: radius.input, padding: spacing.xxs, marginBottom: spacing.md },
+  source: { flex: 1, minHeight: 44, padding: spacing.xs, justifyContent: 'center', borderRadius: radius.input - spacing.xxs },
+  activeSource: { backgroundColor: colors.surface },
+  sourceLabel: { textAlign: 'center', fontSize: fontSize.body, fontWeight: '600', color: colors.text },
   container: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: spacing.screen },
   label: { color: colors.text, fontSize: 16, fontWeight: '700', marginVertical: 10 }, hint: { color: colors.muted, marginVertical: 8, lineHeight: 21 },
   example: { marginVertical: 4, color: colors.muted },

@@ -1,15 +1,27 @@
-import { useEffect, useRef, useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Image, Linking, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Host, Icon } from '@expo/ui';
 import * as ImagePicker from 'expo-image-picker';
 import Button from '../../../components/Button';
 import { useTranslation } from '../../../i18n/use-translation';
-import { colors, fontSize, spacing } from '../../../theme';
+import { colors, fontSize, radius, spacing } from '../../../theme';
 import { koreanOCR, type ImageRegion, type TextObservation } from './ocr';
 import { releasePickerFile } from './picker-file';
 import PhotoPreview from './PhotoPreview';
+import PhotoImportStep from './PhotoImportStep';
+import { photoImportStyle as layout } from './photo-import-style';
 
-export default function PhotoImport({ onResult }: { onResult: (lines: TextObservation[]) => void }) {
+type Props = {
+  deckName: string;
+  topActions: ReactNode;
+  onClose: () => void;
+  onResult: (lines: TextObservation[]) => void;
+};
+
+export default function PhotoImport({ deckName, topActions, onClose, onResult }: Props) {
   const t = useTranslation();
+  const { height, fontScale } = useWindowDimensions();
   const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset>();
   const [region, setRegion] = useState<ImageRegion | null>(null);
   const [empty, setEmpty] = useState(false);
@@ -107,31 +119,68 @@ export default function PhotoImport({ onResult }: { onResult: (lines: TextObserv
     }
   }
 
-  return <View style={styles.container}>
-    {choosing ? <>
-      <Text style={styles.hint}>{t("Photograph one page of Korean vocabulary. Recognition runs on your device.")}</Text>
-      <Button title={t("Take a photo")} disabled={picking} onPress={() => pick(true)} />
-      <Button title={t("Photo library")} variant="secondary" disabled={picking} onPress={() => pick(false)} />
-      {settings && <Button title={t("Open settings")} variant="text"
-        onPress={() => Linking.openSettings().catch(() => setError(t("Couldn’t open Settings.")))} />}
-      {photo && <Button title={t("Cancel")} variant="text" disabled={picking}
-        onPress={() => { setChoosing(false); setError(''); }} />}
-    </> : photo && <>
-      <PhotoPreview photo={photo} processing={processing} region={region}
-        onReplace={() => { setChoosing(true); setError(''); }} onChange={next => {
-        setRegion(next);
-        setError('');
-        setEmpty(false);
-      }} />
-      <Button title={processing ? t("Processing…") : t("Recognize text")} busy={processing} onPress={recognize} />
-      {empty && <Text style={styles.hint}>{t("No text found. Select one column or take a closer photo.")}</Text>}
-    </>}
-    {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-  </View>;
+  const preview = !choosing && photo;
+  return <SafeAreaView edges={['bottom', 'left', 'right']} style={layout.screen}>
+    <ScrollView key={preview ? 'preview' : 'source'} style={layout.screen}
+      contentInsetAdjustmentBehavior="automatic" contentContainerStyle={layout.content}>
+      {topActions}
+      <PhotoImportStep step={1} />
+      {preview ? <>
+        <Text accessibilityRole="header" style={layout.title}>{t("Photo preview")}</Text>
+        <Text style={layout.hint}>{t(region ? "Only text inside the frame will be recognized."
+          : "Use the whole photo or select the area you want to scan.")}</Text>
+        <PhotoPreview photo={preview} processing={processing} region={region}
+          onReplace={() => { setChoosing(true); setError(''); }} onChange={next => {
+            setRegion(next);
+            setError('');
+            setEmpty(false);
+          }} />
+        {empty && <View style={styles.notice} accessible accessibilityRole="alert">
+          <Text style={styles.noticeTitle}>{t("No text found")}</Text>
+          <Text style={layout.hint}>{t("No text found. Select one column or take a closer photo.")}</Text>
+        </View>}
+      </> : <>
+        <Image source={require('../../../../assets/photo-import-illustration.png')}
+          style={[styles.illustration, { height: height < 750 || fontScale >= 1.4 ? 88 : 136 }]}
+          resizeMode="cover" accessible={false} />
+        <Text accessibilityRole="header" style={layout.title}>{t("Words from a photo")}</Text>
+        <Text style={layout.hint}>{t("Photograph a Korean textbook page or choose an existing photo.")}</Text>
+        <View style={styles.deck}>
+          <Host matchContents accessibilityElementsHidden><Icon name="rectangle.stack" size={17} color={colors.primaryDark} /></Host>
+          <Text style={styles.deckName}>{deckName}</Text>
+        </View>
+        <Button title={t("Take a photo")} disabled={picking} onPress={() => pick(true)} />
+        <Button title={t("Photo library")} variant="secondary" disabled={picking} onPress={() => pick(false)} />
+        {settings && <Button title={t("Open settings")} variant="text"
+          onPress={() => Linking.openSettings().catch(() => setError(t("Couldn’t open Settings.")))} />}
+        {photo && <Button title={t("Cancel")} variant="text" disabled={picking}
+          onPress={() => { setChoosing(false); setError(''); }} />}
+        <Text style={styles.privacy}>{t("Text recognition runs on your device.")}</Text>
+      </>}
+      {!!error && <View style={styles.notice}>
+        <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
+      </View>}
+      {!preview && <Button title={t("Close import")} variant="text" onPress={onClose} disabled={picking} />}
+    </ScrollView>
+    {preview && <View style={layout.footer}>
+      {processing && <View style={styles.processing}>
+        <ActivityIndicator color={colors.primary} accessible={false} />
+        <Text style={styles.privacy}>{t("Text recognition runs on your device.")}</Text>
+      </View>}
+      <Button title={t(processing ? "Recognizing text…" : error ? "Try again" : "Recognize text")}
+        busy={processing} onPress={recognize} />
+    </View>}
+  </SafeAreaView>;
 }
 
 const styles = StyleSheet.create({
-  container: { gap: spacing.sm },
-  hint: { color: colors.muted, fontSize: fontSize.body },
+  illustration: { width: '100%', backgroundColor: colors.softBlue, borderRadius: radius.input },
+  deck: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, padding: spacing.sm,
+    borderWidth: 1, borderColor: colors.border, borderRadius: radius.input, backgroundColor: colors.surface },
+  deckName: { flex: 1, color: colors.text, fontSize: fontSize.caption, fontWeight: '700' },
+  privacy: { color: colors.muted, fontSize: fontSize.caption, textAlign: 'center', flexShrink: 1 },
+  notice: { padding: spacing.sm, gap: spacing.xxs, borderRadius: radius.input, backgroundColor: colors.surface },
+  noticeTitle: { color: colors.text, fontSize: fontSize.body, fontWeight: '700' },
+  processing: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: spacing.xs },
   error: { color: colors.danger, fontSize: fontSize.body },
 });

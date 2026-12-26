@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTranslation } from '../../../i18n/use-translation';
 import { colors, fontSize, radius, spacing } from '../../../theme';
 
-const issues = {
+export const candidateIssues = {
   deck: 'Already in this deck',
   draft: 'Already in the draft',
   duplicate: 'Already selected',
@@ -11,18 +11,19 @@ const issues = {
 } as const;
 
 type Props = {
-  item: { text: string; checked: boolean; issue?: keyof typeof issues };
+  item: { text: string; checked: boolean; issue?: keyof typeof candidateIssues };
   index: number;
-  disabled?: boolean;
+  first: boolean;
+  last: boolean;
   onChange: (patch: { text?: string; selected?: boolean }) => void;
   children: ReactNode;
 };
 
-export default function WordField({ item, index, disabled = false, onChange, children }: Props) {
+export default function WordField({ item, index, first, last, onChange, children }: Props) {
   const t = useTranslation();
-  return <View style={styles.row}>
-    <Pressable accessibilityRole="checkbox" disabled={disabled || !!item.issue}
-      accessibilityState={{ checked: item.checked, disabled: disabled || !!item.issue }}
+  return <View style={[styles.row, first && styles.first, last && styles.last]}>
+    <Pressable accessibilityRole="checkbox" disabled={!!item.issue}
+      accessibilityState={{ checked: item.checked, disabled: !!item.issue }}
       accessibilityLabel={item.text || t("Row {value}", { value: index + 1 })}
       onPress={() => onChange({ selected: !item.checked })}
       style={({ pressed }) => [styles.target, pressed && styles.pressed]}>
@@ -31,10 +32,10 @@ export default function WordField({ item, index, disabled = false, onChange, chi
       </View>
     </Pressable>
     <View style={styles.field}>
-      <TextInput editable={!disabled} multiline scrollEnabled={false} autoCorrect={false} value={item.text}
-        accessibilityLabel={t("Row {value}", { value: index + 1 })} style={styles.input}
+      <TextInput multiline scrollEnabled={false} autoCorrect={false} value={item.text}
+        accessibilityLabel={t("Row {value}", { value: index + 1 })} style={[styles.input, item.issue && styles.inactiveWord]}
         onChangeText={text => onChange({ text })} />
-      {item.issue && <Text style={styles.warning}>{t(issues[item.issue])}</Text>}
+      {item.issue && <Text style={styles.warning}>{t(candidateIssues[item.issue])}</Text>}
       {children}
     </View>
   </View>;
@@ -42,12 +43,16 @@ export default function WordField({ item, index, disabled = false, onChange, chi
 
 const styles = StyleSheet.create({
   warning: { fontSize: fontSize.caption, color: colors.caution },
-  row: { flexDirection: 'row', paddingVertical: spacing.xs, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  target: { width: 44, height: 48, justifyContent: 'center' },
-  box: { width: 24, height: 24, borderWidth: 1, borderColor: colors.muted, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: spacing.xs,
+    borderColor: colors.border, borderWidth: 1, borderBottomWidth: 0, backgroundColor: colors.surface },
+  first: { borderTopLeftRadius: radius.input, borderTopRightRadius: radius.input },
+  last: { borderBottomWidth: 1, borderBottomLeftRadius: radius.input, borderBottomRightRadius: radius.input },
+  target: { width: 44, height: 48, justifyContent: 'center', alignItems: 'center' },
+  box: { width: 20, height: 20, borderWidth: 1, borderColor: colors.muted, borderRadius: 5, alignItems: 'center', justifyContent: 'center' },
   checked: { backgroundColor: colors.primary, borderColor: colors.primary },
   tick: { color: colors.surface, fontSize: fontSize.body, fontWeight: '700' },
   pressed: { opacity: 0.6 },
-  field: { flex: 1, gap: spacing.xxs },
-  input: { fontSize: fontSize.body, color: colors.text, minHeight: 48, paddingVertical: spacing.sm, paddingHorizontal: spacing.sm, backgroundColor: colors.surface, borderRadius: radius.input },
+  field: { flex: 1, paddingRight: spacing.xs, paddingBottom: spacing.xxs },
+  input: { fontSize: fontSize.body, fontWeight: '600', color: colors.text, minHeight: 48, paddingVertical: spacing.sm },
+  inactiveWord: { color: colors.muted },
 });

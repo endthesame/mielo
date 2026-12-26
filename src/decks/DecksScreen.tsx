@@ -14,6 +14,7 @@ import { colors, fontSize, radius, spacing } from '../theme';
 import type { Deck, DeckRepository } from './deck';
 import { loadDeckCounts, type DeckCounts } from './deck-counts';
 import { DeckTransferSheet, libraryAddButtonSize, LibraryIcon, LibraryMenu, LibrarySheet, SelectionMark } from './library-controls';
+import { languageGlyph } from './language-glyph';
 import LibraryForm, { type LibraryFormState } from './library-form';
 
 type Props = { repository: DeckRepository; folderId?: string; rootAccessory?: ReactNode };
@@ -205,6 +206,7 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
   function renderDeck({ item: deck }: { item: Deck }) {
     const checked = selection?.has(deck.id) ?? false;
     const { due, words } = counts[deck.id] ?? {};
+    const glyph = languageGlyph(deck.targetLanguage);
     return <View style={styles.deckCard}>
       <Pressable accessibilityRole={selection ? 'checkbox' : 'button'} accessibilityState={selection ? { checked } : undefined}
         accessibilityLabel={selection ? deck.name : t("Open {name}. Total words: {words}. Due: {due}", {
@@ -212,9 +214,9 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
         })}
         onPress={() => selection ? toggle([deck.id]) : openDeck(deck)}
         style={({ pressed }) => [styles.deckLink, pressed && styles.pressed]}>
-        <View style={styles.deckIcon}>
-          {deck.targetLanguage.toLowerCase().split('-')[0] === 'ko'
-            ? <Text style={styles.languageGlyph}>한</Text>
+        <View style={styles.deckIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {glyph
+            ? <Text style={styles.languageGlyph} allowFontScaling={false}>{glyph}</Text>
             : <LibraryIcon name="rectangle.stack" size={18} color={colors.muted} />}
         </View>
         <View style={styles.deckText}>

@@ -1,20 +1,24 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { useTranslation } from '../i18n/use-translation';
+import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
+import { languageName } from '../languages/languages';
 import { colors, fontSize, radius, spacing } from '../theme';
+import { languageGlyph } from './language-glyph';
 
-export default function DeckCover({ title, language, wordCount, korean }: {
-  title: string; language?: string; wordCount?: number; korean?: boolean;
+export default function DeckCover({ title, languageCode, wordCount }: {
+  title: string; languageCode?: string; wordCount?: number;
 }) {
   const t = useTranslation();
+  const locale = useInterfaceLanguage();
+  const glyph = languageCode && languageGlyph(languageCode);
   return <View style={styles.cover}>
-    {korean && <View pointerEvents="none" style={styles.art} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    {glyph ? <View pointerEvents="none" style={styles.art} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <View style={styles.orbit} />
       <View style={[styles.paper, styles.lowerPaper]} />
-      <View style={[styles.paper, styles.upperPaper]}><Text style={styles.glyph}>한</Text></View>
+      <View style={[styles.paper, styles.upperPaper]}><Text style={styles.glyph} allowFontScaling={false}>{glyph}</Text></View>
       <View style={styles.sun} />
-    </View>}
-    <View style={[styles.text, korean && styles.withArt]}>
-      {language && <Text style={styles.meta}>{language}</Text>}
+    </View> : null}
+    <View style={[styles.text, !!glyph && styles.withArt]}>
+      {languageCode && <Text style={styles.meta}>{languageName(languageCode, locale)}</Text>}
       <Text accessibilityRole="header" style={styles.title}>{title}</Text>
       {wordCount !== undefined && <Text style={styles.meta}>{t("Cards in deck: {count}", { count: wordCount })}</Text>}
     </View>

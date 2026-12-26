@@ -20,6 +20,8 @@ import { preparePhotoReview, type PhotoReview } from './photo/candidates';
 type Props = {
   targetLanguage: string;
   deckId: string;
+  deckName: string;
+  onPhotoComplete: (message: string) => void;
   existingWords: string[];
   repository: VocabularyRepository;
   onComplete: () => Promise<void>;
@@ -34,7 +36,7 @@ const delimiters: { value: ImportDelimiter; label: Message }[] = [
   { value: '\t', label: "Tab" },
 ];
 
-export default function ImportWords({ targetLanguage, deckId, existingWords, repository, onComplete, onClose, onBusyChange, onDraftChange }: Props) {
+export default function ImportWords({ targetLanguage, deckId, deckName, existingWords, repository, onComplete, onClose, onBusyChange, onDraftChange, onPhotoComplete }: Props) {
   const t = useTranslation();
   const [photoAvailable, setPhotoAvailable] = useState(false);
   const [review, setReview] = useState<PhotoReview>();
@@ -110,7 +112,7 @@ export default function ImportWords({ targetLanguage, deckId, existingWords, rep
     }
   }
 
-  async function save(rows: ImportRow[], duplicates: number, onSaved: () => void) {
+  async function save(rows: ImportRow[], duplicates: number, onSaved: () => void, onRefreshed?: (message: string) => void) {
     if (locked.current || !rows.length) return;
     locked.current = true;
     Keyboard.dismiss();
@@ -120,11 +122,13 @@ export default function ImportWords({ targetLanguage, deckId, existingWords, rep
     try {
       const result = await repository.importBatch(deckId, rows);
       onSaved();
-      notify(t("Added: {added}. Duplicates skipped: {skipped}.", {
+      const summary = t("Added: {added}. Duplicates skipped: {skipped}.", {
         added: result.added, skipped: duplicates + result.skipped,
-      }));
+      });
+      notify(summary);
       try {
         await onComplete();
+        onRefreshed?.(summary);
       } catch {
         notify(t("Added: {added}. Couldn’t refresh the list. Reopen the deck.", { added: result.added }));
       }
@@ -160,7 +164,7 @@ export default function ImportWords({ targetLanguage, deckId, existingWords, rep
   </View>;
 
   if (fromPhoto && draft.length > 0 && !addingPhoto) {
-    return <TranslationDraft draft={draft} existingWords={existingWords} sources={sources}
+    return <TranslationDraft draft={draft} existingWords={existingWords} deckName={deckName} sources={sources}
       busy={busy} message={photoMessage} onChange={words => {
         setDraft(words);
         setPhotoMessage('');
@@ -168,18 +172,17 @@ export default function ImportWords({ targetLanguage, deckId, existingWords, rep
       onAddPhoto={() => { setPhotoMessage(''); setAddingPhoto(true); }}
       onSave={({ ready, remaining }) => save(ready, 0, () => {
         setDraft(remaining);
-        setPreview(null);
-      })} />;
+      }, !remaining.length && !text && !review ? onPhotoComplete : undefined)} />;
   }
 
-  if (fromPhoto) return <ScrollView key="photo" {...scrollProps} contentContainerStyle={styles.container}>
-    {sources}
-    {!!photoMessage && <Text style={styles.message} accessibilityLiveRegion="polite">{photoMessage}</Text>}
-    {draft.length > 0 && <Button title={t("Back to translations")} variant="secondary"
-      onPress={() => setAddingPhoto(false)} style={styles.buttonSpacing} />}
-    {!busy && <PhotoImport onResult={reviewPhoto} />}
-    {review && <Button title={t("Review photo words")} variant="secondary"
-      onPress={() => setReviewOpen(true)} style={styles.reviewButton} />}
+  if (fromPhoto) return <>
+    <PhotoImport deckName={deckName} onResult={reviewPhoto} onClose={onClose} topActions={<>
+      {!draft.length && sources}
+      {!!photoMessage && <Text style={styles.message} accessibilityLiveRegion="polite">{photoMessage}</Text>}
+      {draft.length > 0 && <Button title={t("Back to translations")} variant="text"
+        onPress={() => setAddingPhoto(false)} />}
+      {review && <Button title={t("Review photo words")} variant="secondary" onPress={() => setReviewOpen(true)} />}
+    </>} />
     {reviewOpen && review && <CandidateSheet review={review} existingWords={existingWords}
       draftWords={draft.map(row => row.text)}
       onChange={rows => setReview({ ...review, rows })} onClose={() => setReviewOpen(false)}
@@ -190,8 +193,7 @@ export default function ImportWords({ targetLanguage, deckId, existingWords, rep
         setReviewOpen(false);
         setReview(undefined);
       }} />}
-    <Button title={t("Close import")} variant="text" onPress={onClose} disabled={busy} />
-  </ScrollView>;
+  </>;
 
   if (completed) return <ScrollView {...scrollProps} contentContainerStyle={styles.container}>
     {sources}
@@ -235,7 +237,7 @@ export default function ImportWords({ targetLanguage, deckId, existingWords, rep
   </ScrollView>;
 }
 const styles = StyleSheet.create({
-  sources: { flexDirection: 'row', backgroundColor: colors.progressTrack, borderRadius: radius.input, padding: spacing.xxs, marginBottom: spacing.md },
+  sources: { flexDirection: 'row', backgroundColor: colors.progressTrack, borderRadius: radius.input, padding: spacing.xxs, marginBottom: spacing.xxs },
   source: { flex: 1, minHeight: 44, padding: spacing.xs, justifyContent: 'center', borderRadius: radius.input - spacing.xxs },
   activeSource: { backgroundColor: colors.surface },
   sourceLabel: { textAlign: 'center', fontSize: fontSize.body, fontWeight: '600', color: colors.text },
@@ -245,6 +247,5 @@ const styles = StyleSheet.create({
   input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.button, padding: spacing.md, color: colors.text, minHeight: 140, marginVertical: 12, fontSize: fontSize.body },
   delimiters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, choice: { minHeight: 44, paddingVertical: 12, paddingHorizontal: 12, color: colors.muted, backgroundColor: colors.surface, borderRadius: radius.input, borderWidth: 1, borderColor: colors.border },
   selected: { fontWeight: '700', color: colors.primaryDark, backgroundColor: colors.softBlue },
-  reviewButton: { marginTop: spacing.xs },
   buttonSpacing: { marginVertical: spacing.sm }, message: { color: colors.muted, marginVertical: 10 }, error: { color: colors.danger, marginVertical: 4 },
 });

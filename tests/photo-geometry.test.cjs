@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { fitPhoto, selectionFromDrag } = require('../src/vocabulary/import/photo/photo-geometry.ts');
+const { fitPhoto, selectionFromDrag, startCropDrag, updateCropDrag } = require('../src/vocabulary/import/photo/photo-geometry.ts');
 
 test('portrait and landscape previews fit explicit bounds without letterboxing the selection frame', () => {
   assert.deepEqual(fitPhoto({ width: 900, height: 1950 }, { width: 360, height: 260 }),
@@ -27,4 +27,20 @@ test('drags are clamped to the photo and taps leave the selection unchanged', ()
   assert.deepEqual(selectionFromDrag({ x: 250, y: -25 }, { x: -50, y: 330 }, size),
     { x: 0, y: 0, width: 1, height: 1 });
   assert.equal(selectionFromDrag({ x: 40, y: 50 }, { x: 44, y: 52 }, size), null);
+});
+
+test('moving an existing crop keeps its size and stops at the image edges', () => {
+  const size = { width: 400, height: 600 };
+  const region = { x: 0.25, y: 0.25, width: 0.5, height: 0.5 };
+  const drag = startCropDrag({ x: 200, y: 300 }, size, region);
+  assert.deepEqual(updateCropDrag(drag, { x: 500, y: 0 }, size),
+    { x: 0.5, y: 0, width: 0.5, height: 0.5 });
+});
+
+test('dragging a crop handle resizes the frame around the opposite corner', () => {
+  const size = { width: 400, height: 600 };
+  const region = { x: 0.25, y: 0.25, width: 0.5, height: 0.5 };
+  const drag = startCropDrag({ x: 100, y: 150 }, size, region);
+  assert.deepEqual(updateCropDrag(drag, { x: 200, y: 300 }, size),
+    { x: 0.5, y: 0.5, width: 0.25, height: 0.25 });
 });

@@ -1,4 +1,4 @@
-import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
+import { useTranslation } from '../i18n/use-translation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Alert, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Stack, useFocusEffect } from 'expo-router';
@@ -12,7 +12,6 @@ import WordImage from '../media/WordImage';
 import ImportWords from './import/ImportWords';
 import { colors, spacing, radius, fontSize } from '../theme';
 import Button from '../components/Button';
-import { languageName } from '../languages/languages';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import type { ReviewMode } from '../review/review';
 import QuizLaunchRow from '../quiz/quiz-launch-row';
@@ -21,7 +20,6 @@ type Props = { deck: Deck; repository: VocabularyRepository; countDue: DeckRepos
 
 export default function VocabularyScreen({ deck, repository, countDue, onReview, onQuiz, onCloze, onFindExamples }: Props) {
   const t = useTranslation();
-  const locale = useInterfaceLanguage();
   const { width, fontScale } = useWindowDimensions();
   const search = useRef<ComponentRef<typeof TextInput>>(null);
   const [items, setItems] = useState<VocabularyItem[]>([]);
@@ -39,6 +37,7 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
   const [examplesFor, setExamplesFor] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
+  const [importNotice, setImportNotice] = useState("");
   const [importDraft, setImportDraft] = useState(false);
   const [due, setDue] = useState<number | null>();
   const wordsOffset = useRef(0);
@@ -81,6 +80,11 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
       { text: t("Close"), style: 'destructive', onPress: repeat },
     ]);
   });
+
+  function openImport() {
+    setImportNotice("");
+    setImportOpen(true);
+  }
 
   function closeImport() {
     if (importBusy) return;
@@ -179,7 +183,7 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
         <LibraryMenu label={t("Add")} icon="plus" disabled={loading || saving || loadError}
         actions={[
           { label: t("Add word"), run: () => { setFormOpen(true); setWordsOpen(true); scrollToWords(); } },
-          { label: t("Import words"), run: () => setImportOpen(true) },
+          { label: t("Import words"), run: openImport },
           ...(onFindExamples && items.length ? [{ label: t("Find examples"), run: onFindExamples }] : []),
         ]} /></View>,
     }} />
@@ -187,8 +191,9 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
     <FlatList ref={listRef} data={showWords ? visibleItems : []} keyExtractor={(item) => item.id} contentContainerStyle={styles.container}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets
       ListHeaderComponent={<View>
-      <DeckCover title={deck.name} language={languageName(deck.targetLanguage, locale)}
-        wordCount={loading || loadError ? undefined : items.length} korean={deck.targetLanguage.toLowerCase().split('-')[0] === 'ko'} />
+      <DeckCover title={deck.name} languageCode={deck.targetLanguage}
+        wordCount={loading || loadError ? undefined : items.length} />
+      {!!importNotice && <Text accessibilityLiveRegion="polite" style={styles.importNotice}>{importNotice}</Text>}
       {items.length > 0 && <View style={styles.reviewModes}>
         <View style={[styles.startPanel, width >= 365 && fontScale < 1.4 && styles.inlineStart]}>
           <View style={styles.startSummary}>
@@ -226,7 +231,7 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
       {!formOpen && <View style={styles.deckActions}>
         <Button title={t("Add word")} variant={items.length ? 'secondary' : 'primary'} onPress={() => setFormOpen(true)} disabled={loading || saving || loadError} />
         <View style={styles.wordTools}>
-          <Button title={t("Import words")} variant="text" onPress={() => setImportOpen(true)} disabled={loading || saving || loadError} style={styles.toolButton} />
+          <Button title={t("Import words")} variant="text" onPress={openImport} disabled={loading || saving || loadError} style={styles.toolButton} />
           {onFindExamples && items.length > 0 && <Button title={t("Find examples")} variant="text" onPress={onFindExamples} disabled={saving} style={styles.toolButton} />}
         </View>
       </View>}
@@ -266,14 +271,19 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
         </View>
       )} />
     </View>
-    {importOpen && <ImportWords deckId={deck.id} targetLanguage={deck.targetLanguage} existingWords={items.map((item) => item.text)} repository={repository}
-      onComplete={async () => { setItems(await repository.listByDeck(deck.id)); setWordsOpen(true); }} onClose={closeImport} onBusyChange={onImportBusyChange} onDraftChange={setImportDraft} />}
+    {importOpen && <ImportWords deckId={deck.id} deckName={deck.name} targetLanguage={deck.targetLanguage} existingWords={items.map((item) => item.text)} repository={repository}
+      onComplete={async () => { setItems(await repository.listByDeck(deck.id)); setWordsOpen(true); }} onPhotoComplete={message => {
+        setImportDraft(false);
+        setImportOpen(false);
+        setImportNotice(message);
+      }} onClose={closeImport} onBusyChange={onImportBusyChange} onDraftChange={setImportDraft} />}
     </>
   );
 }
 
 const styles = StyleSheet.create({
   container: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: spacing.screen },
+  importNotice: { marginTop: spacing.sm, color: colors.success, fontSize: fontSize.body },
   reviewModes: { marginTop: spacing.md, marginBottom: spacing.sm },
   startPanel: { padding: spacing.md, borderRadius: radius.button, backgroundColor: colors.surface,
     borderWidth: 1, borderColor: colors.border, gap: spacing.sm },

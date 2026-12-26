@@ -1,12 +1,15 @@
 import { useMemo, useRef, useState } from 'react';
-import { FlatList, Keyboard, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Keyboard, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Button from '../../../components/Button';
+import { LibraryIcon } from '../../../decks/library-controls';
 import { useTranslation } from '../../../i18n/use-translation';
 import { colors, fontSize, radius, spacing } from '../../../theme';
 import { importWordKey, MAX_IMPORT_ROWS } from '../import-row';
 import { applySelection, checkCandidates, cleanPhrase, type Candidate, type PhotoReview } from './candidates';
 import WordField from './WordField';
+import PhotoImportStep from './PhotoImportStep';
+import { photoImportStyle as layout } from './photo-import-style';
 
 type CheckedCandidate = ReturnType<typeof checkCandidates<Candidate>>[number];
 
@@ -49,57 +52,76 @@ export default function CandidateSheet({ review, existingWords, draftWords, onCo
     requestAnimationFrame(() => list.current?.scrollToEnd());
   }
 
-  return <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-    <SafeAreaView style={styles.sheet} edges={['bottom', 'left', 'right']}>
-      <View style={styles.toolbar}>
-        <Text accessibilityRole="header" style={styles.title}>{t("Selected words: {count}", { count })}</Text>
-        <Button title={t("Back")} variant="text" onPress={onClose} />
-      </View>
-      <FlatList ref={list} data={rows} keyExtractor={row => String(row.id)}
-        contentContainerStyle={styles.content} automaticallyAdjustKeyboardInsets
-        keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"
-        ListHeaderComponent={<View style={styles.group}>
-          {review.ambiguous && <Text style={styles.hint}>{t("Several columns may overlap. Go back and select one column, or add words from the source text.")}</Text>}
-          {!review.ambiguous && !rows.length && <Text style={styles.hint}>{t("No clear vocabulary entries found. Select a phrase in the source text.")}</Text>}
-          <Button title={showSource ? t("Hide source text") : t("Show source text")} variant="secondary"
-            expanded={showSource} onPress={() => { setFragment(''); setShowSource(!showSource); }} />
-          {showSource && <>
-            <TextInput readOnly multiline value={review.source} style={styles.source}
-              accessibilityLabel={t("Source text")} onSelectionChange={({ nativeEvent: { selection } }) => {
-                setFragment(review.source.slice(selection.start, selection.end).trim());
-              }} />
-            <Button title={t("Add selected text")} disabled={!fragment || limit} onPress={() => add(fragment, fragment)} />
-          </>}
-          {rows.length > 0 && <Button variant="text" title={count ? t("Clear selection") : t("Select all words")}
-            onPress={() => onChange(applySelection(review.rows.map(row => ({ ...row, selected: !count })), existing, draft))} />}
-        </View>}
-        renderItem={({ item, index }) => <WordField item={item} index={index}
-          onChange={patch => update(item.id, patch)}>
-          {item.source && item.source !== item.text && <Text selectable style={styles.hint}>{item.source}</Text>}
-        </WordField>}
-        ListFooterComponent={limit ? <Text style={styles.warning}>{t("Import up to 5,000 entries at a time.")}</Text>
-          : <View style={styles.manual}>
-            <TextInput placeholder={t("Missing word or phrase")} accessibilityLabel={t("Missing word or phrase")}
-              placeholderTextColor={colors.muted} style={[styles.input, styles.field]} value={manual}
-              onChangeText={setManual} onSubmitEditing={() => add(manual, '')} />
-            <Button variant="text" title={t("Add")} disabled={!manual.trim()} onPress={() => add(manual, '')} />
-          </View>} />
-      <View style={styles.footer}>
-        {overLimit && <Text style={styles.warning}>{t("Import up to 5,000 entries at a time.")}</Text>}
-        <Button title={t("Add to draft")} disabled={!count || overLimit}
-          onPress={() => onConfirm(selected.map(row => cleanPhrase(row.text)))} />
-      </View>
+  return <Modal animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+    <SafeAreaView style={layout.screen}>
+      <KeyboardAvoidingView style={layout.screen} behavior="padding">
+        <View style={styles.toolbar}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("Back")}
+            style={({ pressed }) => [styles.back, pressed && styles.pressed]} onPress={onClose}>
+            <LibraryIcon name="chevron.left" size={18} />
+          </Pressable>
+          <Text accessibilityRole="header" style={styles.title}>{t("Review results")}</Text>
+        </View>
+        <FlatList ref={list} data={rows} keyExtractor={row => String(row.id)}
+          contentContainerStyle={[layout.content, styles.list]}
+          keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"
+          ListHeaderComponent={<View style={styles.group}>
+            <PhotoImportStep step={2} />
+            <Text accessibilityRole="header" style={layout.title}>{t("What would you like to add?")}</Text>
+            <Text style={layout.hint}>{t("Choose the words and phrases you want to keep.")}</Text>
+            <View style={styles.counters}>
+              <Text style={styles.hint}>{t("Found: {count}", { count: rows.length })}</Text>
+              <Text accessibilityLiveRegion="polite" style={styles.selected}>{t("Selected words: {count}", { count })}</Text>
+            </View>
+            {review.ambiguous && <Text style={styles.hint}>{t("Several columns may overlap. Go back and select one column, or add words from the source text.")}</Text>}
+            {!review.ambiguous && !rows.length && <Text style={styles.hint}>{t("No clear vocabulary entries found. Select a phrase in the source text.")}</Text>}
+            <View style={styles.tools}>
+              <Button title={showSource ? t("Hide source text") : t("Show source text")} variant="text"
+                expanded={showSource} onPress={() => { setFragment(''); setShowSource(!showSource); }} />
+              {rows.length > 0 && <Button variant="text" title={count ? t("Clear selection") : t("Select all words")}
+                onPress={() => onChange(applySelection(review.rows.map(row => ({ ...row, selected: !count })), existing, draft))} />}
+            </View>
+            {showSource && <>
+              <TextInput readOnly multiline value={review.source} style={styles.source}
+                accessibilityLabel={t("Source text")} onSelectionChange={({ nativeEvent: { selection } }) => {
+                  setFragment(review.source.slice(selection.start, selection.end).trim());
+                }} />
+              <Button title={t("Add selected text")} disabled={!fragment || limit} onPress={() => add(fragment, fragment)} />
+            </>}
+          </View>}
+          renderItem={({ item, index }) => <WordField item={item} index={index} first={index === 0} last={index === rows.length - 1}
+            onChange={patch => update(item.id, patch)}>
+            {item.source && item.source !== item.text && <Text selectable style={styles.rowSource}>{item.source}</Text>}
+          </WordField>}
+          ListFooterComponent={limit ? <Text style={styles.warning}>{t("Import up to 5,000 entries at a time.")}</Text>
+            : <View style={styles.manual}>
+              <TextInput placeholder={t("Missing word or phrase")} accessibilityLabel={t("Missing word or phrase")}
+                placeholderTextColor={colors.muted} style={[styles.input, styles.field]} value={manual}
+                onChangeText={setManual} onSubmitEditing={() => add(manual, '')} />
+              <Button variant="text" title={t("Add")} disabled={!manual.trim()} onPress={() => add(manual, '')} />
+            </View>} />
+        <View style={layout.footer}>
+          {overLimit && <Text style={styles.warning}>{t("Import up to 5,000 entries at a time.")}</Text>}
+          <Button title={t("Prepare cards")} disabled={!count || overLimit}
+            onPress={() => onConfirm(selected.map(row => cleanPhrase(row.text)))} />
+        </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   </Modal>;
 }
 
 const styles = StyleSheet.create({
-  footer: { padding: spacing.md, gap: spacing.xs },
-  sheet: { flex: 1, backgroundColor: colors.background },
   toolbar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.screen, paddingVertical: spacing.xs },
+  back: { width: 44, height: 44, marginLeft: -spacing.xs, justifyContent: 'center', alignItems: 'center' },
+  pressed: { opacity: 0.6 },
   title: { flex: 1, color: colors.text, fontSize: fontSize.heading, fontWeight: '700' },
-  content: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: spacing.screen, paddingBottom: spacing.screen },
-  group: { gap: spacing.sm, paddingBottom: spacing.sm },
+  list: { gap: 0 },
+  group: { gap: spacing.xs, marginBottom: spacing.sm },
+  tools: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: spacing.xs },
+  rowSource: { color: colors.muted, fontSize: fontSize.caption, paddingBottom: spacing.xs },
+  counters: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: spacing.xs },
+  selected: { color: colors.primaryDark, backgroundColor: colors.softBlue, borderRadius: radius.input, overflow: 'hidden',
+    fontSize: fontSize.caption, fontWeight: '700', paddingHorizontal: spacing.xs, paddingVertical: spacing.xxs },
   source: { minHeight: 100, maxHeight: 240, padding: spacing.sm, backgroundColor: colors.surface, borderRadius: radius.input, fontSize: fontSize.body, color: colors.text },
   hint: { fontSize: fontSize.caption, color: colors.muted },
   warning: { fontSize: fontSize.caption, color: colors.caution },

@@ -19,3 +19,48 @@ export function selectionFromDrag(start: Point, end: Point, image: Size): ImageR
   const y = top / image.height;
   return { x, y, width: right / image.width - x, height: bottom / image.height - y };
 }
+
+type Corner = 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight';
+
+export const cropCorners: readonly Corner[] = ['topLeft', 'topRight', 'bottomLeft', 'bottomRight'];
+
+export function cornerPosition(region: ImageRegion, corner: Corner): Point {
+  return {
+    x: region.x + (corner.endsWith('Right') ? region.width : 0),
+    y: region.y + (corner.startsWith('bottom') ? region.height : 0),
+  };
+}
+
+export function startCropDrag(start: Point, image: Size, region: ImageRegion | null) {
+  const x = start.x / image.width;
+  const y = start.y / image.height;
+  const corner = region && cropCorners.find(handle => {
+    const point = cornerPosition(region, handle);
+    return Math.hypot((point.x - x) * image.width, (point.y - y) * image.height) <= 22;
+  });
+  const inside = region && x >= region.x && x <= region.x + region.width &&
+    y >= region.y && y <= region.y + region.height;
+  return { start, region, mode: corner || (inside ? 'move' : 'draw') } as const;
+}
+
+export function updateCropDrag(drag: ReturnType<typeof startCropDrag>, point: Point, image: Size): ImageRegion | null {
+  const { start, region, mode } = drag;
+  if (mode === 'draw' || !region) return selectionFromDrag(start, point, image) ?? region;
+
+  const dx = (point.x - start.x) / image.width;
+  const dy = (point.y - start.y) / image.height;
+  const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+  if (mode === 'move') {
+    return { ...region, x: clamp(region.x + dx, 0, 1 - region.width), y: clamp(region.y + dy, 0, 1 - region.height) };
+  }
+
+  const right = region.x + region.width;
+  const bottom = region.y + region.height;
+  const minWidth = Math.min(region.width, 12 / image.width);
+  const minHeight = Math.min(region.height, 12 / image.height);
+  const leftEdge = mode.endsWith('Left') ? clamp(region.x + dx, 0, right - minWidth) : region.x;
+  const rightEdge = mode.endsWith('Right') ? clamp(right + dx, region.x + minWidth, 1) : right;
+  const topEdge = mode.startsWith('top') ? clamp(region.y + dy, 0, bottom - minHeight) : region.y;
+  const bottomEdge = mode.startsWith('bottom') ? clamp(bottom + dy, region.y + minHeight, 1) : bottom;
+  return { x: leftEdge, y: topEdge, width: rightEdge - leftEdge, height: bottomEdge - topEdge };
+}

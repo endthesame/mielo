@@ -184,7 +184,7 @@ const styles = StyleSheet.create({
   phraseScroll: { flexGrow: 0, maxHeight: 104 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: spacing.xxs },
   chip: { flexDirection: 'row', alignItems: 'center', maxWidth: '100%', minHeight: 44, gap: spacing.xxs,
-    backgroundColor: colors.softBlue, borderRadius: radius.input, paddingHorizontal: spacing.xs, paddingVertical: spacing.xxs },
+    backgroundColor: colors.primarySoft, borderRadius: radius.input, paddingHorizontal: spacing.xs, paddingVertical: spacing.xxs },
   chipPosition: { color: colors.primaryDark, fontSize: fontSize.caption, fontWeight: '700', fontVariant: ['tabular-nums'] },
   chipWord: { flexShrink: 1, color: colors.primaryDark, fontSize: fontSize.body, fontWeight: '700' },
   added: { color: colors.success, fontSize: fontSize.caption, fontWeight: '700' },

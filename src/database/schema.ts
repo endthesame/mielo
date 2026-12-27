@@ -1,3 +1,4 @@
+import type { DeckColor } from '../decks/deck-palette';
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 export const folders = sqliteTable('folders', {
@@ -11,6 +12,7 @@ export const folders = sqliteTable('folders', {
 export const decks = sqliteTable('decks', {
   id: text('id').primaryKey().notNull(),
   name: text('name').notNull(),
+  color: text('color').$type<DeckColor>(),
   targetLanguage: text('target_language').notNull(),
   translationLanguage: text('translation_language').notNull(),
   createdAt: text('created_at').notNull(),

@@ -1,8 +1,9 @@
 import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, Pressable, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
-import { deleteWhisperModel, isWhisperModelDownloaded, prepareWhisperModel } from '../speech/whisper-engine';
-import { Host, Picker } from '@expo/ui';
+import { downloadSizeLabel } from '../utils/download-size';
+import { deleteWhisperModel, getWhisperModelInfo, prepareWhisperModel, whisperDownloadSize } from '../speech/whisper-engine';
+import SelectField from '../components/SelectField';
 import { useLocales } from 'expo-localization';
 import { defaultSpeechSettings, readSpeechSettings, saveSpeechSetting, type SpeechSettings } from '../speech/speech-settings';
 import KoreanDownloadSettings from '../korean-examples/download-settings';
@@ -11,7 +12,7 @@ import SettingsAction from './SettingsAction';
 import { getHapticsEnabled, getVoiceEnabled, readTranslationLanguagePreference, saveLanguagePreference, saveTranslationLanguagePreference, setHapticsEnabled, setVoiceEnabled } from './settings-repository';
 import { getLanguagePreference, interfaceLanguages, parsePreference, subscribeLanguage, type LanguagePreference } from '../i18n/messages';
 import { useInterfaceLanguage } from '../i18n/use-translation';
-import TranslationLanguagePicker from '../languages/TranslationLanguagePicker';
+import LanguagePicker from '../languages/LanguagePicker';
 import { resolveTranslationLanguage, translationLanguageName } from '../languages/translation-preference';
 
 export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyChange: (busy: boolean) => void; onOpenDebug: (screen: '/debug/speech' | '/debug/ocr' | '/debug/translation') => void }) {
@@ -30,7 +31,8 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
   const [hapticsError, setHapticsError] = useState(false);
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [speech, setSpeech] = useState(defaultSpeechSettings);
-  const [downloaded, setDownloaded] = useState(false);
+  const [model, setModel] = useState(getWhisperModelInfo);
+  const downloaded = model?.complete ?? false;
   const download = useRef<AbortController | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -48,7 +50,6 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
     readTranslationLanguagePreference().then(value => {
       if (active) setTranslationPreference(value);
     }).catch(() => { if (active) setTranslationError(true); });
-    setDownloaded(isWhisperModelDownloaded());
     return () => { active = false; download.current?.abort(); };
   }, []);
   async function changeLanguage(value: LanguagePreference) {
@@ -124,7 +125,6 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
     try {
       await prepareWhisperModel(setMessage, controller.signal);
       if (controller.signal.aborted) return;
-      setDownloaded(true);
       if (selectWhisper) {
         await saveSpeechSetting('engine', 'whisper');
         setSpeech((current) => ({ ...current, engine: 'whisper' }));
@@ -137,6 +137,7 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
         setError(t("Couldn’t prepare the model. Check your connection and try again."));
       }
     } finally {
+      setModel(getWhisperModelInfo());
       download.current = null;
       setDownloading(false);
       setBusy(false); onBusyChange(false);
@@ -146,7 +147,11 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
   function selectEngine(value: unknown) {
     if (value === speech.engine || (value !== 'ios_native' && value !== 'whisper')) return;
     if (value === 'whisper' && !downloaded) {
-      Alert.alert(t("Download Whisper?"), t("Whisper needs an internet connection to download its offline model."), [
+      if (!whisperDownloadSize) {
+        Alert.alert(t("Model download is unavailable in this build."));
+        return;
+      }
+      Alert.alert(t("Download Whisper?"), t("Whisper needs an internet connection to download its offline model.") + '\n' + downloadSizeLabel(whisperDownloadSize), [
         { text: t("Cancel"), style: 'cancel' },
         { text: t("Download model"), onPress: () => { void loadModel(true); } },
       ]);
@@ -162,7 +167,7 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
             await saveSpeechSetting('engine', 'ios_native');
             setSpeech((current) => ({ ...current, engine: 'ios_native' }));
           }
-          deleteWhisperModel(); setDownloaded(false); setMessage(t("Model deleted."));
+          deleteWhisperModel(); setModel(null); setMessage(t("Model deleted."));
         }
         catch (err) { console.error(err); setError(t("Couldn’t delete the model.")); }
         finally { setBusy(false); onBusyChange(false); }
@@ -190,7 +195,7 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
     <View style={styles.section}>
       <Text style={styles.heading} accessibilityRole="header">{t('Translation language')}</Text>
       <View style={styles.card}>
-        <TranslationLanguagePicker value={translationPreference ?? ''}
+        <LanguagePicker value={translationPreference ?? ''}
           systemLabel={systemLanguage ? t('Device language ({language})', { language: translationLanguageName(systemLanguage, locale) }) : t('Use device language')}
           disabled={blocked || (translationPreference === undefined && !translationError)}
           onChange={value => { void changeTranslationLanguage(value); }} />
@@ -226,11 +231,14 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
           onValueChange={(value) => void changeSpeech('useHints', value)} />
         <View style={styles.model}>
           <Text style={styles.label}>{t("Whisper model")}</Text>
-          <Text style={styles.caption}>{downloaded ? t("Downloaded") : t("Not downloaded")}</Text>
+          {model && !downloaded && !downloading &&
+            <Text style={styles.error}>{t("The model is incomplete. Download it again.")}</Text>}
+          <Text style={styles.caption}>{whisperDownloadSize ? downloadSizeLabel(whisperDownloadSize)
+            : downloaded ? t("Installed") : t("Model download is unavailable in this build.")}</Text>
           <View style={styles.actions}>
-            <SettingsAction title={downloaded ? t("Verify") : t("Download model")} disabled={blocked} busy={busy} onPress={() => void loadModel()} />
+            <SettingsAction title={downloaded ? t("Verify") : t("Download model")} disabled={blocked || (!downloaded && !whisperDownloadSize)} busy={busy} onPress={() => void loadModel()} />
             {downloading && <SettingsAction title={t("Cancel")} onPress={() => download.current?.abort()} />}
-            {downloaded && <SettingsAction title={t("Delete model")} variant="destructive" disabled={blocked} onPress={confirmDelete} />}
+            {model && <SettingsAction title={t("Delete model")} variant="destructive" disabled={blocked} onPress={confirmDelete} />}
           </View>
           {message ? <Text style={styles.caption} accessibilityLiveRegion="polite">{message}</Text> : null}
           {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
@@ -250,7 +258,8 @@ function SettingsToggle({ label, stacked, ...props }: {
   return <View style={[styles.toggle, stacked && styles.stackedToggle]}>
     <Text style={[styles.toggleText, !stacked && styles.inlineToggleText]} accessibilityElementsHidden
       importantForAccessibility="no">{label}</Text>
-    <Switch accessibilityLabel={label} hitSlop={{ top: 7, bottom: 7 }} trackColor={{ true: colors.primary }} {...props} />
+    <Switch style={styles.toggleSwitch} accessibilityLabel={label} hitSlop={{ top: 7, bottom: 7 }}
+      trackColor={{ true: colors.primary }} {...props} />
   </View>;
 }
 
@@ -258,12 +267,7 @@ function SettingsPicker({ label, value, options, expanded, disabled, onChange }:
   label: string; value: string; options: { value: string; label: string }[];
   expanded: boolean; disabled: boolean; onChange: (value: string) => void;
 }) {
-  if (!expanded) return <Host matchContents={{ vertical: true }} colorScheme="light">
-    <Picker selectedValue={value} enabled={!disabled} accessibilityLabel={label}
-      onValueChange={(value) => { if (typeof value === 'string') onChange(value); }}>
-      {options.map((option) => <Picker.Item key={option.value} value={option.value} label={option.label} />)}
-    </Picker>
-  </Host>;
+  if (!expanded) return <SelectField label={label} value={value} options={options} disabled={disabled} onChange={onChange} inset />;
 
   return <View style={styles.choices} accessibilityRole="radiogroup" accessibilityLabel={label}>
     {options.map((option) => {
@@ -280,16 +284,17 @@ function SettingsPicker({ label, value, options, expanded, disabled, onChange }:
 
 const styles = StyleSheet.create({
   container: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: spacing.screen, gap: spacing.screen },
-  section: { gap: spacing.sm },
-  heading: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700' },
+  section: { gap: spacing.xs },
+  heading: { color: colors.text, fontSize: 18, letterSpacing: -0.3, fontWeight: '700' },
   card: { padding: spacing.md, borderRadius: radius.button, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, gap: spacing.xs },
   toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, minHeight: 44 },
   stackedToggle: { flexDirection: 'column', justifyContent: 'flex-start', alignItems: 'flex-start' },
   toggleText: { color: colors.text, fontSize: fontSize.body },
+  toggleSwitch: { alignSelf: 'auto' },
   inlineToggleText: { flexShrink: 1 },
-  choices: { gap: spacing.xs },
+  choices: { backgroundColor: colors.surface, borderRadius: radius.button, padding: spacing.xxs },
   choice: { flexDirection: 'row', minHeight: 44, alignItems: 'center', padding: spacing.xs, gap: spacing.xs, borderRadius: radius.input },
-  selectedChoice: { backgroundColor: colors.softBlue },
+  selectedChoice: { backgroundColor: colors.primarySoft },
   choiceText: { flex: 1, color: colors.text, fontSize: fontSize.body },
   radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: colors.muted },
   selectedRadio: { borderWidth: 5, borderColor: colors.primary },

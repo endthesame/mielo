@@ -2,7 +2,7 @@ import { useTranslation } from '../i18n/use-translation';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import ModeRow from '../study/mode-row';
+import ModeRow, { modeIconSize } from '../study/mode-row';
 import { colors, fontSize, spacing } from '../theme';
 import type { QuizMode } from './quiz';
 import QuizDirectionMenu from './quiz-direction-menu';
@@ -75,7 +75,7 @@ export function QuizLaunchControls({ mode, disabled, onStart, onChange, allowsMo
 
 const styles = StyleSheet.create({
   group: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  direction: { paddingStart: 32 + spacing.sm, alignItems: 'flex-start' },
+  direction: { paddingStart: modeIconSize + spacing.sm, alignItems: 'flex-start' },
   container: { gap: spacing.xs },
   error: { color: colors.danger, fontSize: fontSize.caption },
 });

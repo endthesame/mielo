@@ -39,7 +39,6 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
   const focused = useIsFocused();
   const [speechSettings, setSpeechSettings] = useState(defaultSpeechSettings);
   const [spoken, setSpoken] = useState<{ grade: SpeechGrade; audio: ArrayBuffer } | null>(null);
-  const [partial, setPartial] = useState('');
   const [confirmed, setConfirmed] = useState<readonly number[]>([]);
   const [voiceActive, setVoiceActive] = useState(false);
   const [session, setSession] = useState<ReviewSession | null>(null);
@@ -75,7 +74,7 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
     return () => { active = false; };
   }, [deckIds, loadAttempt, mode, repository]);
   useEffect(() => {
-    if (!focused) { setPartial(''); setConfirmed([]); setVoiceActive(false); return; }
+    if (!focused) { setConfirmed([]); setVoiceActive(false); return; }
     let active = true;
     Promise.all([getVoiceEnabled(), readSpeechSettings()]).then(([enabled, settings]) => {
       if (active) { setVoiceEnabled(enabled); setSpeechSettings(settings); }
@@ -115,7 +114,6 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
     revealLocked.current = false;
     setSpoken(null);
     setVoiceActive(false);
-    setPartial('');
     setConfirmed([]);
     setCheckedTyped(false);
     setEditing(false);
@@ -205,21 +203,18 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
       {!flow.revealed ? <>
         <View style={styles.entry}>
           {focused && voiceEnabled ? <VoiceAnswer key={card.cardId} language={card.targetLanguage}
-            transcript={voiceActive && parts.length <= 1 && partial ? t("Heard: {value}", { value: partial }) : undefined}
             phrase={parts.length > 1 || Array.from(card.text).length > 15}
             settings={speechSettings}
             targets={variants}
             parts={parts}
             hints={async () => pickSpeechHints(await repository.getSpeechVocabulary(deckIds, card.targetLanguage))}
             onSettings={() => router.push('/settings')}
-            onPartial={setPartial}
             onProgress={setConfirmed}
             onActivity={setVoiceActive}
             onResult={(grade, audio) => {
               if (revealLocked.current) return;
               revealLocked.current = true;
               Keyboard.dismiss();
-              setPartial('');
               setSpoken({ grade, audio });
               dispatch({ type: 'show-answer' });
               scroll.current?.scrollTo({ y: 0, animated: false });

@@ -3,24 +3,27 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { Kiwi } from 'kiwi-nlp-expo';
 import { extractModel, modelFiles } from './model-archive';
 
-export const kiwiModelSize = Number(process.env.EXPO_PUBLIC_KIWI_MODEL_SIZE);
+const kiwiModelSize = Number(process.env.EXPO_PUBLIC_KIWI_MODEL_SIZE);
 const archiveUrl = process.env.EXPO_PUBLIC_KIWI_MODEL_URL;
 const archiveHash = process.env.EXPO_PUBLIC_KIWI_MODEL_SHA256 ?? '';
+
+export const kiwiDownloadSize = archiveUrl?.startsWith('https://') && Number.isSafeInteger(kiwiModelSize)
+  && kiwiModelSize > 0 && /^[a-f0-9]{64}$/u.test(archiveHash) ? kiwiModelSize : null;
 
 const modelRoot = () => new Directory(Paths.document, 'korean-examples');
 const installedModel = () => new Directory(modelRoot(), 'kiwi-cong-0.25.0');
 const engine = () => new Kiwi({ modelPath: installedModel().uri, modelType: 'cong' });
 let download: Promise<void> | undefined;
 
-export function getKiwiModelSize() {
+export function getKiwiModelInfo() {
   const installed = installedModel();
   if (!installed.exists) return null;
-  return Object.keys(modelFiles).reduce((size, name) => size + (new File(installed, name).size ?? 0), 0);
+  const complete = Object.entries(modelFiles).every(([name, size]) => new File(installed, name).size === size);
+  return { complete };
 }
 
 export function hasKiwiModel() {
-  const installed = installedModel();
-  return installed.exists && Object.entries(modelFiles).every(([name, size]) => new File(installed, name).size === size);
+  return getKiwiModelInfo()?.complete ?? false;
 }
 
 export function prepareKiwiModel(onStatus: (status: string) => void) {
@@ -31,7 +34,7 @@ export function prepareKiwiModel(onStatus: (status: string) => void) {
 }
 
 async function installModel(onStatus: (status: string) => void) {
-  if (!archiveUrl?.startsWith('https://') || !Number.isSafeInteger(kiwiModelSize) || kiwiModelSize <= 0 || !/^[a-f0-9]{64}$/u.test(archiveHash)) throw new Error(t("Model download is unavailable in this build."));
+  if (!archiveUrl || !kiwiDownloadSize) throw new Error(t("Model download is unavailable in this build."));
   const root = modelRoot();
   const installed = installedModel();
   const archive = new File(Paths.cache, 'mielo-kiwi-cong.tgz');

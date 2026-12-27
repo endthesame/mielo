@@ -23,7 +23,7 @@ export default function QuestionCard({ children, result }: {
 }
 
 const styles = StyleSheet.create({
-  card: { ...studyCard, minHeight: 180, justifyContent: 'center', alignItems: 'center', padding: spacing.lg, gap: spacing.xs },
+  card: { ...studyCard, minHeight: 196, justifyContent: 'center', alignItems: 'center', padding: spacing.lg, gap: spacing.xs },
   correct: { backgroundColor: colors.successCard, borderColor: colors.successBorder },
   incorrect: { backgroundColor: colors.missCard, borderColor: colors.missBorder },
   status: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },

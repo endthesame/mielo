@@ -8,6 +8,8 @@ import { colors, fontSize, radius, spacing } from '../theme';
 import { scheduleReview } from './scheduler';
 import { formatReviewInterval } from './review-interval';
 
+const ratingColors = [colors.dangerSoft, colors.peach, colors.primarySoft, colors.successSoft];
+
 const ratings: { title: Message; value: Grade }[] = [
   { title: "Again", value: Rating.Again },
   { title: "Hard", value: Rating.Hard },
@@ -49,7 +51,7 @@ export default function RatingChoices({ stateJson, saving, onRate }: {
         return <Pressable key={value} accessibilityRole="button"
           accessibilityLabel={interval ? t("{rating}. Next review in about {interval}", { rating: t(title), interval }) : t(title)}
           accessibilityState={{ disabled: saving, busy: saving }} disabled={saving} onPress={() => onRate(value)}
-          style={({ pressed }) => [styles.rating, compact && styles.compact, fontScale >= 2.2 && styles.fullWidth,
+          style={({ pressed }) => [styles.rating, { backgroundColor: ratingColors[index] }, compact && styles.compact, fontScale >= 2.2 && styles.fullWidth,
             pressed && styles.pressed, saving && styles.disabled]}>
           <Text style={styles.name}>{t(title)}</Text>
           {interval && <Text style={styles.interval}>{interval}</Text>}
@@ -76,6 +78,6 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontWeight: '700', fontSize: fontSize.caption, textAlign: 'center' },
   interval: { color: colors.muted, fontSize: fontSize.caption, textAlign: 'center', fontVariant: ['tabular-nums'] },
   guide: { paddingHorizontal: spacing.sm, gap: spacing.xs },
-  pressed: { backgroundColor: colors.softBlue },
+  pressed: { opacity: 0.65 },
   disabled: { opacity: 0.55 },
 });

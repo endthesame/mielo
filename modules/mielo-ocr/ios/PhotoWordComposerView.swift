@@ -13,7 +13,7 @@ final class PhotoWordComposerView: ExpoView, UIScrollViewDelegate {
   private var buttons: [UIButton] = []
   private var badges: [Int: UILabel] = [:]
   private var selected: [Int] = []
-  private static let blue = UIColor(red: 43.0 / 255, green: 68.0 / 255, blue: 1, alpha: 1)
+  private static let accent = UIColor(red: 49.0 / 255, green: 87.0 / 255, blue: 69.0 / 255, alpha: 1)
   private var loadedSource: Source?
   private var lastViewport = CGSize.zero
   private var analysisTask: Task<Void, Never>?
@@ -148,8 +148,8 @@ final class PhotoWordComposerView: ExpoView, UIScrollViewDelegate {
     let active = position != nil
     button.isSelected = active
     button.accessibilityValue = position.map { String($0) }
-    button.backgroundColor = Self.blue.withAlphaComponent(active ? 0.34 : 0.10)
-    button.layer.borderColor = Self.blue.withAlphaComponent(active ? 0.96 : 0.48).cgColor
+    button.backgroundColor = Self.accent.withAlphaComponent(active ? 0.34 : 0.10)
+    button.layer.borderColor = Self.accent.withAlphaComponent(active ? 0.96 : 0.48).cgColor
   }
 
   @objc private func toggleWord(_ button: UIButton) {
@@ -197,7 +197,7 @@ final class PhotoWordComposerView: ExpoView, UIScrollViewDelegate {
     badge.isUserInteractionEnabled = false
     badge.textAlignment = .center
     badge.textColor = .white
-    badge.backgroundColor = Self.blue
+    badge.backgroundColor = Self.accent
     badge.layer.borderColor = UIColor.white.cgColor
     badge.layer.masksToBounds = true
     photoView.addSubview(badge)

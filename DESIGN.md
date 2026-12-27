@@ -2,7 +2,7 @@
 
 ## Design direction
 
-Mielo is an iOS-first vocabulary app for building personal decks and practicing words in context. The experience should feel calm, direct, and easy to resume. Cool neutrals give the library a clear structure, cobalt draws attention to primary actions, and warm paper tones distinguish the study space.
+Mielo is an iOS-first vocabulary app for building personal decks and practicing words in context. The experience should feel calm, direct, and easy to resume. Warm paper, forest green ink and a small terracotta stop after the lowercase wordmark give Mielo its identity. Reserve expressive artwork for deck covers and milestones. Keep the study surface quiet enough to read a single unfamiliar character.
 
 - **Make the next action clear.** Open to the library, surface reviews due today, and give each step a clear primary action. Keep secondary actions close to the item they affect.
 - **Put vocabulary first.** Give the prompt and the revealed word the strongest visual emphasis in a study session. Keep progress, input controls, and supporting material in a consistent hierarchy.
@@ -13,15 +13,15 @@ Mielo is an iOS-first vocabulary app for building personal decks and practicing 
 
 | Role | Tokens | Use |
 | --- | --- | --- |
-| Canvas and controls | `background` #F4F6F9, `surface` #FFFFFF | Cool gray for screen backgrounds and white for fields and grouped controls |
-| Study card | `card` #FFFEFB | Warm paper with a fine border and a soft shadow |
-| Text | `text` #0F172A, `muted` #475569 | Main content first, then metadata and supporting copy |
-| Primary | `primary` #2B44FF, `primaryDark` #1D32C6, `softBlue` #E0E7FF | Cobalt for primary actions, dark cobalt for action text, and pale blue for selected surfaces |
-| Recording | `peach` #FFEDD5, `warmInk` #763312, `orange` #FF6B35 | Peach microphone control with an orange outline while listening |
-| Correct answer | `successCard` #F4FBF7, `successBorder` #BDDDCF, `success` #16724B | Pale green feedback paired with a check or explicit answer state |
-| Missed answer | `cautionSoft` #FFF1DB, `caution` #8F480B | Warm feedback paired with the expected answer |
-| Structure | `border` #D9E0EB, `progressTrack` #E1E5F1 | Dividers, outlines, and progress tracks |
-| Destructive actions and errors | `danger` #B42318 | Destructive controls and actionable system errors |
+| Canvas and controls | `background` #F8F6EF, `surface` #FFFDF8 | Warm ivory for screen backgrounds and pale paper for fields and grouped controls |
+| Study card | `card` #FFFEF9 | Warm paper with a fine border and a soft shadow |
+| Text | `text` #222F29, `muted` #566459 | Main content first, then metadata and supporting copy |
+| Primary | `primary` #315745, `primaryDark` #234534, `primarySoft` #E0EADC | Forest green for primary actions, deep green for action text and sage for selection |
+| Recording | `peach` #F7E3CF, `warmInk` #763312, `orange` #C85C34 | Peach microphone control with an orange outline while listening |
+| Correct answer | `successCard` #E4F3E4, `successBorder` #A5C9AE, `success` #216440 | Pale green feedback paired with a check or explicit answer state |
+| Missed answer | `cautionSoft` #F8E8D5, `caution` #874311 | Warm feedback paired with the expected answer |
+| Structure | `border` #D9DDD1, `progressTrack` #E3E6DB | Dividers, outlines, and progress tracks |
+| Destructive actions and errors | `danger` #A33829 | Destructive controls and actionable system errors |
 
 Use borders and spacing to group content. Reserve shadows for surfaces that need a sense of depth, especially the study card. Reinforce status colors with text, icons, or shape.
 
@@ -29,12 +29,18 @@ Use borders and spacing to group content. Reserve shadows for surfaces that need
 
 - Use the native system font with script fallback. Base sizes are 32 pt for screen titles and study prompts, 36 pt for revealed words, 20 pt for section headings, 16 pt for body text and controls, and 14 pt for supporting copy.
 - Support Dynamic Type. Let study words, deck names, and review ratings wrap. When compact folder tabs truncate, show the full name in the picker.
-- Center the main content with 24 pt side insets and use the shared spacing scale between elements. Keep actions above the safe area and account for the keyboard on screens with text input.
-- Use 14 pt corners for buttons and fields, 23 pt corners for study cards and covers, and circular controls for microphone and playback. Give icon actions a touch target of at least 44 × 44 pt.
+- Center the main content with 20 pt side insets and use the shared spacing scale between elements. Keep actions above the safe area and account for the keyboard on screens with text input.
+- Use 14 pt corners for buttons, 12 pt for fields and 20 pt corners for study cards and covers, and circular controls for microphone and playback. Give icon actions a touch target of at least 44 × 44 pt.
 
 ## Component and interaction patterns
 
 ### Navigation and collections
+
+Use eight paper and ink pairs for deck covers. Offer sage, terracotta, misty blue, lavender, sand, dusty rose, olive and linen. Preselect a color for new decks, mark the selected swatch with a check and let learners change it when editing. Store the palette key with the deck. For older decks derive the original color family from the deck ID. Repeat its language glyph on the spine-sized stamp and the full cover, where thin concentric lines frame the glyph. The color identifies the deck independently of its review status.
+
+Show due decks in a circular horizontal fan above the library. Center a narrow cover between two visible neighbors and offset two paper layers beneath it. A single deck stays centered without scrolling. Tapping a cover starts spaced repetition. The list below opens deck details. Hide the fan in selection mode and when nothing is due. With up to three decks and no pending reviews, show full covers in the list. Use compact rows in larger collections.
+
+Use flat folder silhouettes above the fan. A short tab and a rounded body share one fill. Reserve layered paper and shadows for the decks. Keep the row level. On selection, move the active folder down 4 pt and transition to forest green over 170 ms. Center it within the scroll range. With Reduce Motion, change the color instantly and keep all folders level. Group selection and the folder picker next to the list heading or folder actions. Keep Settings beside the wordmark. Use the iOS text prompt to create or rename a folder.
 
 Use native navigation and contextual menus for back and secondary actions. Keep deck rows easy to scan with the name and metadata grouped on the left and the due count aligned to the right. When multi-select is active, replace the row menu with a checkbox and keep the rest of the row in place. Show the selection count and batch actions together. Leave enough scroll space for the last row to clear floating controls.
 
@@ -42,9 +48,11 @@ On a deck screen, give the deck name and language a clear identity in the cover.
 
 ### Buttons, forms, and imports
 
-Use filled cobalt buttons for the primary action, outlined buttons for alternatives, and text buttons for lightweight or contextual actions. Label controls with the action they perform and give icon-only controls an accessible name.
+Use filled forest green buttons for the primary action, outlined buttons for alternatives, and text buttons for lightweight or contextual actions. Label controls with the action they perform and give icon-only controls an accessible name.
 
-Keep editable fields visually distinct from source material and feedback. In an import, show what is selected and ready to save before writing it to the deck. Preserve unfinished entries during partial saves. When an operation fails, describe the outcome and show the next available action nearby.
+Present deck and word editors in a sheet above the current list. Keep Cancel in the header and the save action after the fields. Confirm before discarding changes. Use a consistent selection field with a native menu for short lists and searchable language lists for larger choices.
+
+Keep editable fields visually distinct from source material and feedback. In an import, show what is selected and ready to save before writing it to the deck. Preserve unfinished entries during partial saves. When all drafts are saved, show the import summary in the deck. When an operation fails, describe the outcome and show the next available action nearby.
 
 ### Study and feedback
 
@@ -56,7 +64,7 @@ Present spaced-repetition ratings with equal visual weight and their actual inte
 
 ### Motion
 
-Use motion to explain a change of state. The study card flips in 240 ms, and a correct answer gets a subtle 460 ms scale response. Keep transitions brief and respect the system Reduce Motion setting.
+Use motion to explain a change of state. Let adjacent covers tilt with horizontal scrolling and keep them still with Reduce Motion. The study card flips in 240 ms, and a correct answer gets a subtle 460 ms scale response. Keep transitions brief and respect the system Reduce Motion setting.
 
 ## Implementation
 

@@ -68,7 +68,7 @@ const styles = StyleSheet.create({
   answerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
   stackedPlayback: { flexDirection: 'column', alignItems: 'center', gap: spacing.xs },
   answer: { color: colors.text, fontSize: fontSize.display, fontWeight: '800', flexShrink: 1, textAlign: 'center' },
-  button: { width: 44, height: 44, borderRadius: radius.round, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
+  button: { width: 44, height: 44, borderRadius: radius.round, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
   playing: { backgroundColor: colors.peach },
   pressed: { opacity: 0.7 },
   error: { color: colors.danger, marginTop: 8, lineHeight: 20 },

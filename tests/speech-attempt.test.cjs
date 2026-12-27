@@ -175,3 +175,17 @@ test('live acceptance waits for a complete exact phrase in the primary transcrip
   assert.equal(matches('morning everyone'), true);
   assert.equal(exactSpeechMatch(['밥'], 'ko')('김밥'), false);
 });
+
+test('microphone level follows loudness and settles back to silence', () => {
+  const attempt = new AudioAttempt(true, true);
+  attempt.push(pcm(50, 60));
+  assert.equal(attempt.level, 0);
+  attempt.push(pcm(50, 500));
+  const quiet = attempt.level;
+  attempt.push(pcm(50, 3000));
+  assert.ok(quiet > 0 && quiet < attempt.level && attempt.level < 1);
+  attempt.push(pcm(50, 32767));
+  assert.equal(attempt.level, 1);
+  attempt.push(pcm(50));
+  assert.equal(attempt.level, 0);
+});

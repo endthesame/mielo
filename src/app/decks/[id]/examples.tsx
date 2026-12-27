@@ -2,7 +2,8 @@ import { useTranslation } from '../../../i18n/use-translation';
 import { useState } from 'react';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
-import { Text } from 'react-native';
+import Button from '../../../components/Button';
+import { Platform, Text } from 'react-native';
 import SuggestionsScreen from '../../../korean-examples/suggestions-screen';
 import { supportsKoreanExamples } from '../../../korean-examples/suggestions';
 import { useDeck } from '../../../navigation/use-deck';
@@ -16,16 +17,20 @@ export default function DeckExamplesRoute() {
   const [busy, setBusy] = useState(false);
   usePreventRemove(busy, () => {});
 
-  if (!deck || !supportsKoreanExamples(deck)) return <Text style={{ padding: spacing.screen }}>
-    {loading ? t("Loading deck…") : error ? t("Couldn’t load the deck.") : t("Example suggestions are unavailable for this deck.")}
-  </Text>;
+  function close() {
+    if (router.canGoBack()) router.back();
+    else if (deck) router.replace({ pathname: '/decks/[id]', params: { id: deck.id } });
+    else router.replace('/decks');
+  }
 
   return <>
-    <Stack.Screen options={{ gestureEnabled: !busy, headerBackVisible: !busy }} />
-    <SuggestionsScreen key={JSON.stringify([deck.id, deck.targetLanguage, deck.translationLanguage])}
-      deck={deck} onBusyChange={setBusy} onOpenSettings={() => router.replace('/settings')} onClose={() => {
-      if (router.canGoBack()) router.back();
-      else router.replace({ pathname: '/decks/[id]', params: { id: deck.id } });
+    <Stack.Screen options={{
+      gestureEnabled: !busy, headerBackVisible: !busy && Platform.OS !== 'ios',
+      headerRight: Platform.OS === 'ios' ? () => <Button title={t("Close")} variant="text" disabled={busy} onPress={close} /> : undefined,
     }} />
+    {!deck || !supportsKoreanExamples(deck) ? <Text style={{ padding: spacing.screen }}>
+      {loading ? t("Loading deck…") : error ? t("Couldn’t load the deck.") : t("Example suggestions are unavailable for this deck.")}
+    </Text> : <SuggestionsScreen key={JSON.stringify([deck.id, deck.targetLanguage, deck.translationLanguage])}
+      deck={deck} onBusyChange={setBusy} onOpenSettings={() => router.replace('/settings')} onClose={close} />}
   </>;
 }

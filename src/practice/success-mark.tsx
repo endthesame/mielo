@@ -18,7 +18,7 @@ export default function SuccessMark({ animate = true, large = false, onCardBack 
   return <Animated.View entering={animate ? entrance : undefined} style={[styles.mark, large && styles.large]}
     accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
     <View style={[styles.check, large && styles.largeCheck]} />
-    {large && <><View style={[styles.stroke, styles.blue]} /><View style={[styles.stroke, styles.orange]} /></>}
+    {large && <><View style={[styles.stroke, styles.accent]} /><View style={[styles.stroke, styles.orange]} /></>}
   </Animated.View>;
 }
 
@@ -29,6 +29,6 @@ const styles = StyleSheet.create({
     borderColor: colors.success, transform: [{ rotate: '-45deg' }], marginTop: -3 },
   largeCheck: { width: 18, height: 9, borderBottomWidth: 3, borderLeftWidth: 3 },
   stroke: { position: 'absolute', width: 3, height: 9, borderRadius: 2 },
-  blue: { backgroundColor: colors.primary, top: 4, right: -3, transform: [{ rotate: '25deg' }] },
+  accent: { backgroundColor: colors.primary, top: 4, right: -3, transform: [{ rotate: '25deg' }] },
   orange: { backgroundColor: colors.orange, top: 13, right: -8, transform: [{ rotate: '60deg' }] },
 });

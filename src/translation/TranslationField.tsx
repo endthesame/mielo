@@ -26,7 +26,7 @@ export default function TranslationField({ action, feedback, style, value, ...in
 
 const styles = StyleSheet.create({
   withAction: { paddingRight: 48, minHeight: 44 },
-  action: { position: 'absolute', top: 1, right: 1, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  action: { position: 'absolute', top: 0, bottom: 0, right: 1, width: 44, alignItems: 'center', justifyContent: 'center' },
   dimmed: { opacity: 0.45 },
   feedback: { color: colors.muted, fontSize: fontSize.caption, marginBottom: spacing.sm },
 });

@@ -2,7 +2,7 @@ import { t } from '../i18n/messages';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import { Directory, File, Paths } from 'expo-file-system';
 
-const DATABASE_VERSION = 10;
+const DATABASE_VERSION = 11;
 
 async function migrate(db: SQLiteDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = ON');
@@ -163,6 +163,12 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
         ALTER TABLE decks ADD COLUMN folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL;
         CREATE INDEX decks_folder_idx ON decks(folder_id, deleted_at);
         PRAGMA user_version = 10;
+      `);
+    }
+    if (version < 11) {
+      await transaction.execAsync(`
+        ALTER TABLE decks ADD COLUMN color TEXT;
+        PRAGMA user_version = 11;
       `);
     }
   });

@@ -1,5 +1,6 @@
+import PaperFan from '../../../components/PaperFan';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Image, Linking, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Host, Icon } from '@expo/ui';
 import * as ImagePicker from 'expo-image-picker';
@@ -150,9 +151,7 @@ export default function PhotoImport({ deckName, topActions, onClose, onResult, d
           <Text style={layout.hint}>{t("No text found. Select one column or take a closer photo.")}</Text>
         </View>}
       </> : <>
-        <Image source={require('../../../../assets/photo-import-illustration.png')}
-          style={[styles.illustration, { height: height < 750 || fontScale >= 1.4 ? 88 : 136 }]}
-          resizeMode="cover" accessible={false} />
+        {height >= 700 && fontScale < 1.5 && <PaperFan />}
         <Text accessibilityRole="header" style={layout.title}>{t("Words from a photo")}</Text>
         <Text style={layout.hint}>{t("Photograph a Korean textbook page or choose an existing photo.")}</Text>
         <View style={styles.deck}>
@@ -196,7 +195,6 @@ export default function PhotoImport({ deckName, topActions, onClose, onResult, d
 }
 
 const styles = StyleSheet.create({
-  illustration: { width: '100%', backgroundColor: colors.softBlue, borderRadius: radius.input },
   deck: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, padding: spacing.sm,
     borderWidth: 1, borderColor: colors.border, borderRadius: radius.input, backgroundColor: colors.surface },
   deckName: { flex: 1, color: colors.text, fontSize: fontSize.caption, fontWeight: '700' },

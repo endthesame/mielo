@@ -11,6 +11,7 @@ import Examples, { type ExampleDraft } from './Examples';
 import WordImage from '../media/WordImage';
 import ImportWords from './import/ImportWords';
 import { colors, spacing, radius, fontSize } from '../theme';
+import { EditorSheet } from '../components/Sheet';
 import Button from '../components/Button';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import type { ReviewMode } from '../review/review';
@@ -49,10 +50,14 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
   const [importNotice, setImportNotice] = useState("");
   const [importDraft, setImportDraft] = useState(false);
   const [due, setDue] = useState<number | null>();
+  useEffect(() => {
+    if (!importNotice) return;
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [importNotice]);
   const wordsOffset = useRef(0);
   const [wordsOpen, setWordsOpen] = useState(false);
   const [searchPending, setSearchPending] = useState(false);
-  const showWords = wordsOpen || formOpen || items.length === 0;
+  const showWords = wordsOpen || items.length === 0;
   useEffect(() => {
     if (!searchPending || !showWords) return;
     const frame = requestAnimationFrame(() => {
@@ -80,17 +85,27 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const savingRef = useRef(false);
-  const hasDraft = formOpen && [text, translation, reading, note, alternatives].some((value) => value.trim() !== '');
-  usePreventRemove(importOpen || saving || hasDraft, ({ repeat }) => {
-    if (saving || importBusy) return;
-    if (importOpen) { closeImport(); return; }
-    Alert.alert(t("Close editor?"), t("Unsaved changes will be lost."), [
-      { text: t("Keep editing"), style: 'cancel' },
-      { text: t("Close"), style: 'destructive', onPress: repeat },
-    ]);
+  const original = editingId ? items.find(item => item.id === editingId) : undefined;
+  const hasDraft = formOpen && (text !== (original?.text ?? '') || translation !== (original?.translation ?? '') ||
+    reading !== (original?.reading ?? '') || note !== (original?.meaningNote ?? '') ||
+    alternatives !== (original?.acceptedAnswers.join('\n') ?? ''));
+  usePreventRemove(importOpen || saving || formOpen, () => {
+    if (importOpen && !importBusy) closeImport();
   });
 
+  function closeEditor() {
+    setText(''); setTranslation(''); setReading(''); setNote(''); setAlternatives('');
+    setEditingId(null); setFormOpen(false); setError(null);
+  }
+
+  function addWord() {
+    Keyboard.dismiss();
+    setError(null);
+    setFormOpen(true);
+  }
+
   function openImport() {
+    Keyboard.dismiss();
     setImportNotice("");
     setImportOpen(true);
   }
@@ -130,8 +145,8 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
       const input = { text, translation, reading, meaningNote: note, acceptedAnswers: alternatives.split('\n').map((value) => value.trim()).filter(Boolean) };
       const item = editingId ? await repository.update(editingId, input) : await repository.create({ deckId: deck.id, ...input });
       setItems((current) => editingId ? current.map((previous) => previous.id === item.id ? item : previous) : [...current, item]);
-      setText(''); setTranslation(''); setReading(''); setNote(''); setAlternatives('');
-      setEditingId(null); setFormOpen(false); setWordsOpen(true);
+      closeEditor();
+      setWordsOpen(true);
     } catch (err) {
       console.error('Failed to save vocabulary:', err);
       setError(t("Couldn’t save the word. Try again."));
@@ -143,7 +158,7 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
 
   function edit(item: VocabularyItem) {
     setEditingId(item.id); setFormOpen(true); setWordsOpen(true);
-    scrollToWords();
+    Keyboard.dismiss();
     setText(item.text); setTranslation(item.translation); setReading(item.reading ?? ''); setNote(item.meaningNote ?? '');
     setAlternatives(item.acceptedAnswers.join('\n'));
     setError(null);
@@ -185,27 +200,27 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
     <>
     <Stack.Screen options={{
       title: importOpen ? t("Import words") : t("Deck"), gestureEnabled: !importOpen && !saving, headerBackVisible: !importBusy && !saving,
-      headerRight: importOpen || formOpen ? undefined : () => <View style={styles.toolbar}>
+      headerRight: importOpen || loading || loadError ? undefined : () =>
+        <View key={items.length ? 'search-add' : 'add'} style={[styles.toolbar, { width: items.length ? 88 : 44 }]}>
         {items.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel={t("Search words")}
           style={({ pressed }) => [styles.search, pressed && styles.pressed]}
           onPress={() => { setWordsOpen(true); setSearchPending(true); scrollToWords(); }}><LibraryIcon name="magnifyingglass" size={19} /></Pressable>}
-        <LibraryMenu label={t("Add")} icon="plus" disabled={loading || saving || loadError}
+        <LibraryMenu label={t("Add")} icon="plus" disabled={saving}
         actions={[
-          { label: t("Add word"), run: () => { setFormOpen(true); setWordsOpen(true); scrollToWords(); } },
+          { label: t("Add word"), run: addWord },
           { label: t("Import words"), run: openImport },
           ...(onFindExamples && items.length ? [{ label: t("Find examples"), run: onFindExamples }] : []),
         ]} /></View>,
     }} />
     <View style={{ flex: 1, display: importOpen ? 'none' : 'flex' }}>
-    {translationField.job && <appleTranslation.Task job={translationField.job} onUpdate={translationField.update} />}
     <FlatList ref={listRef} data={showWords ? visibleItems : []} keyExtractor={(item) => item.id} contentContainerStyle={styles.container}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets
       ListHeaderComponent={<View>
-      <DeckCover title={deck.name} languageCode={deck.targetLanguage}
+      <DeckCover deckId={deck.id} color={deck.color} title={deck.name} languageCode={deck.targetLanguage}
         wordCount={loading || loadError ? undefined : items.length} />
       {!!importNotice && <Text accessibilityLiveRegion="polite" style={styles.importNotice}>{importNotice}</Text>}
       {items.length > 0 && <View style={styles.reviewModes}>
-        <View style={[styles.startPanel, width >= 365 && fontScale < 1.4 && styles.inlineStart]}>
+        <View style={[styles.startPanel, width >= 410 && fontScale < 1.4 && styles.inlineStart]}>
           <View style={styles.startSummary}>
             <View style={styles.clock}><LibraryIcon name="clock" size={18} /></View>
             <View style={styles.startText}>
@@ -217,11 +232,12 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
         </View>
         <Text accessibilityRole="header" style={styles.label}>{t("Other modes")}</Text>
         <ModeRow title={t("Review all cards")} icon="rectangle.stack" onPress={() => onReview('practice')} disabled={saving} />
-        <QuizLaunchRow deckId={deck.id} onStart={onQuiz} disabled={saving} />
-        <ModeRow title={t("Fill in the blank")} icon="text.alignleft" onPress={onCloze} disabled={saving} />
+        <QuizLaunchRow deckId={deck.id} onStart={onQuiz} disabled={saving || items.length < 2} />
+        <ModeRow title={t("Fill in the blank")} icon="text.alignleft" onPress={onCloze} disabled={saving || items.length < 2} />
+        {items.length < 2 && <Text style={styles.hint}>{t("Multiple choice and fill-in-the-blank practice require at least two words.")}</Text>}
       </View>}
       <View onLayout={(event) => { wordsOffset.current = event.nativeEvent.layout.y; }}>
-        {items.length > 0 && !formOpen
+        {items.length > 0
           ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: wordsOpen }}
             onPress={() => {
               if (wordsOpen) {
@@ -238,29 +254,13 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
       </View>
       {showWords && <>
       {!loading && !loadError && items.length === 0 && <Text style={styles.hint}>{t("Add your first word or import a list to start reviewing.")}</Text>}
-      {!formOpen && <View style={styles.deckActions}>
-        <Button title={t("Add word")} variant={items.length ? 'secondary' : 'primary'} onPress={() => setFormOpen(true)} disabled={loading || saving || loadError} />
+      <View style={styles.deckActions}>
+        <Button title={t("Add word")} variant={items.length ? 'secondary' : 'primary'} onPress={addWord} disabled={loading || saving || loadError} />
         <View style={styles.wordTools}>
           <Button title={t("Import words")} variant="text" onPress={openImport} disabled={loading || saving || loadError} style={styles.toolButton} />
           {onFindExamples && items.length > 0 && <Button title={t("Find examples")} variant="text" onPress={onFindExamples} disabled={saving} style={styles.toolButton} />}
         </View>
-      </View>}
-      {formOpen && <View style={styles.form}><Text style={styles.label}>{editingId ? t("Edit word") : t("Add word")}</Text>
-      <Text style={styles.fieldLabel}>{t("Word *")}</Text><TextInput accessibilityLabel={t("Word or phrase, required")} style={styles.input} value={text}
-        onChangeText={value => { translationField.sourceChanged(); setText(value); }} editable={!saving} />
-      <Text style={styles.fieldLabel}>{t("Translation *")}</Text><TranslationField accessibilityLabel={t("Translation, required")}
-        style={styles.input} value={translation} onChangeText={setTranslation} editable={!saving}
-        feedback={translationField.feedback ? t(translationField.feedback) : undefined}
-        action={!editingId && translationField.available ? {
-          label: text.trim() ? t('Translate “{word}” into {language}', { word: text.trim(), language: translationTarget }) : t('Translate'),
-          busy: translationField.busy, disabled: saving || !text.trim(), run: () => { void translationField.start(text, translationTarget); },
-        } : undefined} />
-      <Text style={styles.fieldLabel}>{t("Reading")}</Text><TextInput accessibilityLabel={t("Reading")} style={styles.input} value={reading} onChangeText={setReading} editable={!saving} />
-      <Text style={styles.fieldLabel}>{t("Note")}</Text><TextInput accessibilityLabel={t("Note")} style={styles.input} value={note} onChangeText={setNote} editable={!saving} />
-      <Text style={styles.fieldLabel}>{t("Other accepted answers")}</Text><TextInput accessibilityLabel={t("Other accepted answers")} style={styles.input} placeholder={t("One per line")} value={alternatives} onChangeText={setAlternatives} editable={!saving} multiline />
-      {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
-      <Button title={saving ? t("Saving…") : editingId ? t("Save changes") : t("Add word")} onPress={createWord} disabled={loading || loadError} busy={saving} style={styles.mainButton} />
-      <Pressable style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={() => { setEditingId(null); setText(''); setTranslation(''); setReading(''); setNote(''); setAlternatives(''); setError(null); setFormOpen(false); }} disabled={saving}><Text style={styles.action}>{t("Cancel editing")}</Text></Pressable></View>}
+      </View>
       {error && !formOpen && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
       {items.length > 0 && <TextInput ref={search} accessibilityLabel={t("Search words")} style={styles.input} placeholder={t("Search words")} placeholderTextColor={colors.muted} value={query} onChangeText={setQuery} clearButtonMode="while-editing" />}
       </>}
@@ -288,9 +288,28 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
         </View>
       )} />
     </View>
+    {formOpen && <EditorSheet title={editingId ? t("Edit word") : t("Add word")}
+      busy={saving} dirty={hasDraft} onClose={closeEditor}>
+      {translationField.job && <appleTranslation.Task job={translationField.job} onUpdate={translationField.update} />}
+      <Text style={styles.fieldLabel}>{t("Word *")}</Text><TextInput accessibilityLabel={t("Word or phrase, required")} style={styles.input} value={text}
+        onChangeText={value => { translationField.sourceChanged(); setText(value); }} editable={!saving} />
+      <View style={styles.translationField}><Text style={styles.fieldLabel}>{t("Translation *")}</Text><TranslationField accessibilityLabel={t("Translation, required")}
+        style={[styles.input, { marginBottom: 0 }]} value={translation} onChangeText={setTranslation} editable={!saving}
+        feedback={translationField.feedback ? t(translationField.feedback) : undefined}
+        action={!editingId && translationField.available ? {
+          label: text.trim() ? t('Translate “{word}” into {language}', { word: text.trim(), language: translationTarget }) : t('Translate'),
+          busy: translationField.busy, disabled: saving || !text.trim(), run: () => { void translationField.start(text, translationTarget); },
+        } : undefined} /></View>
+      <Text style={styles.fieldLabel}>{t("Reading")}</Text><TextInput accessibilityLabel={t("Reading")} style={styles.input} value={reading} onChangeText={setReading} editable={!saving} />
+      <Text style={styles.fieldLabel}>{t("Note")}</Text><TextInput accessibilityLabel={t("Note")} style={styles.input} value={note} onChangeText={setNote} editable={!saving} />
+      <Text style={styles.fieldLabel}>{t("Other accepted answers")}</Text><TextInput accessibilityLabel={t("Other accepted answers")} style={styles.input} placeholderTextColor={colors.muted} placeholder={t("One per line")} value={alternatives} onChangeText={setAlternatives} editable={!saving} multiline />
+      {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
+      <Button title={saving ? t("Saving…") : editingId ? t("Save changes") : t("Add word")} onPress={createWord} disabled={loading || loadError} busy={saving} style={styles.mainButton} />
+    </EditorSheet>}
     {importOpen && <ImportWords deckId={deck.id} deckName={deck.name} targetLanguage={deck.targetLanguage}
       translationLanguage={deck.translationLanguage} existingWords={items.map((item) => item.text)} repository={repository}
-      onComplete={async () => { setItems(await repository.listByDeck(deck.id)); setWordsOpen(true); }} onPhotoComplete={message => {
+      onComplete={async () => { setItems(await repository.listByDeck(deck.id)); setWordsOpen(true); }} onFinish={message => {
+        setImportBusy(false);
         setImportDraft(false);
         setImportOpen(false);
         setImportNotice(message);
@@ -303,8 +322,7 @@ const styles = StyleSheet.create({
   container: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: spacing.screen },
   importNotice: { marginTop: spacing.sm, color: colors.success, fontSize: fontSize.body },
   reviewModes: { marginTop: spacing.md, marginBottom: spacing.sm },
-  startPanel: { padding: spacing.md, borderRadius: radius.button, backgroundColor: colors.surface,
-    borderWidth: 1, borderColor: colors.border, gap: spacing.sm },
+  startPanel: { paddingVertical: spacing.xs, gap: spacing.md },
   toolbar: { flexDirection: 'row', alignItems: 'center' },
   search: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.65 },
@@ -313,20 +331,20 @@ const styles = StyleSheet.create({
   startText: { flex: 1, gap: spacing.xxs },
   startTitle: { color: colors.text, fontSize: fontSize.body, fontWeight: '700' },
   startHint: { color: colors.muted, fontSize: fontSize.caption },
-  clock: { width: 38, height: 38, borderRadius: radius.round, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
+  clock: { width: 38, height: 38, borderRadius: radius.round, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
   deckActions: { gap: spacing.xs, marginBottom: spacing.xs },
   wordTools: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   toolButton: { paddingHorizontal: spacing.xs },
-  form: { backgroundColor: colors.surface, borderRadius: radius.card, padding: spacing.lg, marginBottom: 24 },
   wordsToggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm,
     minHeight: 48, marginVertical: spacing.xs, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   wordsTitle: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700', flexShrink: 1 },
-  label: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700', marginBottom: 12, marginTop: 12 }, fieldLabel: { color: colors.muted, fontSize: 14, fontWeight: '600', marginBottom: 6 },
-  input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.input, padding: 14, marginBottom: 14, fontSize: fontSize.body, color: colors.text },
+  label: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700', marginBottom: 4, marginTop: 20 }, fieldLabel: { color: colors.muted, fontSize: 14, fontWeight: '600', marginBottom: 6 },
+  input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.input, minHeight: 48, padding: spacing.sm, marginBottom: spacing.md, fontSize: fontSize.body, color: colors.text },
+  translationField: { marginBottom: spacing.md },
   mainButton: { marginTop: spacing.sm },
   error: { color: colors.danger, marginBottom: 12 },
   errorAction: { color: colors.danger },
   hint: { color: colors.muted, marginVertical: 6, lineHeight: 20 }, word: { paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   translation: { color: colors.muted, fontSize: fontSize.caption, marginTop: spacing.xxs },
-  wordText: { fontSize: fontSize.body, color: colors.text, fontWeight: '600' }, actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 20, marginTop: 10 }, action: { color: colors.primaryDark, fontWeight: '600', paddingVertical: 8 },
+  wordText: { fontSize: fontSize.body, color: colors.text, fontWeight: '600' }, actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md, rowGap: spacing.xxs, marginTop: spacing.xxs }, action: { color: colors.primaryDark, fontWeight: '600', paddingVertical: 8 },
 });

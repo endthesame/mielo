@@ -31,7 +31,7 @@ export default function PhraseProgress({ parts, confirmed, listening }: {
 const styles = StyleSheet.create({
   parts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.xs, marginTop: spacing.xs },
   slot: { width: 92, minHeight: 44, maxWidth: '100%', flexShrink: 1, borderRadius: radius.input, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.muted, borderStyle: 'dashed', paddingVertical: 5, paddingHorizontal: spacing.xs, alignItems: 'center', justifyContent: 'center' },
-  filled: { backgroundColor: colors.softBlue, borderColor: colors.softBlue, borderStyle: 'solid' },
+  filled: { backgroundColor: colors.primarySoft, borderColor: colors.primarySoft, borderStyle: 'solid' },
   word: { textAlign: 'center', color: colors.primaryDark, fontSize: fontSize.body, fontWeight: '600' },
   dash: { height: 2, width: 12, backgroundColor: colors.muted, borderRadius: 1 },
 });

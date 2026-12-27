@@ -1,6 +1,9 @@
+import type { DeckColor } from './deck-palette';
+
 export type Deck = {
   id: string;
   name: string;
+  color?: DeckColor | null;
   targetLanguage: string;
   translationLanguage: string;
   folderId: string | null;
@@ -10,6 +13,7 @@ export type Deck = {
 
 export type NewDeck = {
   name: string;
+  color?: DeckColor | null;
   targetLanguage: string;
   translationLanguage: string;
   folderId?: string | null;

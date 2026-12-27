@@ -67,7 +67,7 @@ export default function QuizDirectionMenu({ value, onChange, disabled, allowsMod
 }
 
 const styles = StyleSheet.create({
-  menu: { minHeight: 48, flex: 1 },
+  menu: { minHeight: 48, width: '100%' },
   inlineMenu: { maxWidth: '100%', minHeight: 44 },
   inlineTrigger: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.xxs },
   trigger: {

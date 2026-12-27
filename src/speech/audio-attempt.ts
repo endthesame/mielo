@@ -7,6 +7,7 @@ export class AudioAttempt {
   private firstSpeech = false;
   private silence = 0;
   private noise = 60;
+  private inputLevel = 0;
   private speechSamples = 0;
 
   constructor(private readonly phrase: boolean, private readonly autoStop: boolean) {}
@@ -22,7 +23,10 @@ export class AudioAttempt {
     let energy = 0;
     for (const sample of chunk) energy += sample * sample;
     const rms = Math.sqrt(energy / length);
-    if (rms > Math.max(140, this.noise * 2.8)) {
+    const threshold = Math.max(140, this.noise * 2.8);
+    // Logarithmic display range above the noise floor, independent of grading.
+    this.inputLevel = Math.min(1, Math.log10(1 + Math.max(0, rms - threshold) / 100) / 2);
+    if (rms > threshold) {
       this.firstSpeech = true;
       this.speechSamples += length;
       this.silence = 0;
@@ -41,7 +45,7 @@ export class AudioAttempt {
   }
 
   get level(): number {
-    return this.firstSpeech && this.silence < sampleRate * 0.15 ? 1 : 0;
+    return this.inputLevel;
   }
 
   pcm(): ArrayBuffer {

@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
   missingWord: { color: colors.text, textDecorationLine: 'underline', textDecorationStyle: 'dotted' },
   extraWord: { color: colors.caution, textDecorationLine: 'underline' },
   miss: { color: colors.danger },
-  play: { width: 44, height: 44, borderRadius: radius.round, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
+  play: { width: 44, height: 44, borderRadius: radius.round, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
   playing: { backgroundColor: colors.peach },
   pressed: { opacity: 0.7 },
 });

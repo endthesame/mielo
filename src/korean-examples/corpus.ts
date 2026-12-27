@@ -1,4 +1,3 @@
-import { t } from '../i18n/messages';
 import { Directory, File, Paths } from 'expo-file-system';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
@@ -44,7 +43,7 @@ async function readCorpus<T>(file: File, action: (db: SQLiteDatabase, revision: 
 export function getCorpusInfo() {
   const installed = installedCorpus();
   if (!installed.exists) return Promise.resolve(null);
-  return withCorpus(async (_, revision) => ({ revision, size: installed.size }));
+  return withCorpus(async (_, revision) => ({ revision }));
 }
 
 export async function installCorpus(onProgress: (percent: number | null) => void) {
@@ -96,5 +95,3 @@ export function deleteCorpus() {
   const installed = installedCorpus();
   if (installed.exists) installed.delete();
 }
-
-export const formatMegabytes = (bytes: number) => t("{size} MB", { size: Math.ceil(bytes / 1_000_000) });

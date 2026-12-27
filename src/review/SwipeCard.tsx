@@ -65,6 +65,8 @@ export default function SwipeCard({ cue, image, revealed, answer, language, read
     };
   });
   return <View>
+    <View pointerEvents="none" style={[styles.sheet, styles.bottom]} />
+    <View pointerEvents="none" style={styles.sheet} />
     <GestureDetector gesture={pan}><Animated.View style={[styles.frame, movement]}>
       <Animated.View style={[styles.face, revealed && styles.outgoing, front]}
         pointerEvents={revealed ? 'none' : 'auto'} accessibilityElementsHidden={revealed}
@@ -103,13 +105,16 @@ export default function SwipeCard({ cue, image, revealed, answer, language, read
   </View>;
 }
 const styles = StyleSheet.create({
-  frame: { marginVertical: spacing.sm },
+  frame: { marginTop: spacing.lg, marginBottom: 26 },
+  sheet: { position: 'absolute', bottom: 21, height: 42, left: 6, right: 6, borderRadius: studyCard.borderRadius,
+    backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
+  bottom: { bottom: 16, left: 13, right: 13, backgroundColor: colors.primarySoft },
   face: { ...studyCard, backfaceVisibility: 'hidden' },
   outgoing: { position: 'absolute', top: 0, left: 0, right: 0 },
   content: { minHeight: 285, padding: spacing.lg, justifyContent: 'center', alignItems: 'center', gap: spacing.xs },
   prompt: { width: '100%', alignItems: 'center', gap: spacing.sm },
   label: { color: colors.muted, fontSize: fontSize.caption, fontWeight: '600', textAlign: 'center' },
-  cue: { color: colors.text, fontSize: fontSize.title, fontWeight: '800', letterSpacing: -0.75, textAlign: 'center' },
+  cue: { color: colors.text, fontSize: fontSize.title, fontWeight: '700', letterSpacing: -0.75, textAlign: 'center' },
   detail: { color: colors.muted, fontSize: fontSize.caption, textAlign: 'center' },
   example: { marginTop: spacing.sm },
   image: { width: '100%', height: 150 },

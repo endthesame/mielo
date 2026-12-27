@@ -10,6 +10,8 @@ import { cleanWhisperTranscript } from './whisper-transcript';
 const MODEL_URL = process.env.EXPO_PUBLIC_WHISPER_MODEL_URL;
 const MODEL_SHA256 = process.env.EXPO_PUBLIC_WHISPER_MODEL_SHA256 ?? '';
 const MODEL_SIZE = Number(process.env.EXPO_PUBLIC_WHISPER_MODEL_SIZE);
+export const whisperDownloadSize = MODEL_URL?.startsWith('https://') && Number.isSafeInteger(MODEL_SIZE)
+  && MODEL_SIZE > 0 && /^[a-f0-9]{64}$/u.test(MODEL_SHA256) ? MODEL_SIZE : null;
 const integrity = createModelIntegrity(MODEL_SIZE, MODEL_SHA256);
 
 function whisperLanguage(language: SpeechLanguage): string {
@@ -35,7 +37,7 @@ async function verifyOrDownload(onStatus: (message: string) => void, signal?: Ab
 
   onStatus(t("Checking model…"));
   if (await integrity.verify(model)) return model;
-  if (!MODEL_URL?.startsWith('https://') || !Number.isSafeInteger(MODEL_SIZE) || MODEL_SIZE <= 0 || !/^[a-f0-9]{64}$/u.test(MODEL_SHA256)) throw new Error(t("Model download is unavailable in this build."));
+  if (!MODEL_URL || !whisperDownloadSize) throw new Error(t("Model download is unavailable in this build."));
   integrity.clear();
   if (model.exists) model.delete();
   if (temporary.exists) temporary.delete();
@@ -72,9 +74,11 @@ export async function prepareWhisperModel(onStatus: (message: string) => void, s
   await getModel(onStatus, signal);
 }
 
-export function isWhisperModelDownloaded(): boolean {
+export function getWhisperModelInfo() {
   const model = new File(Paths.document, 'ggml-tiny.bin');
-  return model.exists && model.size === MODEL_SIZE;
+  if (!model.exists) return null;
+  const size = model.size;
+  return { complete: size > 0 && size === MODEL_SIZE };
 }
 
 export function deleteWhisperModel(): void {
@@ -94,7 +98,7 @@ function decodeOptions(request: SpeechRequest) {
 export const whisperEngine: SpeechEngine = {
   async checkAvailability(language) {
     if (!whisperTinyMultilingual.supportedLanguages.includes(language)) return 'unsupported';
-    return isWhisperModelDownloaded() ? 'ready' : 'download';
+    return getWhisperModelInfo()?.complete ? 'ready' : 'download';
   },
   async transcribe(uri, request, onStatus) {
     const options = decodeOptions(request);

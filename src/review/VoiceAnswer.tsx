@@ -11,19 +11,19 @@ import { speechEngines } from '../speech';
 import { t as message } from '../i18n/messages';
 import type { LiveSpeechSession } from '../speech/speech-engine';
 import type { SpeechSettings } from '../speech/speech-settings';
-import { colors, spacing } from '../theme';
+import { useSharedValue } from 'react-native-reanimated';
+import VoiceWave, { WaveHistory } from './VoiceWave';
+import { colors, fontSize, spacing } from '../theme';
 import Button from '../components/Button';
 
 type Props = {
   children: ReactNode;
-  transcript?: string;
   language: string;
   phrase: boolean;
   hints: () => Promise<readonly string[]>;
   settings: SpeechSettings;
   targets: readonly (string | null)[];
   parts: readonly SpeechPart[];
-  onPartial: (text: string) => void;
   onProgress: (confirmed: readonly number[]) => void;
   onActivity: (active: boolean) => void;
   onResult: (grade: SpeechGrade, audio: ArrayBuffer) => void;
@@ -32,6 +32,8 @@ type Props = {
 
 type Attempt = {
   audio: AudioAttempt;
+  segments: Map<number, string>;
+  wave: WaveHistory;
   answer: SpokenAnswerAttempt;
   session?: LiveSpeechSession;
   ending: boolean;
@@ -45,7 +47,7 @@ type Phase = 'idle' | 'preparing' | 'listening' | 'finishing';
 // A new card can mount while the previous attempt is releasing the audio session.
 let audioCleanup = Promise.resolve();
 
-export default function VoiceAnswer({ children, transcript, language, phrase, hints, settings, targets, parts, onPartial, onProgress, onActivity, onResult, onSettings }: Props) {
+export default function VoiceAnswer({ children, language, phrase, hints, settings, targets, parts, onProgress, onActivity, onResult, onSettings }: Props) {
   const t = useTranslation();
   const [phase, setPhase] = useState<Phase>('idle');
   const attempting = phase !== 'idle';
@@ -54,7 +56,8 @@ export default function VoiceAnswer({ children, transcript, language, phrase, hi
   const [offerSettings, setOfferSettings] = useState(false);
   const [installable, setInstallable] = useState(false);
   const [installing, setInstalling] = useState(false);
-  const [speaking, setSpeaking] = useState(false);
+  const [transcript, setTranscript] = useState('');
+  const levels = useSharedValue<number[]>([]);
   const active = useRef<Attempt | null>(null);
   const installation = useRef<symbol | null>(null);
   useLayoutEffect(() => () => { installation.current = null; }, []);
@@ -68,7 +71,8 @@ export default function VoiceAnswer({ children, transcript, language, phrase, hi
         return;
       }
       const done = current.audio.push(buffer.data, current.answer.hasWordProgress);
-      setSpeaking(Boolean(current.audio.level));
+      const history = current.wave.push(current.audio.level, buffer.data.byteLength / 2, buffer.sampleRate);
+      if (history) levels.value = history;
       current.session.pushAudio(buffer.data);
       if (done) void finalize(current);
     },
@@ -112,7 +116,7 @@ export default function VoiceAnswer({ children, transcript, language, phrase, hi
         cancel();
         setPhase('idle');
         setStatus(message("Listening stopped."));
-        onPartial('');
+        setTranscript('');
         onProgress([]);
       }
     });
@@ -124,7 +128,7 @@ export default function VoiceAnswer({ children, transcript, language, phrase, hi
     cancel();
     setOfferSettings(true);
     setPhase('idle');
-    onPartial('');
+    setTranscript('');
     onProgress([]);
     setStatus(error instanceof Error ? error.message : t("Couldn’t recognize speech. Try again or type your answer."));
   }
@@ -150,7 +154,7 @@ export default function VoiceAnswer({ children, transcript, language, phrase, hi
       if (grade) onResult(grade, audio);
       else {
         setStatus(t("No speech detected."));
-        onPartial('');
+        setTranscript('');
         onProgress([]);
       }
     } catch (error) { fail(current, error); }
@@ -181,15 +185,16 @@ export default function VoiceAnswer({ children, transcript, language, phrase, hi
   async function start() {
     if (active.current || AppState.currentState !== 'active') return;
     const current: Attempt = {
+      segments: new Map(), wave: new WaveHistory(),
       audio: new AudioAttempt(phrase, settings.autoStop),
       answer: new SpokenAnswerAttempt(parts, targets, language),
       ending: false,
       cancellation: new AbortController(),
     };
     active.current = current;
-    onPartial('');
+    setTranscript('');
     onProgress([]);
-    setSpeaking(false);
+    levels.value = [];
     setInstallable(false);
     setOfferSettings(false);
     setPhase('preparing');
@@ -226,7 +231,10 @@ export default function VoiceAnswer({ children, transcript, language, phrase, hi
           if (!current.audio.hasSpeech) return;
           const { confirmed, grade } = current.answer.observe(update);
           if (current.answer.tracksWords) onProgress(confirmed);
-          else onPartial(update.text);
+          if (update.text.trim()) {
+            current.segments.set(update.segment, update.text.trim());
+            setTranscript([...current.segments.values()].join(' '));
+          }
           if (grade) void finalize(current, grade);
         },
         (error) => fail(current, error),
@@ -247,18 +255,22 @@ export default function VoiceAnswer({ children, transcript, language, phrase, hi
   return <View style={styles.container}>
     <View style={[styles.row, phase !== 'idle' && styles.centered]}>
     {phase === 'idle' ? children : null}
+    {phase === 'listening' && <VoiceWave levels={levels} left />}
     <Pressable disabled={installing || phase === 'finishing'} onPress={() => {
       if (phase === 'idle') void start();
       else if (phase === 'preparing') { cancel(); setPhase('idle'); setStatus(''); }
       else if (active.current) void finalize(active.current);
-    }} style={({ pressed }) => [styles.button, phase === 'listening' && styles.active, speaking && phase === 'listening' && styles.speaking, pressed && styles.pressed]}
+    }} style={({ pressed }) => [styles.button, phase === 'listening' && styles.active, pressed && styles.pressed]}
       accessibilityRole="button" accessibilityLabel={phase === 'idle' ? t("Start voice input") : t("Stop voice input")}
       accessibilityState={{ busy: phase === 'preparing' || phase === 'finishing', disabled: installing || phase === 'finishing', selected: phase === 'listening' }}>
       <Host matchContents pointerEvents="none"><Icon name={phase === 'idle' ? 'mic' : 'mic.fill'} size={22} color={colors.warmInk} /></Host>
     </Pressable>
+    {phase === 'listening' && <VoiceWave levels={levels} />}
     </View>
-    {status ? <Text style={styles.status} accessibilityLiveRegion="polite">{status}</Text> : null}
-    {transcript ? <Text style={styles.status}>{transcript}</Text> : null}
+    {phase === 'listening' && transcript
+      ? <Text style={styles.transcript} numberOfLines={2} ellipsizeMode="head"
+          accessibilityLabel={t("Heard: {value}", { value: transcript })}>{transcript}</Text>
+      : status ? <Text style={styles.status} accessibilityLiveRegion="polite">{status}</Text> : null}
     {installable && <Button title={t("Download language pack")} variant="text" disabled={installing} onPress={() => void installLanguage()} />}
     {offerSettings && !installing && <Button title={t("Voice settings")} variant="text" onPress={onSettings} />}
   </View>;
@@ -270,7 +282,7 @@ const styles = StyleSheet.create({
   centered: { justifyContent: 'center' },
   button: { backgroundColor: colors.peach, width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
   active: { borderColor: colors.orange },
-  speaking: { borderColor: colors.orange },
+  transcript: { color: colors.text, textAlign: 'center', fontSize: fontSize.heading, fontWeight: '500' },
   pressed: { opacity: 0.7 },
   status: { color: colors.muted, textAlign: 'center' },
 });

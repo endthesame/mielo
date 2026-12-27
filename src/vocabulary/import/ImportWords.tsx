@@ -23,7 +23,7 @@ type Props = {
   translationLanguage: string;
   deckId: string;
   deckName: string;
-  onPhotoComplete: (message: string) => void;
+  onFinish: (message: string) => void;
   existingWords: string[];
   repository: VocabularyRepository;
   onComplete: () => Promise<void>;
@@ -38,7 +38,7 @@ const delimiters: { value: ImportDelimiter; label: Message }[] = [
   { value: '\t', label: "Tab" },
 ];
 
-export default function ImportWords({ targetLanguage, translationLanguage, deckId, deckName, existingWords, repository, onComplete, onClose, onBusyChange, onDraftChange, onPhotoComplete }: Props) {
+export default function ImportWords({ targetLanguage, translationLanguage, deckId, deckName, existingWords, repository, onComplete, onClose, onBusyChange, onDraftChange, onFinish }: Props) {
   const t = useTranslation();
   const [photoAvailable, setPhotoAvailable] = useState(false);
   const [review, setReview] = useState<PhotoReview>();
@@ -64,7 +64,6 @@ export default function ImportWords({ targetLanguage, translationLanguage, deckI
   useEffect(() => { onBusyChange(busy); }, [busy, onBusyChange]);
   const hasDraft = text.length > 0 || !!review || draft.length > 0;
   useEffect(() => { onDraftChange(hasDraft); }, [hasDraft, onDraftChange]);
-  const [completed, setCompleted] = useState(false);
   const locked = useRef(false);
 
   useLayoutEffect(() => {
@@ -110,7 +109,6 @@ export default function ImportWords({ targetLanguage, translationLanguage, deckI
       if (value.includes('\uFFFD')) throw new Error(t("The file must use UTF-8 encoding."));
       setPreview(null);
       setText(value);
-      setCompleted(false);
       setMessage(t("Loaded “{name}”. Check the delimiter.", { name: asset.name }));
     } catch (error) {
       console.error('Failed to read import file:', error);
@@ -163,8 +161,7 @@ export default function ImportWords({ targetLanguage, translationLanguage, deckI
     return save(preview.rows, preview.duplicateCount, () => {
       setPreview(null);
       setText('');
-      setCompleted(true);
-    });
+    }, !draft.length && !review ? onFinish : undefined);
   }
 
   const scrollProps = {
@@ -192,7 +189,7 @@ export default function ImportWords({ targetLanguage, translationLanguage, deckI
       onSave={({ ready, remaining }) => save(ready, 0, () => {
         const remainingIds = new Set(remaining.map(row => row.id));
         setDraft(current => current.filter(row => remainingIds.has(row.id)));
-      }, !remaining.length && !text && !review ? onPhotoComplete : undefined)} />;
+      }, !remaining.length && !text && !review ? onFinish : undefined)} />;
   }
 
   if (fromPhoto) return <>
@@ -218,13 +215,6 @@ export default function ImportWords({ targetLanguage, translationLanguage, deckI
       }} />}
   </>;
 
-  if (completed) return <ScrollView {...scrollProps} contentContainerStyle={styles.container}>
-    {sources}
-    <Text style={styles.label} accessibilityRole="header">{t("Import complete")}</Text>
-    <Text style={styles.message} accessibilityLiveRegion="polite">{message}</Text>
-    <Button title={t("Done")} onPress={onClose} disabled={busy} />
-  </ScrollView>;
-
   return <ScrollView {...scrollProps} contentContainerStyle={styles.container}>
     {sources}
     <Text style={styles.hint}>{t("Start with data in the first row. Enter a word and translation, then optionally a reading and note. Maximum 5,000 entries and 5 MiB. Use UTF-8 encoding.")}</Text>
@@ -233,11 +223,11 @@ export default function ImportWords({ targetLanguage, translationLanguage, deckI
     <Text style={styles.label}>{t("Delimiter")}</Text>
     <View style={styles.delimiters}>{delimiters.map((item) => <Pressable style={({ pressed }) => ({ opacity: busy ? 0.45 : pressed ? 0.7 : 1 })} key={item.value} disabled={busy} accessibilityRole="button"
       accessibilityState={{ selected: delimiter === item.value }} onPress={() => { setDelimiter(item.value); setPreview(null); setMessage(''); }}>
-      <Text style={[styles.choice, delimiter === item.value && styles.selected]}>{t(item.label)}</Text>
+      <View style={[styles.choice, delimiter === item.value && styles.selected]}><Text style={delimiter === item.value ? styles.selectedLabel : styles.choiceLabel}>{t(item.label)}</Text></View>
     </Pressable>)}</View>
     <Text style={styles.label}>{t("Text to import")}</Text><TextInput accessibilityLabel={t("Text to import")} style={styles.input} multiline textAlignVertical="top" placeholder={t("Paste text here")} placeholderTextColor={colors.muted} value={text} editable={!busy}
       onChangeText={(value) => {
-        setPreview(null); setCompleted(false);
+        setPreview(null);
         if (Buffer.byteLength(value, 'utf8') > MAX_IMPORT_BYTES) { setMessage(t("Text exceeds 5 MiB.")); return; }
         setText(value); setMessage('');
       }} />
@@ -265,10 +255,12 @@ const styles = StyleSheet.create({
   activeSource: { backgroundColor: colors.surface },
   sourceLabel: { textAlign: 'center', fontSize: fontSize.body, fontWeight: '600', color: colors.text },
   container: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: spacing.screen },
-  label: { color: colors.text, fontSize: 16, fontWeight: '700', marginVertical: 10 }, hint: { color: colors.muted, marginVertical: 8, lineHeight: 21 },
+  label: { color: colors.text, fontSize: fontSize.body, fontWeight: '700', marginTop: spacing.md, marginBottom: spacing.xs }, hint: { color: colors.muted, marginVertical: 8, lineHeight: 21 },
   example: { marginVertical: 4, color: colors.muted },
-  input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.button, padding: spacing.md, color: colors.text, minHeight: 140, marginVertical: 12, fontSize: fontSize.body },
-  delimiters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, choice: { minHeight: 44, paddingVertical: 12, paddingHorizontal: 12, color: colors.muted, backgroundColor: colors.surface, borderRadius: radius.input, borderWidth: 1, borderColor: colors.border },
-  selected: { fontWeight: '700', color: colors.primaryDark, backgroundColor: colors.softBlue },
+  input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.input, padding: spacing.sm, color: colors.text, minHeight: 140, marginBottom: spacing.xxs, fontSize: fontSize.body },
+  delimiters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, choice: { minHeight: 44, justifyContent: 'center', paddingVertical: spacing.xs, paddingHorizontal: spacing.sm, backgroundColor: colors.surface, borderRadius: radius.input, borderWidth: 1, borderColor: colors.border },
+  choiceLabel: { color: colors.muted },
+  selectedLabel: { color: colors.primaryDark, fontWeight: '700' },
+  selected: { backgroundColor: colors.primarySoft },
   buttonSpacing: { marginVertical: spacing.sm }, message: { color: colors.muted, marginVertical: 10 }, error: { color: colors.danger, marginVertical: 4 },
 });

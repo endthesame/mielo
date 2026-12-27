@@ -22,7 +22,7 @@ export default function AnswerOptions({ options, answerKey, selected, onChoose }
   }, [answered, answerKey, selected]);
   return (
     <View style={styles.options}>
-      {options.map(({ key, label }) => {
+      {options.map(({ key, label }, index) => {
         const correct = answered && key === answerKey;
         const wrong = selected === key && !correct;
         const status = correct ? t("Correct answer") : wrong ? t("Your answer, incorrect") : '';
@@ -32,6 +32,9 @@ export default function AnswerOptions({ options, answerKey, selected, onChoose }
             accessibilityState={{ disabled: answered, selected: selected === key }}
             disabled={answered} onPress={() => onChoose(key)}
             style={({ pressed }) => [styles.option, nativeMarks && styles.inlineOption, correct && styles.correct, wrong && styles.wrong, pressed && styles.pressed]}>
+            {nativeMarks && <Text style={[styles.marker, correct && styles.selectedMarker, wrong && styles.wrongMarker]}>
+              {String.fromCharCode(65 + index)}
+            </Text>}
             <Text style={[styles.label, nativeMarks && styles.inlineLabel]}>{label}</Text>
             {nativeMarks ? <View style={styles.mark} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               {correct ? <SuccessMark animate={selected === key} /> : wrong &&
@@ -47,9 +50,13 @@ export default function AnswerOptions({ options, answerKey, selected, onChoose }
 const styles = StyleSheet.create({
   options: { gap: spacing.xs },
   option: {
-    minHeight: 52, padding: spacing.md, borderRadius: radius.button, borderWidth: 1, justifyContent: 'center',
+    minHeight: 56, padding: spacing.sm, borderRadius: radius.button, borderWidth: 1, justifyContent: 'center',
     borderColor: colors.border, backgroundColor: colors.surface, gap: spacing.xs,
   },
+  marker: { color: colors.muted, fontSize: fontSize.caption, fontWeight: '600', minWidth: 28, textAlign: 'center',
+    backgroundColor: colors.background, borderRadius: 8, overflow: 'hidden', padding: 5 },
+  selectedMarker: { color: colors.card, backgroundColor: colors.success },
+  wrongMarker: { color: colors.card, backgroundColor: colors.caution },
   inlineOption: { flexDirection: 'row', alignItems: 'center' },
   label: { color: colors.text, fontSize: fontSize.body, fontWeight: '600' },
   inlineLabel: { flex: 1, minWidth: 0 },

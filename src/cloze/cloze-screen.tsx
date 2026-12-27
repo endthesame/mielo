@@ -127,7 +127,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   container: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: spacing.screen, gap: spacing.sm },
   loading: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  panel: { padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.softBlue, gap: spacing.sm },
+  panel: { padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.primarySoft, gap: spacing.sm },
   heading: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700' },
   sentence: { color: colors.text, fontSize: 24, fontWeight: '700', textAlign: 'center', writingDirection: 'auto' },
   hint: { color: colors.muted, fontSize: fontSize.caption },

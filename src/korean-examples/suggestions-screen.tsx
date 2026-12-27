@@ -4,9 +4,10 @@ import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-nativ
 import Button from '../components/Button';
 import type { Deck } from '../decks/deck';
 import { colors, fontSize, radius, spacing } from '../theme';
-import { formatMegabytes, getCorpusInfo, installCorpus, remoteCorpus } from './corpus';
+import { downloadSizeLabel, formatMegabytes } from '../utils/download-size';
+import { getCorpusInfo, installCorpus, remoteCorpus } from './corpus';
 import { ExampleSentence, ExampleSource } from './example-sentence';
-import { hasKiwiModel, kiwiModelSize, prepareKiwiModel } from './kiwi-model';
+import { hasKiwiModel, kiwiDownloadSize, prepareKiwiModel } from './kiwi-model';
 import { countReadyExamples, saveKoreanExamples, searchKoreanExamples, type SearchResult } from './suggestions';
 
 type Props = { deck: Deck; onBusyChange: (busy: boolean) => void; onClose: () => void; onOpenSettings: () => void };
@@ -24,7 +25,11 @@ export default function SuggestionsScreen({ deck, onBusyChange, onClose, onOpenS
 
   useEffect(() => {
     let active = true;
-    void getCorpusInfo().then((info) => { if (active) setCorpus(info ? 'ready' : 'missing'); }).catch((reason) => {
+    void getCorpusInfo().then((info) => {
+      if (!active) return;
+      setCorpus(info ? 'ready' : 'missing');
+      if (info) search(false);
+    }).catch((reason) => {
       console.error(reason);
       if (active) setCorpus('unreadable');
     });
@@ -84,8 +89,7 @@ export default function SuggestionsScreen({ deck, onBusyChange, onClose, onOpenS
         <Text style={styles.heading} accessibilityRole="header">{added ? t("Added: {added}", { added }) : t("Suggestions are out of date")}</Text>
         <Text style={styles.body}>{added ? t("Find your examples under Materials for each word.") : t("Words or examples have changed. Run the search again.")}</Text>
         <Button title={t("Back to deck")} onPress={onClose} />
-      </> : corpus === 'missing' ? <View style={styles.panel}>
-        <Text style={styles.heading} accessibilityRole="header">{t("Examples for this deck")}</Text>
+      </> : corpus === 'missing' ? <View style={styles.group}>
         {remoteCorpus ? <>
           <Text style={styles.body}>{t("Download the Korean sentence collection ({size}) using an internet connection. Once downloaded, exact search works offline.", { size: formatMegabytes(remoteCorpus.size) })}</Text>
           <Button title={error ? t("Try loading again") : t("Download and find examples")} busy={busy} onPress={downloadAndSearch} />
@@ -93,10 +97,9 @@ export default function SuggestionsScreen({ deck, onBusyChange, onClose, onOpenS
       </View> : corpus === 'unreadable' ? <View style={styles.errorPanel}>
         <Text style={styles.error} accessibilityRole="alert">{t("Couldn’t open the downloaded data. Delete it in Settings and download it again.")}</Text>
         <Button title={t("Open settings")} variant="text" align="start" onPress={onOpenSettings} />
-      </View> : corpus === 'ready' && !result ? <>
+      </View> : corpus === 'ready' && !result && !busy ? <>
         <Text style={styles.heading} accessibilityRole="header">{t("Find examples for your words")}</Text>
-        <Text style={styles.body}>{t("Check exact matches first. You can preview the sentences before adding them.")}</Text>
-        <Button title={t("Find sentences")} busy={busy} onPress={() => search(false)} />
+        <Button title={t("Try again")} busy={busy} onPress={() => search(false)} />
       </> : result ? <>
         <Text style={styles.heading} accessibilityRole="header">{suggestions.length ? t("Examples found: {length}", { length: suggestions.length })
           : result.eligible ? t("No matching examples yet") : t("No words to search for")}</Text>
@@ -104,8 +107,10 @@ export default function SuggestionsScreen({ deck, onBusyChange, onClose, onOpenS
           : result.eligible ? t("The collection has no matching examples for these words yet.") : t("Add words to the deck or check their examples under Materials.")}</Text>
         {result.unresolved.length > 0 && <View style={styles.panel}>
           <Text style={styles.body}>{t("Words to try with dictionary form search: {count}.", { count: result.unresolved.length })}</Text>
-          <Button title={hasModel ? t("Search by dictionary form") : !Number.isSafeInteger(kiwiModelSize) || kiwiModelSize <= 0 ? t("Download model and continue") : t("Download model and continue · {kiwiModelSize}", { kiwiModelSize: formatMegabytes(kiwiModelSize) })}
-            variant="secondary" busy={busy} onPress={() => search(true)} />
+          {!hasModel && <Text style={styles.body}>{kiwiDownloadSize
+            ? downloadSizeLabel(kiwiDownloadSize) : t("Model download is unavailable in this build.")}</Text>}
+          <Button title={hasModel ? t("Search by dictionary form") : t("Download model and continue")}
+            variant="secondary" disabled={!hasModel && !kiwiDownloadSize} busy={busy} onPress={() => search(true)} />
         </View>}
         {suggestions.length > 0 && <Button title={t("Add examples · {length}", { length: suggestions.length })} busy={busy}
           onPress={() => void run(t("Saving examples…"), t("Couldn’t save examples. Try again."), async () => {
@@ -117,7 +122,7 @@ export default function SuggestionsScreen({ deck, onBusyChange, onClose, onOpenS
         <Text style={styles.body}>{t("Downloading data… {value}", { value: downloadPercent })}%</Text>
         <View style={styles.track}><View style={[styles.fill, { width: `${downloadPercent}%` }]} /></View>
       </View> : (busy || corpus === 'checking') && <View style={styles.progress} accessibilityRole="progressbar" accessibilityLabel={status || t("Verifying data")}>
-        <ActivityIndicator color={colors.primary} /><Text style={styles.body} accessibilityLiveRegion="polite">{status || t("Verifying data…")}</Text>
+        <ActivityIndicator color={colors.primary} /><Text style={[styles.body, { flexShrink: 1 }]} accessibilityLiveRegion="polite">{status || t("Verifying data…")}</Text>
       </View>}
       {error ? <View style={styles.errorPanel}><Text style={styles.error} accessibilityRole="alert">{error}</Text></View> : null}
     </View>}

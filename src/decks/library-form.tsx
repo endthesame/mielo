@@ -1,14 +1,17 @@
-import { Host, Picker } from '@expo/ui';
+import SelectField from '../components/SelectField';
 import { useLocales } from 'expo-localization';
-import { useEffect, useMemo, useState } from 'react';
-import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { deckPaper, papers, type DeckColor } from './deck-palette';
+import { LibraryIcon } from './library-controls';
+import { EditorSheet } from '../components/Sheet';
 import Button from '../components/Button';
 import type { Folder } from '../folders/folder';
-import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
-import { languageName, languages, normalizeLanguageCode } from '../languages/languages';
+import { useTranslation } from '../i18n/use-translation';
+import { normalizeLanguageCode } from '../languages/languages';
 import { colors, fontSize, radius, spacing } from '../theme';
 import type { Deck, NewDeck } from './deck';
-import TranslationLanguagePicker from '../languages/TranslationLanguagePicker';
+import LanguagePicker from '../languages/LanguagePicker';
 import { canonicalLanguageTag, resolveTranslationLanguage } from '../languages/translation-preference';
 import { readTranslationLanguagePreference } from '../settings/settings-repository';
 
@@ -24,23 +27,26 @@ export default function LibraryForm({ form, folders, defaultFolder, deckHasWords
   onClose: () => void;
 }) {
   const t = useTranslation();
-  const locale = useInterfaceLanguage();
+  const { width } = useWindowDimensions();
   const deviceTag = useLocales()[0]?.languageTag;
   const deck = form.kind === 'deck' ? form.deck : undefined;
   const folder = form.kind === 'folder' ? form.folder : undefined;
   const [name, setName] = useState(deck?.name ?? folder?.name ?? '');
+  const [initialColor] = useState<DeckColor>(() => deck
+    ? deckPaper(deck.id, deck.color).id
+    : papers[Math.floor(Math.random() * papers.length)].id);
+  const [color, setColor] = useState(initialColor);
   const [language, setLanguage] = useState(deck?.targetLanguage ?? 'ko');
   const [customLanguage, setCustomLanguage] = useState('');
   const [folderId, setFolderId] = useState((deck ? deck.folderId : defaultFolder) ?? '');
   const [validation, setValidation] = useState<string | null>(null);
   const [pickedTranslation, setPickedTranslation] = useState<string>();
   const [translationPreference, setTranslationPreference] = useState<string>();
-  const options = useMemo(() => languages.map(({ code }) => ({ code, name: languageName(code, locale) }))
-    .sort((left, right) => left.name.localeCompare(right.name, locale)), [locale]);
   const isFolder = form.kind === 'folder';
   const label = isFolder ? t("Folder name") : t("Deck name");
-  const translationLanguage = pickedTranslation ?? deck?.translationLanguage
+  const defaultTranslation = deck?.translationLanguage
     ?? (translationPreference && resolveTranslationLanguage(translationPreference, deviceTag));
+  const translationLanguage = pickedTranslation ?? defaultTranslation;
   const learningLanguage = language === 'other' ? normalizeLanguageCode(customLanguage) : language;
   const translationBase = translationLanguage && canonicalLanguageTag(translationLanguage)?.split('-')[0];
   const sameLanguage = !!translationBase && !!learningLanguage
@@ -67,7 +73,7 @@ export default function LibraryForm({ form, folders, defaultFolder, deckHasWords
     if (!targetLanguage) return setValidation(t("Enter a two- or three-letter language code."));
     if (!translationLanguage) return setValidation(t('Choose a translation language.'));
     setValidation(null);
-    const save = () => { void onSaveDeck({ name: trimmed, folderId: folderId || null, targetLanguage, translationLanguage }, deck?.id); };
+    const save = () => { void onSaveDeck({ name: trimmed, color, folderId: folderId || null, targetLanguage, translationLanguage }, deck?.id); };
     if (deck && deckHasWords && deck.translationLanguage !== translationLanguage) {
       Alert.alert(t('Change the translation language?'), t('New translations will use this language. Check the cards you already added.'), [
         { text: t('Cancel'), style: 'cancel' },
@@ -76,54 +82,67 @@ export default function LibraryForm({ form, folders, defaultFolder, deckHasWords
     } else save();
   }
 
-  return <View style={styles.form}>
-    <Text accessibilityRole="header" style={styles.title}>
-      {isFolder ? folder ? t("Rename folder") : t("New folder") : deck ? t("Edit deck") : t("New deck")}
-    </Text>
-    <Text style={styles.label}>{label}</Text>
-    <TextInput accessibilityLabel={label} style={styles.input} value={name} onChangeText={setName}
-      editable={!busy} returnKeyType={isFolder ? 'done' : 'default'} onSubmitEditing={isFolder ? submit : undefined} />
-    {!isFolder && !deck && <>
-      <Text style={styles.label}>{t("Language to learn")}</Text>
-      <View style={styles.picker}><Host matchContents colorScheme="light"><Picker selectedValue={language} onValueChange={setLanguage} enabled={!busy}
-        accessibilityLabel={t("Language to learn")}>
-        {options.map((item) => <Picker.Item key={item.code} label={item.name} value={item.code} />)}
-        <Picker.Item label={t("Other language (enter code)")} value="other" />
-      </Picker></Host></View>
-      {language === 'other' && <>
-        <Text style={styles.label}>{t("Language code")}</Text>
-        <Text style={styles.hint}>{t("Enter the two-letter ISO 639-1 code or, if unavailable, the three-letter ISO 639-3 code.")}</Text>
-        <TextInput accessibilityLabel={t("Language code")} style={styles.input} value={customLanguage} onChangeText={setCustomLanguage}
-          autoCapitalize="none" autoCorrect={false} placeholder={t("For example, sco")} maxLength={3} editable={!busy} />
+  const dirty = name !== (deck?.name ?? folder?.name ?? '') || color !== initialColor ||
+    language !== (deck?.targetLanguage ?? 'ko') || (language === 'other' && customLanguage !== '') ||
+    folderId !== ((deck ? deck.folderId : defaultFolder) ?? '') ||
+    (pickedTranslation !== undefined && pickedTranslation !== defaultTranslation);
+  const title = isFolder ? folder ? t("Rename folder") : t("New folder") : deck ? t("Edit deck") : t("New deck");
+  return <EditorSheet title={title} busy={busy} dirty={dirty} onClose={onClose}>
+    <View style={styles.form}>
+      <Text style={styles.firstLabel}>{label}</Text>
+      <TextInput accessibilityLabel={label} style={styles.input} value={name} onChangeText={setName}
+        editable={!busy} returnKeyType={isFolder ? 'done' : 'default'} onSubmitEditing={isFolder ? submit : undefined} />
+      {!isFolder && <>
+        <Text style={styles.label}>{t("Deck color")}</Text>
+        <View style={styles.palette}>
+          {papers.map(item => <Pressable key={item.id} accessibilityRole="radio" accessibilityLabel={t(item.name)}
+            accessibilityState={{ checked: color === item.id, disabled: busy }} disabled={busy}
+            onPress={() => setColor(item.id)} style={({ pressed }) => [styles.choice, width < 382 && styles.compactChoice, pressed && { opacity: 0.6 }]}>
+            <View style={[styles.swatch, { backgroundColor: item.paper, borderColor: item.ink + '55' },
+              color === item.id && { borderColor: item.ink, borderWidth: 2 }]}>
+              {color === item.id && <LibraryIcon name="checkmark" size={16} color={item.ink} />}
+            </View>
+          </Pressable>)}
+        </View>
       </>}
-    </>}
-    {!isFolder && <>
-      <Text style={styles.label}>{t('Translation language')}</Text>
-      <TranslationLanguagePicker value={translationLanguage ?? ''} disabled={busy}
-        onChange={value => { setPickedTranslation(value); setValidation(null); }} />
-      {sameLanguage && <Text style={styles.hint}>{t('Automatic translation requires two different languages.')}</Text>}
-    </>}
-    {!isFolder && folders.length > 0 && <>
-      <Text style={styles.label}>{t("Folder")}</Text>
-      <View style={styles.picker}><Host matchContents colorScheme="light"><Picker selectedValue={folderId} onValueChange={setFolderId}
-        enabled={!busy} accessibilityLabel={t("Folder")}>
-        <Picker.Item label={t("No folder")} value="" />
-        {folders.map((item) => <Picker.Item key={item.id} label={item.name} value={item.id} />)}
-      </Picker></Host></View>
-    </>}
-    {(validation || error) && <Text accessibilityRole="alert" style={styles.error}>{validation ?? error}</Text>}
-    <Button title={busy ? t("Saving…") : isFolder ? folder ? t("Save name") : t("Create folder") : deck ? t("Save changes") : t("Create deck")}
-      onPress={submit} busy={busy} />
-    <Button title={t("Cancel")} variant="text" disabled={busy} onPress={onClose} />
-  </View>;
+      {!isFolder && !deck && <>
+        <Text style={styles.label}>{t("Language to learn")}</Text>
+        <LanguagePicker learning value={language} onChange={setLanguage} disabled={busy} />
+        {language === 'other' && <>
+          <Text style={styles.label}>{t("Language code")}</Text>
+          <Text style={styles.hint}>{t("Enter the two-letter ISO 639-1 code or, if unavailable, the three-letter ISO 639-3 code.")}</Text>
+          <TextInput accessibilityLabel={t("Language code")} style={styles.input} value={customLanguage} onChangeText={setCustomLanguage}
+            autoCapitalize="none" autoCorrect={false} placeholder={t("For example, sco")} maxLength={3} editable={!busy} />
+        </>}
+      </>}
+      {!isFolder && <>
+        <Text style={styles.label}>{t('Translation language')}</Text>
+        <LanguagePicker value={translationLanguage ?? ''} disabled={busy}
+          onChange={value => { setPickedTranslation(value); setValidation(null); }} />
+        {sameLanguage && <Text style={styles.hint}>{t('Automatic translation requires two different languages.')}</Text>}
+      </>}
+      {!isFolder && folders.length > 0 && <>
+        <Text style={styles.label}>{t("Folder")}</Text>
+        <SelectField label={t("Folder")} value={folderId} onChange={setFolderId} disabled={busy}
+          options={[{ value: '', label: t("No folder") }, ...folders.map(item => ({ value: item.id, label: item.name }))]} />
+      </>}
+      {(validation || error) && <Text accessibilityRole="alert" style={styles.error}>{validation ?? error}</Text>}
+      <Button title={busy ? t("Saving…") : isFolder ? folder ? t("Save name") : t("Create folder") : deck ? t("Save changes") : t("Create deck")}
+        onPress={submit} busy={busy} style={styles.submit} />
+    </View>
+  </EditorSheet>;
 }
 
 const styles = StyleSheet.create({
-  form: { backgroundColor: colors.surface, padding: spacing.lg, borderRadius: radius.card, gap: spacing.xs },
-  title: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700', marginBottom: spacing.xs },
-  label: { color: colors.text, fontSize: fontSize.body, fontWeight: '600' },
-  input: { minHeight: 48, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, borderRadius: radius.input, padding: spacing.sm, fontSize: fontSize.body, color: colors.text, marginBottom: spacing.xs },
-  picker: { backgroundColor: colors.background, borderRadius: radius.input, padding: spacing.xs, marginBottom: spacing.xs },
+  palette: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5 },
+  choice: { width: '12.5%', minWidth: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  compactChoice: { width: '25%' },
+  swatch: { width: 34, height: 34, borderRadius: radius.round, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  submit: { marginTop: spacing.md },
+  form: { gap: spacing.xs },
+  firstLabel: { color: colors.muted, fontSize: fontSize.caption, fontWeight: '600' },
+  label: { color: colors.muted, fontSize: fontSize.caption, fontWeight: '600', marginTop: spacing.xs },
+  input: { minHeight: 48, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.input, padding: spacing.sm, fontSize: fontSize.body, color: colors.text },
   hint: { color: colors.muted, fontSize: fontSize.caption },
   error: { color: colors.danger, fontSize: fontSize.caption },
 });

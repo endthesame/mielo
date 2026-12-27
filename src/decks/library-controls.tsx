@@ -1,7 +1,7 @@
 import { Host, Icon } from '@expo/ui';
-import { useState, type ReactNode } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Sheet } from '../components/Sheet';
 import ActionMenu from '../components/ActionMenu';
 import Button from '../components/Button';
 import type { Folder } from '../folders/folder';
@@ -30,10 +30,10 @@ export function LibraryMenu({ label, icon, actions, disabled, prominent }: {
   if (disabled) return <View {...accessibility} accessibilityState={{ disabled: true }} style={[styles.iconButton, prominent && styles.prominent, styles.pressed]}>{glyph}</View>;
   if (process.env.EXPO_OS === 'web') return <>
     <Pressable {...accessibility} onPress={() => setOpen(true)} style={({ pressed }) => [styles.iconButton, prominent && styles.prominent, pressed && styles.pressed]}>{glyph}</Pressable>
-    {open && <LibrarySheet title={label} onClose={() => setOpen(false)}>
+    {open && <Sheet title={label} onClose={() => setOpen(false)}>
       {actions.map((action) => <Button key={action.label} title={action.label} disabled={action.disabled}
         variant={action.destructive ? 'destructive' : 'secondary'} onPress={() => { setOpen(false); action.run(); }} />)}
-    </LibrarySheet>}
+    </Sheet>}
   </>;
   return <ActionMenu label={label} items={actions.map((action, index) => ({
     id: String(index), title: action.label, attributes: { destructive: action.destructive, disabled: action.disabled },
@@ -46,21 +46,6 @@ export function SelectionMark({ checked, radio }: { checked: boolean | 'mixed'; 
   return <View style={[styles.check, radio && styles.radio, checked !== false && styles.checked]}>
     {checked && <LibraryIcon name={checked === 'mixed' ? 'minus' : 'checkmark'} size={13} color={colors.surface} />}
   </View>;
-}
-
-export function LibrarySheet({ title, children, onClose, busy }: {
-  title: string; children: ReactNode; onClose: () => void; busy?: boolean;
-}) {
-  const t = useTranslation();
-  return <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={() => { if (!busy) onClose(); }}>
-    <SafeAreaView style={styles.sheet} accessibilityViewIsModal>
-      <View style={styles.sheetHeader}>
-        <Text accessibilityRole="header" style={styles.sheetTitle}>{title}</Text>
-        <Button title={t("Cancel")} variant="text" disabled={busy} onPress={onClose} />
-      </View>
-      {children}
-    </SafeAreaView>
-  </Modal>;
 }
 
 type Transfer = { type: 'move'; ids: string[] } | { type: 'add'; folder: Folder };
@@ -76,7 +61,7 @@ export function DeckTransferSheet({ transfer, decks, folders, onClose, onMove, b
   const items = addFolder ? decks.filter((deck) => deck.folderId !== addFolder.id) :
     [{ id: null, name: t("No folder") }, ...folders];
   const canSubmit = transfer.type === 'add' ? selected.length > 0 : destination !== undefined;
-  return <LibrarySheet title={addFolder ? t("Add existing decks") : t("Move decks")} onClose={onClose} busy={busy}>
+  return <Sheet title={addFolder ? t("Add existing decks") : t("Move decks")} onClose={onClose} busy={busy}>
     <FlatList data={items} keyExtractor={(item) => item.id ?? 'root'} contentContainerStyle={styles.sheetList}
       ListEmptyComponent={<Text style={styles.hint}>{t("There are no other decks to add.")}</Text>}
       renderItem={({ item }) => {
@@ -99,7 +84,7 @@ export function DeckTransferSheet({ transfer, decks, folders, onClose, onMove, b
         else if (destination !== undefined) void onMove(transfer.ids, destination);
       }} />
     </View>
-  </LibrarySheet>;
+  </Sheet>;
 }
 
 const styles = StyleSheet.create({
@@ -109,9 +94,6 @@ const styles = StyleSheet.create({
   check: { width: 24, height: 24, flexShrink: 0, borderRadius: 6, borderWidth: 1.5, borderColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
   radio: { borderRadius: radius.round },
   checked: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
-  sheet: { flex: 1, backgroundColor: colors.background },
-  sheetHeader: { paddingStart: spacing.screen, paddingEnd: spacing.xs, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  sheetTitle: { flex: 1, color: colors.text, fontSize: fontSize.heading, fontWeight: '700' },
   sheetList: { paddingHorizontal: spacing.screen, paddingVertical: spacing.sm, gap: spacing.xs },
   sheetRow: { minHeight: 52, borderRadius: radius.input, padding: spacing.sm, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   rowTitle: { flex: 1, color: colors.text, fontSize: fontSize.body },

@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
   tools: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: spacing.xs },
   rowSource: { color: colors.muted, fontSize: fontSize.caption, paddingBottom: spacing.xs },
   counters: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: spacing.xs },
-  selected: { color: colors.primaryDark, backgroundColor: colors.softBlue, borderRadius: radius.input, overflow: 'hidden',
+  selected: { color: colors.primaryDark, backgroundColor: colors.primarySoft, borderRadius: radius.input, overflow: 'hidden',
     fontSize: fontSize.caption, fontWeight: '700', paddingHorizontal: spacing.xs, paddingVertical: spacing.xxs },
   source: { minHeight: 100, maxHeight: 240, padding: spacing.sm, backgroundColor: colors.surface, borderRadius: radius.input, fontSize: fontSize.body, color: colors.text },
   hint: { fontSize: fontSize.caption, color: colors.muted },

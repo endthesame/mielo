@@ -173,7 +173,7 @@ export default function QuizScreen({ deckIds, loadCards, preferenceDeckId, initi
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   container: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: spacing.screen, gap: spacing.sm },
-  panel: { padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.softBlue, gap: spacing.xs },
+  panel: { padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.primarySoft, gap: spacing.xs },
   heading: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700' },
   prompt: { color: colors.text, fontSize: fontSize.title, fontWeight: '800', textAlign: 'center' },
   hint: { color: colors.muted, fontSize: fontSize.caption },

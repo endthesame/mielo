@@ -7,6 +7,7 @@ import { prepareCloze } from './cloze-round';
 type Content = { words: readonly VocabularyItem[]; examples: readonly DeckExample[] };
 
 export function prepareStudyCloze(decks: readonly Deck[], { words, examples }: Content, limit = 20) {
+  if (!examples.length || words.length < 2) return [];
   const decksById = new Map(decks.map((deck) => [deck.id, deck]));
   const wordsById = new Map(words.map((word) => [word.id, word]));
   const groups = new Map<string, { words: VocabularyItem[]; examples: DeckExample[] }>();

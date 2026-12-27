@@ -2,7 +2,7 @@ import { t } from '../i18n/messages';
 import { randomUUID } from 'expo-crypto';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/expo-sqlite';
-import { createEmptyCard } from 'ts-fsrs';
+import { initialReviewState } from '../review/scheduler';
 import type { NewVocabularyItem, UpdateVocabularyItem, VocabularyItem, VocabularyRepository } from '../vocabulary/vocabulary';
 import { getDatabase } from './database';
 import { decks, vocabularyItems } from './schema';
@@ -43,7 +43,7 @@ export const vocabularyRepository: VocabularyRepository = {
       createdAt: timestamp, updatedAt: timestamp,
     };
     const cardId = randomUUID();
-    const fsrsCard = createEmptyCard(now);
+    const state = initialReviewState(now);
     const sqlite = await getDatabase();
     await sqlite.withExclusiveTransactionAsync(async (tx) => {
       const db = drizzle(tx);
@@ -57,7 +57,7 @@ export const vocabularyRepository: VocabularyRepository = {
       );
       await tx.runAsync(
         'INSERT INTO review_states (card_id, fsrs_version, state_json, due_at) VALUES (?, ?, ?, ?)',
-        cardId, 'ts-fsrs@5.4.2', JSON.stringify(fsrsCard), fsrsCard.due.toISOString(),
+        cardId, state.version, state.json, state.dueAt,
       );
     });
     return item;

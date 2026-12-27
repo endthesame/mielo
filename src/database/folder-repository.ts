@@ -1,9 +1,9 @@
 import { randomUUID } from 'expo-crypto';
 import type { SQLiteDatabase } from 'expo-sqlite';
-import type { Folder, FolderWithStats } from '../folders/folder';
+import type { Folder } from '../folders/folder';
 import { t } from '../i18n/messages';
 import { getDatabase } from './database';
-import { detachAndDeleteFolder, folderStatsSql } from './folder-queries';
+import { detachAndDeleteFolder } from './folder-queries';
 
 export async function requireActiveFolder(db: SQLiteDatabase, id: string | null) {
   if (id === null) return;
@@ -17,9 +17,6 @@ export const folderRepository = {
   },
   async list() {
     return (await getDatabase()).getAllAsync<Folder>('SELECT id, name FROM folders WHERE deleted_at IS NULL ORDER BY created_at, id');
-  },
-  async listWithStats(now: Date) {
-    return (await getDatabase()).getAllAsync<FolderWithStats>(folderStatsSql, now.toISOString());
   },
   async create(name: string) {
     const folder = { id: randomUUID(), name: name.trim() };

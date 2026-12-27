@@ -106,16 +106,19 @@ export const whisperEngine: SpeechEngine = {
     if (request.signal?.aborted) throw new Error('Recognition cancelled');
     onStatus(t("Loading model into memory…"));
     const context = await initWhisper({ filePath: model.uri, useGpu: false });
-    const job = context.transcribe(uri, options);
-    const abort = () => { void job.stop().catch(console.warn); };
-    request.signal?.addEventListener('abort', abort, { once: true });
-    if (request.signal?.aborted) abort();
     try {
-      const { result } = await job.promise;
-      const text = cleanWhisperTranscript(result);
-      return { candidates: text ? [text] : [] };
+      if (request.signal?.aborted) throw new Error('Recognition cancelled');
+      const job = context.transcribe(uri, options);
+      const abort = () => { void job.stop().catch(console.warn); };
+      request.signal?.addEventListener('abort', abort, { once: true });
+      try {
+        const { result } = await job.promise;
+        const text = cleanWhisperTranscript(result);
+        return { candidates: text ? [text] : [] };
+      } finally {
+        request.signal?.removeEventListener('abort', abort);
+      }
     } finally {
-      request.signal?.removeEventListener('abort', abort);
       await context.release();
     }
   },

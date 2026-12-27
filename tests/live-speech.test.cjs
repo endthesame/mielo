@@ -99,3 +99,25 @@ test('результат старого высказывания не приме
   assert.deepEqual(results, []);
   await session.close();
 });
+
+test('Whisper keeps the latest three seconds in order without mutating earlier snapshots', async () => {
+  let time = 1000;
+  const snapshots = [];
+  const session = new LiveTranscriber(async data => {
+    snapshots.push(new Int16Array(data));
+    return '';
+  }, () => {}, assert.fail, () => time);
+  for (const [size, value] of [[12000, 501], [40000, 502], [7000, 503], [50000, 504]]) {
+    const input = audio(size, value);
+    session.pushAudio(input);
+    new Int16Array(input).fill(0);
+    time += 800;
+    await flush();
+  }
+  await session.close();
+  assert.deepEqual(snapshots.map(samples => samples.length), [12000, 48000, 48000, 48000]);
+  assert.ok(snapshots[0].every(sample => sample === 501));
+  assert.ok(snapshots[1].every((sample, i) => sample === (i < 8000 ? 501 : 502)));
+  assert.ok(snapshots[2].every((sample, i) => sample === (i < 1000 ? 501 : i < 41000 ? 502 : 503)));
+  assert.ok(snapshots[3].every(sample => sample === 504));
+});

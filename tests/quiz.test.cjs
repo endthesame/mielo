@@ -82,3 +82,19 @@ test('combined quiz keeps matching cards and uses only same-pair distractors', (
     }
   }
 });
+
+test('lazy draws preserve the source, visit each position once and stop on demand', () => {
+  const { randomOrder } = require('../src/practice/shuffle.ts');
+  const source = Object.freeze(Array.from({ length: 5000 }, (_, i) => i));
+  assert.deepEqual([...randomOrder(source)].sort((a, b) => a - b), source);
+  let reads = 0;
+  const tracked = new Proxy(source, { get(items, key) {
+    if (key !== 'length') reads++;
+    return items[key];
+  } });
+  const draws = randomOrder(tracked);
+  draws.next();
+  draws.next();
+  draws.next();
+  assert.equal(reads, 3);
+});

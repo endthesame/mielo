@@ -7,7 +7,7 @@ import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../components/Button';
 import { folderRepository } from '../database/folder-repository';
-import type { Folder, FolderWithStats } from '../folders/folder';
+import type { Folder } from '../folders/folder';
 import type { Message } from '../i18n/messages';
 import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
 import { languageName } from '../languages/languages';
@@ -37,10 +37,8 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
   const [folderFilter, setFolderFilter] = useState<string | null>(null);
   const [folderPicker, setFolderPicker] = useState(false);
   const [folders, setFolders] = useState<Folder[]>([]);
-  const [folderStats, setFolderStats] = useState<Record<string, FolderWithStats>>({});
   const [counts, setCounts] = useState<Record<string, DeckCounts>>({});
   const [loadError, setLoadError] = useState(false);
-  const [statisticsError, setStatisticsError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState<LibraryFormState | null>(null);
@@ -58,7 +56,6 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
     studyPending.current = false;
     const now = new Date();
     setLoadError(false);
-    setStatisticsError(false);
 
     async function load() {
       try {
@@ -69,21 +66,8 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
         setLoading(false);
         setSelection((selected) => selected && new Set(items.filter((deck) => selected.has(deck.id)
           && (!folderId || deck.folderId === folderId)).map((deck) => deck.id)));
-        if (!locations.length) setFolderStats({});
-
-        const [deckCounts, locationStats] = await Promise.allSettled([
-          loadDeckCounts(repository, items, now),
-          locations.length ? folderRepository.listWithStats(now) : Promise.resolve([]),
-        ]);
-        if (!active) return;
-        if (deckCounts.status === 'fulfilled') setCounts(deckCounts.value);
-        if (locationStats.status === 'fulfilled') {
-          setFolderStats(Object.fromEntries(locationStats.value.map((row) => [row.id, row])));
-        } else {
-          console.error('Failed to load folder statistics:', locationStats.reason);
-          setFolderStats({});
-          setStatisticsError(true);
-        }
+        const deckCounts = await loadDeckCounts(repository, items, now);
+        if (active) setCounts(deckCounts);
       } catch (reason) {
         if (!active) return;
         console.error('Failed to load decks and folders:', reason);
@@ -98,14 +82,6 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
 
   const folder = folders.find((item) => item.id === (folderId ?? folderFilter));
   const visibleDecks = folderId || folder ? decks.filter((deck) => deck.folderId === (folder?.id ?? folderId)) : decks;
-  const folderDecks = new Map<string, Deck[]>();
-  for (const deck of decks) {
-    if (!deck.folderId) continue;
-    const group = folderDecks.get(deck.folderId) ?? [];
-    group.push(deck);
-    folderDecks.set(deck.folderId, group);
-  }
-
   const selectedIds = decks.filter(({ id }) => selection?.has(id)).map(({ id }) => id);
   const aggregate = (ids: readonly string[], field: keyof DeckCounts) => {
     const values = ids.map((id) => counts[id]?.[field]);
@@ -208,12 +184,7 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
     router.push({ pathname: '/decks/[id]', params: { id: deck.id } });
   }
 
-  function studyFolder(location: Folder) {
-    openStudy((folderDecks.get(location.id) ?? []).map(({ id }) => id), location.id);
-  }
-
-  function folderActions(location: Folder) {
-    const ids = (folderDecks.get(location.id) ?? []).map(({ id }) => id);
+  function folderActions(location: Folder, ids: string[]) {
     return [
       { label: t("Rename folder"), run: () => showForm({ kind: 'folder', folder: location }) },
       { label: t("Select all decks"), run: () => toggle(ids), disabled: !ids.length },
@@ -271,7 +242,6 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
     </View>;
   }
 
-  const summary = folder ? folderStats[folder.id] : undefined;
   const folderIds = folder ? visibleDecks.map(({ id }) => id) : [];
   const allInFolderSelected = folderIds.length > 0 && folderIds.every((id) => selection?.has(id));
   const hasSelectionItems = visibleDecks.length > 0;
@@ -363,9 +333,9 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
                   disabled={!folderIds.length} onPress={() => toggle(folderIds)} />
                 : <>
                   <Button title={t("Study folder")} variant="text" align="start" style={styles.folderStudy}
-                    disabled={!folderIds.length || summary?.wordCount === 0} onPress={() => studyFolder(folder)} />
+                    disabled={!folderIds.length || aggregate(folderIds, 'words') === 0} onPress={() => openStudy(folderIds, folder.id)} />
                   {!folderId && <LibraryMenu label={t("Folder actions")} icon="ellipsis" disabled={saving} actions={[
-                    ...folderActions(folder), { label: t("Add existing decks"), run: () => showTransfer({ type: 'add', folder }) },
+                    ...folderActions(folder, folderIds), { label: t("Add existing decks"), run: () => showTransfer({ type: 'add', folder }) },
                   ]} />}
                 </>}
               {listControls}
@@ -383,7 +353,7 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
           </View>}
         </View>
       }
-      ListFooterComponent={(statisticsError || visibleDecks.some((deck) => counts[deck.id]?.due === null || counts[deck.id]?.words === null))
+      ListFooterComponent={(visibleDecks.some((deck) => counts[deck.id]?.due === null || counts[deck.id]?.words === null))
         ? <Button title={t("Refresh counts")} variant="text" onPress={refresh} /> : undefined}
     />
     {showFloatingAdd && <View pointerEvents="box-none" style={[styles.floatingAdd, { bottom: addButtonBottom }]}>

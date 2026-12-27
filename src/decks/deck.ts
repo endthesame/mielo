@@ -26,6 +26,7 @@ export interface DeckRepository {
   update(id: string, input: Omit<NewDeck, 'targetLanguage'>): Promise<Deck>;
   moveToFolder(ids: readonly string[], folderId: string | null): Promise<void>;
   remove(id: string): Promise<void>;
+  listCounts(now: Date): Promise<{ id: string; words: number; due: number }[]>;
   countDue(id: string, now: Date): Promise<number>;
   countWords(id: string): Promise<number>;
 }

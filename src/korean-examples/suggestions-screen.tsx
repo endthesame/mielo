@@ -19,6 +19,7 @@ export default function SuggestionsScreen({ deck, onBusyChange, onClose, onOpenS
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [result, setResult] = useState<SearchResult>();
+  const [hasModel, setHasModel] = useState(hasKiwiModel);
   const [ready, setReady] = useState(0);
   const [added, setAdded] = useState<number>();
   const pending = useRef(false);
@@ -49,7 +50,13 @@ export default function SuggestionsScreen({ deck, onBusyChange, onClose, onOpenS
 
   async function findExamples(withKiwi: boolean) {
     setStatus(t("Preparing search…"));
-    if (withKiwi) await prepareKiwiModel(setStatus);
+    if (withKiwi) {
+      try {
+        await prepareKiwiModel(setStatus);
+      } finally {
+        setHasModel(hasKiwiModel());
+      }
+    }
     const next = await searchKoreanExamples(deck, withKiwi ? result : undefined, (done, total) => {
       if (done === total || done % 10 === 0) setStatus(t("Checking words… {done} of {total}", { done, total }));
     });
@@ -80,7 +87,6 @@ export default function SuggestionsScreen({ deck, onBusyChange, onClose, onOpenS
   }
 
   const busy = Boolean(status);
-  const hasModel = hasKiwiModel();
   const suggestions = added === undefined ? result?.suggestions ?? [] : [];
   return <FlatList data={suggestions} keyExtractor={({ id }) => id} contentInsetAdjustmentBehavior="automatic"
     contentContainerStyle={styles.layout}

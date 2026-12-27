@@ -81,6 +81,17 @@ test('practice includes future and unscheduled cards from the selected deck', as
 
     assert.deepEqual(db.prepare(practiceCardsSql).all(JSON.stringify(['d'])).map((card) => card.cardId), ['due', 'future', 'unscheduled']);
     assert.deepEqual(db.prepare(dueCardsSql).all(JSON.stringify(['d']), now).map((card) => card.cardId), ['due']);
+    const { deckCountsSql, dueCountSql, wordCountSql } = await import('../src/database/deck-queries.ts');
+    insertDeck.run('empty', 'Empty', 'ko', 'ru', now, now, null);
+    insertDeck.run('removed', 'Removed', 'ko', 'ru', now, now, now);
+    const rows = db.prepare(deckCountsSql).all(now);
+    assert.deepEqual(Object.fromEntries(rows.map(({ id, words, due }) => [id, [words, due]])),
+      { d: [5, 1], other: [1, 1], empty: [0, 0] });
+    for (const { id, words, due } of rows) {
+      assert.equal(db.prepare(wordCountSql).get(id).count, words);
+      assert.equal(db.prepare(dueCountSql).get(now, id).count, due);
+      assert.equal(db.prepare(dueCardsSql).all(JSON.stringify([id]), now).length, due);
+    }
     const hints = db.prepare(speechVocabularySql);
     assert.deepEqual(hints.all(JSON.stringify(['d', 'other']), 'ja').map(({ text }) => text).sort(),
       ['due', 'future', 'unscheduled']);
@@ -107,7 +118,7 @@ test('двойная отправка одного состояния не до�
   db.close();
 });
 test('folder migration preserves legacy decks and deleting a folder keeps their words and review state', async () => {
-  const { detachAndDeleteFolder, folderStatsSql } = await import('../src/database/folder-queries.ts');
+  const { detachAndDeleteFolder } = await import('../src/database/folder-queries.ts');
   const db = migratedThrough(9);
   const now = '2026-01-01T00:00:00.000Z';
   try {
@@ -122,14 +133,16 @@ test('folder migration preserves legacy decks and deleting a folder keeps their 
     assert.equal(db.prepare("SELECT folder_id FROM decks WHERE id = 'd'").get().folder_id, null);
     db.prepare("INSERT INTO folders VALUES ('f', 'Korean', ?, ?, NULL)").run(now, now);
     db.exec("UPDATE decks SET folder_id = 'f' WHERE id = 'd'");
-    const stats = () => db.prepare(folderStatsSql).all(now).map((row) => ({ ...row }));
-    assert.deepEqual(stats(), [{ id: 'f', name: 'Korean', deckCount: 1, wordCount: 1, dueCount: 1 }]);
+    const { deckCountsSql } = await import('../src/database/deck-queries.ts');
+    const stats = () => db.prepare(deckCountsSql).all(now).map((row) => ({ ...row }));
+    assert.deepEqual(stats(), [{ id: 'd', words: 1, due: 1 }]);
 
     const transaction = { runAsync: async (sql, ...params) => db.prepare(sql).run(...params) };
     db.exec('BEGIN');
     assert.equal(await detachAndDeleteFolder(transaction, 'f', now), true);
     db.exec('COMMIT');
-    assert.deepEqual(stats(), []);
+    assert.deepEqual(stats(), [{ id: 'd', words: 1, due: 1 }]);
+    assert.equal(db.prepare("SELECT deleted_at FROM folders WHERE id = 'f'").get().deleted_at, now);
     assert.deepEqual({ ...db.prepare("SELECT folder_id, deleted_at FROM decks WHERE id = 'd'").get() },
       { folder_id: null, deleted_at: null });
     assert.equal(db.prepare("SELECT text FROM vocabulary_items WHERE id = 'w'").get().text, '사과');

@@ -1,6 +1,6 @@
 import { normalizeAnswer } from '../review/evaluate-answer';
 import type { ReviewCard } from '../review/review';
-import { shuffle } from '../practice/shuffle';
+import { randomOrder, shuffle } from '../practice/shuffle';
 
 export type QuizDirection = 'word-to-translation' | 'translation-to-word';
 export type QuizMode = QuizDirection | 'mixed';
@@ -85,7 +85,12 @@ export function canStartQuiz(pool: QuizPool, mode: QuizMode): boolean {
 }
 
 function makeQuestion(direction: QuizDirection, draft: Draft): QuizQuestion {
-  const distractors = shuffle(draft.options.filter((option) => !draft.blocked.has(option.key))).slice(0, 3);
+  const distractors: Choice[] = [];
+  for (const option of randomOrder(draft.options)) {
+    if (draft.blocked.has(option.key)) continue;
+    distractors.push(option);
+    if (distractors.length === 3) break;
+  }
   return {
     card: draft.card,
     direction,

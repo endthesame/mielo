@@ -11,6 +11,7 @@ import { folderRepository } from '../database/folder-repository';
 import type { Deck } from '../decks/deck';
 import { LibraryIcon } from '../decks/library-controls';
 import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
+import { quizModes } from '../quiz/quiz-preferences';
 import { QuizLaunchControls } from '../quiz/quiz-launch-row';
 import { canStartQuiz, prepareQuiz, type QuizMode } from '../quiz/quiz';
 import { countDueCards, reviewRepository } from '../review/review-repository';
@@ -84,7 +85,9 @@ export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft 
     const words = preview?.content.words.filter((word) => selected.has(word.deckId)) ?? [];
     const cards = preview?.cards.filter((card) => selected.has(card.deckId)) ?? [];
     const clozeCount = preview ? prepareStudyCloze(decks, { words, examples: preview.content.examples }, Infinity).length : 0;
-    return { decks, ids, words, deckNames: new Map(decks.map(({ id, name }) => [id, name])), practiceCount: cards.length, clozeCount, quiz: prepareQuiz(cards) };
+    const pool = prepareQuiz(cards);
+    const availableModes = new Set(quizModes.filter(({ key }) => canStartQuiz(pool, key)).map(({ key }) => key));
+    return { decks, ids, words, deckNames: new Map(decks.map(({ id, name }) => [id, name])), practiceCount: cards.length, clozeCount, availableModes };
   }, [preview, selectedIds]);
 
   useFocusEffect(useCallback(() => {
@@ -102,7 +105,7 @@ export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft 
   }, [selection.ids, updating, attempt]));
 
   const title = preview?.folderName ?? t("Study together");
-  const effectiveMode = canStartQuiz(selection.quiz, quizMode) ? quizMode : 'mixed';
+  const effectiveMode = selection.availableModes.has(quizMode) ? quizMode : 'mixed';
   const dueLabel = due?.toLocaleString(locale);
   const chipWidth = { maxWidth: Math.min(width - 2 * spacing.screen, 480) };
   const collapseDecks = selection.decks.length > 3;
@@ -167,10 +170,10 @@ export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft 
           {due === 0 && <Text style={styles.hint}>{t("No cards are due right now.")}</Text>}
           {dueError && <Button title={t("Refresh counts")} variant="text" align="start" onPress={() => setAttempt((value) => value + 1)} />}
           <ModeRow title={t("All cards")} icon="rectangle.stack" disabled={updating || error || !selection.practiceCount} onPress={() => launch('practice')} />
-          <QuizLaunchControls mode={effectiveMode} disabled={updating || error || !canStartQuiz(selection.quiz, 'mixed')}
-            allowsMode={(mode) => canStartQuiz(selection.quiz, mode)} onChange={(mode: QuizMode) => { setQuizMode(mode); draft.quizMode = mode; }}
+          <QuizLaunchControls mode={effectiveMode} disabled={updating || error || !selection.availableModes.has('mixed')}
+            allowsMode={(mode) => selection.availableModes.has(mode)} onChange={(mode: QuizMode) => { setQuizMode(mode); draft.quizMode = mode; }}
             onStart={() => launch('quiz')} />
-          {!canStartQuiz(selection.quiz, 'mixed') && <Text style={styles.hint}>{t("You need at least two cards with different answers.")}</Text>}
+          {!selection.availableModes.has('mixed') && <Text style={styles.hint}>{t("You need at least two cards with different answers.")}</Text>}
           <ModeRow title={t("Fill in the blank")} icon="text.alignleft" disabled={updating || error || !selection.clozeCount} onPress={() => launch('cloze')} />
           <Text style={styles.hint}>{selection.clozeCount ? t("Available exercises: {count}", { count: selection.clozeCount }) : t("No examples ready for this mode.")}</Text>
         </View>

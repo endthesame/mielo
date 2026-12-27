@@ -1,4 +1,4 @@
-import { shuffle } from '../practice/shuffle';
+import { randomOrder, shuffle } from '../practice/shuffle';
 import type { DeckExample } from '../vocabulary/example';
 import type { VocabularyItem } from '../vocabulary/vocabulary';
 import { createGapMatcher, splitGap } from './cloze-gap';
@@ -22,7 +22,7 @@ function wordCount(value: string) {
 
 export function prepareCloze(words: readonly Word[], examples: readonly DeckExample[], language: string,
   { limit = 20, onlyExampleIds }: { limit?: number; onlyExampleIds?: ReadonlySet<string> } = {}) {
-  if (words.length < 2) return [];
+  if (words.length < 2 || !examples.length || onlyExampleIds?.size === 0) return [];
   const matcher = createGapMatcher(language);
   const entries = words.map((word) => ({
     word,
@@ -78,7 +78,7 @@ export function prepareCloze(words: readonly Word[], examples: readonly DeckExam
       const grammar = example.corpus?.grammar;
       const forms = grammar ? formsByGrammar.get(grammar) ?? [] : [];
       const visibleContext = grammar ? matcher.key(before + after) : '';
-      for (const form of shuffle(forms)) {
+      for (const form of randomOrder(forms)) {
         const candidate = entriesById.get(form.wordId);
         if (!candidate || candidate.translation === entry.translation || seen.has(form.key) || !form.key) continue;
         if ([...candidate.forms].some((value) => blocked.has(value))) continue;

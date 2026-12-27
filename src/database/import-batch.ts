@@ -1,6 +1,6 @@
 import { t } from '../i18n/messages';
 import type { SQLiteDatabase, SQLiteStatement } from 'expo-sqlite';
-import { createEmptyCard } from 'ts-fsrs';
+import { initialReviewState } from '../review/scheduler';
 import { importWordKey, MAX_IMPORT_ROWS, type ImportRow } from '../vocabulary/import/import-row';
 
 // Called inside a transaction. Recheck the deck and duplicates immediately before writing.
@@ -23,7 +23,7 @@ export async function insertImportBatch(tx: SQLiteDatabase, deckId: string, rows
     const stateStatement = await tx.prepareAsync('INSERT INTO review_states (card_id, fsrs_version, state_json, due_at) VALUES (?, ?, ?, ?)');
     statements.push(stateStatement);
     const timestamp = now.toISOString();
-    const state = JSON.stringify(createEmptyCard(now));
+    const state = initialReviewState(now);
     for (const row of rows) {
       const text = row.text.trim(), translation = row.translation.trim();
       if (!text || !translation) throw new Error(t("Row {line}: a word and translation are required.", { line: row.line }));
@@ -33,7 +33,7 @@ export async function insertImportBatch(tx: SQLiteDatabase, deckId: string, rows
       const wordId = createId(), cardId = createId();
       await wordStatement.executeAsync(wordId, deckId, text, translation, row.reading.trim() || null, row.meaningNote.trim() || null, '[]', timestamp, timestamp);
       await cardStatement.executeAsync(cardId, wordId, 'cue_to_speech', 'image_or_translation', 1, timestamp);
-      await stateStatement.executeAsync(cardId, 'ts-fsrs@5.4.2', state, timestamp);
+      await stateStatement.executeAsync(cardId, state.version, state.json, state.dueAt);
       added++;
     }
   } finally {

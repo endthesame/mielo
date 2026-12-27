@@ -4,6 +4,7 @@ import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/expo-sqlite';
 import type { Deck, DeckRepository, NewDeck } from '../decks/deck';
 import { getDatabase } from './database';
+import { deckCountsSql, dueCountSql, wordCountSql } from './deck-queries';
 import { decks } from './schema';
 import { requireActiveFolder } from './folder-repository';
 import { deleteImageFiles } from '../media/media-store';
@@ -24,18 +25,15 @@ export const deckRepository = {
     const { deletedAt: _deletedAt, ...deck } = row;
     return deck;
   },
+  async listCounts(now) {
+    return (await getDatabase()).getAllAsync<{ id: string; words: number; due: number }>(deckCountsSql, now.toISOString());
+  },
   async countWords(id) {
-    const db = await getDatabase();
-    const row = await db.getFirstAsync<{ count: number }>(`SELECT count(*) AS count FROM vocabulary_items v
-      JOIN decks d ON d.id = v.deck_id WHERE d.id = ? AND d.deleted_at IS NULL AND v.deleted_at IS NULL`, id);
+    const row = await (await getDatabase()).getFirstAsync<{ count: number }>(wordCountSql, id);
     return row?.count ?? 0;
   },
   async countDue(id, now) {
-    const db = await getDatabase();
-    const row = await db.getFirstAsync<{ count: number }>(`SELECT count(*) AS count FROM learning_cards c
-      JOIN vocabulary_items v ON v.id = c.vocabulary_id JOIN review_states s ON s.card_id = c.id
-      JOIN decks d ON d.id = v.deck_id WHERE d.id = ? AND d.deleted_at IS NULL AND v.deleted_at IS NULL
-      AND c.deleted_at IS NULL AND c.enabled = 1 AND c.exercise_type = 'cue_to_speech' AND s.due_at <= ?`, id, now.toISOString());
+    const row = await (await getDatabase()).getFirstAsync<{ count: number }>(dueCountSql, now.toISOString(), id);
     return row?.count ?? 0;
   },
   async list(): Promise<Deck[]> {

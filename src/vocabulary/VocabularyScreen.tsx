@@ -1,4 +1,4 @@
-import { useTranslation } from '../i18n/use-translation';
+import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Alert, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Stack, useFocusEffect } from 'expo-router';
@@ -15,16 +15,20 @@ import Button from '../components/Button';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import type { ReviewMode } from '../review/review';
 import QuizLaunchRow from '../quiz/quiz-launch-row';
+import TranslationField from '../translation/TranslationField';
+import { appleTranslation } from '../translation/apple-translation';
+import { useWordTranslation } from '../translation/use-word-translation';
+import { translationLanguageName } from '../languages/translation-preference';
 
 type Props = { deck: Deck; repository: VocabularyRepository; countDue: DeckRepository['countDue']; onReview: (mode: ReviewMode) => void; onQuiz: () => void; onCloze: () => void; onFindExamples?: () => void };
 
 export default function VocabularyScreen({ deck, repository, countDue, onReview, onQuiz, onCloze, onFindExamples }: Props) {
   const t = useTranslation();
+  const locale = useInterfaceLanguage();
   const { width, fontScale } = useWindowDimensions();
   const search = useRef<ComponentRef<typeof TextInput>>(null);
   const [items, setItems] = useState<VocabularyItem[]>([]);
   const [text, setText] = useState('');
-  const [translation, setTranslation] = useState('');
   const [reading, setReading] = useState('');
   const [note, setNote] = useState('');
   const [alternatives, setAlternatives] = useState('');
@@ -36,6 +40,11 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
   const [editingId, setEditingId] = useState<string | null>(null);
   const [examplesFor, setExamplesFor] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const translationField = useWordTranslation(deck.id, {
+    source: deck.targetLanguage, target: deck.translationLanguage,
+  }, formOpen && !editingId && !importOpen);
+  const { value: translation, edit: setTranslation } = translationField;
+  const translationTarget = translationLanguageName(deck.translationLanguage, locale);
   const [importBusy, setImportBusy] = useState(false);
   const [importNotice, setImportNotice] = useState("");
   const [importDraft, setImportDraft] = useState(false);
@@ -188,6 +197,7 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
         ]} /></View>,
     }} />
     <View style={{ flex: 1, display: importOpen ? 'none' : 'flex' }}>
+    {translationField.job && <appleTranslation.Task job={translationField.job} onUpdate={translationField.update} />}
     <FlatList ref={listRef} data={showWords ? visibleItems : []} keyExtractor={(item) => item.id} contentContainerStyle={styles.container}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets
       ListHeaderComponent={<View>
@@ -236,8 +246,15 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
         </View>
       </View>}
       {formOpen && <View style={styles.form}><Text style={styles.label}>{editingId ? t("Edit word") : t("Add word")}</Text>
-      <Text style={styles.fieldLabel}>{t("Word *")}</Text><TextInput accessibilityLabel={t("Word or phrase, required")} style={styles.input} value={text} onChangeText={setText} editable={!saving} />
-      <Text style={styles.fieldLabel}>{t("Translation *")}</Text><TextInput accessibilityLabel={t("Translation, required")} style={styles.input} value={translation} onChangeText={setTranslation} editable={!saving} />
+      <Text style={styles.fieldLabel}>{t("Word *")}</Text><TextInput accessibilityLabel={t("Word or phrase, required")} style={styles.input} value={text}
+        onChangeText={value => { translationField.sourceChanged(); setText(value); }} editable={!saving} />
+      <Text style={styles.fieldLabel}>{t("Translation *")}</Text><TranslationField accessibilityLabel={t("Translation, required")}
+        style={styles.input} value={translation} onChangeText={setTranslation} editable={!saving}
+        feedback={translationField.feedback ? t(translationField.feedback) : undefined}
+        action={!editingId && translationField.available ? {
+          label: text.trim() ? t('Translate “{word}” into {language}', { word: text.trim(), language: translationTarget }) : t('Translate'),
+          busy: translationField.busy, disabled: saving || !text.trim(), run: () => { void translationField.start(text, translationTarget); },
+        } : undefined} />
       <Text style={styles.fieldLabel}>{t("Reading")}</Text><TextInput accessibilityLabel={t("Reading")} style={styles.input} value={reading} onChangeText={setReading} editable={!saving} />
       <Text style={styles.fieldLabel}>{t("Note")}</Text><TextInput accessibilityLabel={t("Note")} style={styles.input} value={note} onChangeText={setNote} editable={!saving} />
       <Text style={styles.fieldLabel}>{t("Other accepted answers")}</Text><TextInput accessibilityLabel={t("Other accepted answers")} style={styles.input} placeholder={t("One per line")} value={alternatives} onChangeText={setAlternatives} editable={!saving} multiline />
@@ -271,7 +288,8 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
         </View>
       )} />
     </View>
-    {importOpen && <ImportWords deckId={deck.id} deckName={deck.name} targetLanguage={deck.targetLanguage} existingWords={items.map((item) => item.text)} repository={repository}
+    {importOpen && <ImportWords deckId={deck.id} deckName={deck.name} targetLanguage={deck.targetLanguage}
+      translationLanguage={deck.translationLanguage} existingWords={items.map((item) => item.text)} repository={repository}
       onComplete={async () => { setItems(await repository.listByDeck(deck.id)); setWordsOpen(true); }} onPhotoComplete={message => {
         setImportDraft(false);
         setImportOpen(false);

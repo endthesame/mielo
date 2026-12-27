@@ -1,6 +1,6 @@
 import type { Message } from '../../i18n/messages';
 import { useTranslation } from '../../i18n/use-translation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { File } from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
@@ -13,12 +13,14 @@ import type { ImportRow } from './import-row';
 import PhotoImport from './photo/PhotoImport';
 import TranslationDraft from './photo/TranslationDraft';
 import { appendWords, checkPhotoFragment, type DraftWord } from './photo/draft';
+import { editDraftWord } from './photo/draft-translation';
 import { koreanOCR, type TextObservation } from './photo/ocr';
 import CandidateSheet from './photo/CandidateSheet';
 import { preparePhotoReview, type PhotoReview } from './photo/candidates';
 
 type Props = {
   targetLanguage: string;
+  translationLanguage: string;
   deckId: string;
   deckName: string;
   onPhotoComplete: (message: string) => void;
@@ -36,12 +38,13 @@ const delimiters: { value: ImportDelimiter; label: Message }[] = [
   { value: '\t', label: "Tab" },
 ];
 
-export default function ImportWords({ targetLanguage, deckId, deckName, existingWords, repository, onComplete, onClose, onBusyChange, onDraftChange, onPhotoComplete }: Props) {
+export default function ImportWords({ targetLanguage, translationLanguage, deckId, deckName, existingWords, repository, onComplete, onClose, onBusyChange, onDraftChange, onPhotoComplete }: Props) {
   const t = useTranslation();
   const [photoAvailable, setPhotoAvailable] = useState(false);
   const [review, setReview] = useState<PhotoReview>();
   const [reviewOpen, setReviewOpen] = useState(false);
   const [draft, setDraft] = useState<DraftWord[]>([]);
+  const nextDraftId = useRef(0);
   const [addingPhoto, setAddingPhoto] = useState(false);
   const [photoMessage, setPhotoMessage] = useState('');
   const [fromPhoto, setFromPhoto] = useState(false);
@@ -64,12 +67,19 @@ export default function ImportWords({ targetLanguage, deckId, deckName, existing
   const [completed, setCompleted] = useState(false);
   const locked = useRef(false);
 
+  useLayoutEffect(() => {
+    setDraft(current => current.some(row => row.translatedBy)
+      ? current.map(row => row.translatedBy ? editDraftWord(row, { translation: '' }) : row)
+      : current);
+  }, [targetLanguage, translationLanguage]);
+
   function addPhotoFragment(text: string) {
     const issue = checkPhotoFragment(text, existingWords, draft);
     if (issue) return issue;
     setAddingPhoto(true);
     setPhotoMessage('');
-    setDraft(current => checkPhotoFragment(text, existingWords, current) ? current : appendWords(current, [text]));
+    const id = nextDraftId.current++;
+    setDraft(current => checkPhotoFragment(text, existingWords, current) ? current : appendWords(current, [text], id));
   }
 
   function reviewPhoto(lines: TextObservation[]) {
@@ -173,13 +183,15 @@ export default function ImportWords({ targetLanguage, deckId, deckName, existing
 
   if (fromPhoto && draft.length > 0 && !addingPhoto) {
     return <TranslationDraft draft={draft} existingWords={existingWords} deckName={deckName} sources={sources}
+      pair={{ source: targetLanguage, target: translationLanguage }}
       busy={busy} message={photoMessage} onChange={words => {
         setDraft(words);
         setPhotoMessage('');
       }}
       onAddPhoto={() => { setPhotoMessage(''); setAddingPhoto(true); }}
       onSave={({ ready, remaining }) => save(ready, 0, () => {
-        setDraft(remaining);
+        const remainingIds = new Set(remaining.map(row => row.id));
+        setDraft(current => current.filter(row => remainingIds.has(row.id)));
       }, !remaining.length && !text && !review ? onPhotoComplete : undefined)} />;
   }
 
@@ -196,7 +208,9 @@ export default function ImportWords({ targetLanguage, deckId, deckName, existing
       draftWords={draft.map(row => row.text)}
       onChange={rows => setReview({ ...review, rows })} onClose={() => setReviewOpen(false)}
       onConfirm={words => {
-        setDraft(appendWords(draft, words));
+        const firstId = nextDraftId.current;
+        nextDraftId.current += words.length;
+        setDraft(current => appendWords(current, words, firstId));
         setPhotoMessage('');
         setAddingPhoto(false);
         setReviewOpen(false);

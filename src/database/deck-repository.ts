@@ -59,13 +59,15 @@ export const deckRepository = {
     });
     return deck;
   },
-  async rename(id, name, folderId) {
+  async update(id, { name, folderId, translationLanguage }) {
     const trimmed = name.trim();
     if (!trimmed) throw new Error(t("Enter a deck name."));
+    const language = translationLanguage.trim();
+    if (!language) throw new Error(t("Choose a translation language."));
     let updated: Deck | undefined;
     await (await getDatabase()).withExclusiveTransactionAsync(async (tx) => {
       if (folderId !== undefined) await requireActiveFolder(tx, folderId);
-      const [row] = await drizzle(tx).update(decks).set({ name: trimmed, folderId, updatedAt: new Date().toISOString() })
+      const [row] = await drizzle(tx).update(decks).set({ name: trimmed, folderId, translationLanguage: language, updatedAt: new Date().toISOString() })
         .where(and(eq(decks.id, id), isNull(decks.deletedAt))).returning();
       if (!row) throw new Error(t("Deck not found."));
       const { deletedAt: _deletedAt, ...deck } = row;

@@ -338,9 +338,10 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
           </>}
           {error && !form && !transfer && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
           {form && <LibraryForm form={form} folders={folders} defaultFolder={folder?.id ?? null}
+            deckHasWords={form.kind === 'deck' && !!form.deck && counts[form.deck.id]?.words !== 0}
             busy={saving} error={error && t(error)}
             onClose={() => { setForm(null); setError(null); }}
-            onSaveDeck={(input, id) => write(() => id ? repository.rename(id, input.name, input.folderId) : repository.create(input),
+            onSaveDeck={(input, id) => write(() => id ? repository.update(id, input) : repository.create(input),
               "Couldn’t save the deck. Try again.", () => setForm(null))}
             onSaveFolder={(name, id) => write(() => id ? folderRepository.rename(id, name) : folderRepository.create(name),
               "Couldn’t save the folder. Try again.", () => setForm(null))} />}

@@ -22,7 +22,8 @@ export default function DeckExamplesRoute() {
 
   return <>
     <Stack.Screen options={{ gestureEnabled: !busy, headerBackVisible: !busy }} />
-    <SuggestionsScreen deck={deck} onBusyChange={setBusy} onOpenSettings={() => router.replace('/settings')} onClose={() => {
+    <SuggestionsScreen key={JSON.stringify([deck.id, deck.targetLanguage, deck.translationLanguage])}
+      deck={deck} onBusyChange={setBusy} onOpenSettings={() => router.replace('/settings')} onClose={() => {
       if (router.canGoBack()) router.back();
       else router.replace({ pathname: '/decks/[id]', params: { id: deck.id } });
     }} />

@@ -3,21 +3,29 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, Pressable, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
 import { deleteWhisperModel, isWhisperModelDownloaded, prepareWhisperModel } from '../speech/whisper-engine';
 import { Host, Picker } from '@expo/ui';
+import { useLocales } from 'expo-localization';
 import { defaultSpeechSettings, readSpeechSettings, saveSpeechSetting, type SpeechSettings } from '../speech/speech-settings';
 import KoreanDownloadSettings from '../korean-examples/download-settings';
 import { colors, fontSize, radius, spacing } from '../theme';
 import SettingsAction from './SettingsAction';
-import { getHapticsEnabled, getVoiceEnabled, saveLanguagePreference, setHapticsEnabled, setVoiceEnabled } from './settings-repository';
+import { getHapticsEnabled, getVoiceEnabled, readTranslationLanguagePreference, saveLanguagePreference, saveTranslationLanguagePreference, setHapticsEnabled, setVoiceEnabled } from './settings-repository';
 import { getLanguagePreference, interfaceLanguages, parsePreference, subscribeLanguage, type LanguagePreference } from '../i18n/messages';
+import { useInterfaceLanguage } from '../i18n/use-translation';
+import TranslationLanguagePicker from '../languages/TranslationLanguagePicker';
+import { resolveTranslationLanguage, translationLanguageName } from '../languages/translation-preference';
 
-export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyChange: (busy: boolean) => void; onOpenDebug: (screen: '/debug/speech' | '/debug/ocr') => void }) {
+export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyChange: (busy: boolean) => void; onOpenDebug: (screen: '/debug/speech' | '/debug/ocr' | '/debug/translation') => void }) {
   const t = useTranslation();
+  const locale = useInterfaceLanguage();
+  const systemLanguage = resolveTranslationLanguage('system', useLocales()[0]?.languageTag);
   const largeText = useWindowDimensions().fontScale >= 1.4;
   const preference = useSyncExternalStore(subscribeLanguage, getLanguagePreference, getLanguagePreference);
   const changingLanguage = useRef(false);
   const changingHaptics = useRef(false);
   const [languageBusy, setLanguageBusy] = useState(false);
   const [languageError, setLanguageError] = useState(false);
+  const [translationPreference, setTranslationPreference] = useState<string>();
+  const [translationError, setTranslationError] = useState(false);
   const [haptics, setHaptics] = useState<boolean | null>(null);
   const [hapticsError, setHapticsError] = useState(false);
   const [enabled, setEnabled] = useState<boolean | null>(null);
@@ -37,6 +45,9 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
       if (active) setHapticsError(true);
     });
     readSpeechSettings().then((settings) => { if (active) setSpeech(settings); }).catch(console.warn);
+    readTranslationLanguagePreference().then(value => {
+      if (active) setTranslationPreference(value);
+    }).catch(() => { if (active) setTranslationError(true); });
     setDownloaded(isWhisperModelDownloaded());
     return () => { active = false; download.current?.abort(); };
   }, []);
@@ -66,6 +77,22 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
     try { await setVoiceEnabled(value); setEnabled(value); setMessage(''); }
     catch (err) { console.error(err); setError(t("Couldn’t save the setting. Try again.")); }
     finally { setBusy(false); onBusyChange(false); }
+  }
+  async function changeTranslationLanguage(value: string) {
+    if (blocked || changingLanguage.current || value === translationPreference) return;
+    changingLanguage.current = true;
+    setLanguageBusy(true);
+    onBusyChange(true);
+    setTranslationError(false);
+    try {
+      await saveTranslationLanguagePreference(value);
+      setTranslationPreference(value);
+    } catch { setTranslationError(true); }
+    finally {
+      changingLanguage.current = false;
+      setLanguageBusy(false);
+      onBusyChange(false);
+    }
   }
   async function changeHaptics(value: boolean) {
     if (blocked || changingHaptics.current || haptics === null) return;
@@ -161,6 +188,17 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
       </View>
     </View>
     <View style={styles.section}>
+      <Text style={styles.heading} accessibilityRole="header">{t('Translation language')}</Text>
+      <View style={styles.card}>
+        <TranslationLanguagePicker value={translationPreference ?? ''}
+          systemLabel={systemLanguage ? t('Device language ({language})', { language: translationLanguageName(systemLanguage, locale) }) : t('Use device language')}
+          disabled={blocked || (translationPreference === undefined && !translationError)}
+          onChange={value => { void changeTranslationLanguage(value); }} />
+        <Text style={styles.caption}>{t('Default for new decks. You can change the language for each deck.')}</Text>
+        {translationError && <Text style={styles.error} accessibilityRole="alert">{t('Couldn’t load or save the translation language. Choose it again.')}</Text>}
+      </View>
+    </View>
+    <View style={styles.section}>
       <Text style={styles.heading} accessibilityRole="header">{t("Feedback")}</Text>
       <View style={styles.card}>
         <SettingsToggle label={t("Haptic feedback")} value={haptics ?? false} onValueChange={changeHaptics}
@@ -203,6 +241,7 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
       onBusyChange={(value) => { setKoreanBusy(value); onBusyChange(value); }} />}
     {__DEV__ && <SettingsAction title={t("Test speech recognition")} onPress={() => onOpenDebug('/debug/speech')} disabled={blocked} />}
     {__DEV__ && <SettingsAction title={t("Test Korean OCR")} onPress={() => onOpenDebug('/debug/ocr')} disabled={blocked} />}
+    {__DEV__ && process.env.EXPO_OS === 'ios' && <SettingsAction title={t("Test Apple Translation")} onPress={() => onOpenDebug('/debug/translation')} disabled={blocked} />}
   </View>;
 }
 function SettingsToggle({ label, stacked, ...props }: {

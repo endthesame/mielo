@@ -1,25 +1,31 @@
 import { Host, Picker } from '@expo/ui';
-import { useMemo, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { useLocales } from 'expo-localization';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import Button from '../components/Button';
 import type { Folder } from '../folders/folder';
 import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
 import { languageName, languages, normalizeLanguageCode } from '../languages/languages';
 import { colors, fontSize, radius, spacing } from '../theme';
 import type { Deck, NewDeck } from './deck';
+import TranslationLanguagePicker from '../languages/TranslationLanguagePicker';
+import { canonicalLanguageTag, resolveTranslationLanguage } from '../languages/translation-preference';
+import { readTranslationLanguagePreference } from '../settings/settings-repository';
 
 export type LibraryFormState =
   | { kind: 'deck'; deck?: Deck }
   | { kind: 'folder'; folder?: Folder };
 
-export default function LibraryForm({ form, folders, defaultFolder, busy, error, onSaveDeck, onSaveFolder, onClose }: {
+export default function LibraryForm({ form, folders, defaultFolder, deckHasWords, busy, error, onSaveDeck, onSaveFolder, onClose }: {
   form: LibraryFormState; folders: Folder[]; defaultFolder: string | null; busy: boolean; error: string | null;
+  deckHasWords: boolean;
   onSaveDeck: (input: NewDeck, id?: string) => Promise<void>;
   onSaveFolder: (name: string, id?: string) => Promise<void>;
   onClose: () => void;
 }) {
   const t = useTranslation();
   const locale = useInterfaceLanguage();
+  const deviceTag = useLocales()[0]?.languageTag;
   const deck = form.kind === 'deck' ? form.deck : undefined;
   const folder = form.kind === 'folder' ? form.folder : undefined;
   const [name, setName] = useState(deck?.name ?? folder?.name ?? '');
@@ -27,10 +33,27 @@ export default function LibraryForm({ form, folders, defaultFolder, busy, error,
   const [customLanguage, setCustomLanguage] = useState('');
   const [folderId, setFolderId] = useState((deck ? deck.folderId : defaultFolder) ?? '');
   const [validation, setValidation] = useState<string | null>(null);
+  const [pickedTranslation, setPickedTranslation] = useState<string>();
+  const [translationPreference, setTranslationPreference] = useState<string>();
   const options = useMemo(() => languages.map(({ code }) => ({ code, name: languageName(code, locale) }))
     .sort((left, right) => left.name.localeCompare(right.name, locale)), [locale]);
   const isFolder = form.kind === 'folder';
   const label = isFolder ? t("Folder name") : t("Deck name");
+  const translationLanguage = pickedTranslation ?? deck?.translationLanguage
+    ?? (translationPreference && resolveTranslationLanguage(translationPreference, deviceTag));
+  const learningLanguage = language === 'other' ? normalizeLanguageCode(customLanguage) : language;
+  const translationBase = translationLanguage && canonicalLanguageTag(translationLanguage)?.split('-')[0];
+  const sameLanguage = !!translationBase && !!learningLanguage
+    && translationBase === canonicalLanguageTag(learningLanguage)?.split('-')[0];
+
+  useEffect(() => {
+    if (isFolder || deck) return;
+    let active = true;
+    readTranslationLanguagePreference().then(value => {
+      if (active) setTranslationPreference(value);
+    }).catch(() => { if (active) setTranslationPreference(''); });
+    return () => { active = false; };
+  }, [deck, isFolder]);
 
   function submit() {
     const trimmed = name.trim();
@@ -40,10 +63,17 @@ export default function LibraryForm({ form, folders, defaultFolder, busy, error,
       void onSaveFolder(trimmed, folder?.id);
       return;
     }
-    const targetLanguage = language === 'other' ? normalizeLanguageCode(customLanguage) : language;
+    const targetLanguage = learningLanguage;
     if (!targetLanguage) return setValidation(t("Enter a two- or three-letter language code."));
+    if (!translationLanguage) return setValidation(t('Choose a translation language.'));
     setValidation(null);
-    void onSaveDeck({ name: trimmed, folderId: folderId || null, targetLanguage, translationLanguage: deck?.translationLanguage ?? 'ru' }, deck?.id);
+    const save = () => { void onSaveDeck({ name: trimmed, folderId: folderId || null, targetLanguage, translationLanguage }, deck?.id); };
+    if (deck && deckHasWords && deck.translationLanguage !== translationLanguage) {
+      Alert.alert(t('Change the translation language?'), t('New translations will use this language. Check the cards you already added.'), [
+        { text: t('Cancel'), style: 'cancel' },
+        { text: t('Save changes'), onPress: save },
+      ]);
+    } else save();
   }
 
   return <View style={styles.form}>
@@ -66,7 +96,12 @@ export default function LibraryForm({ form, folders, defaultFolder, busy, error,
         <TextInput accessibilityLabel={t("Language code")} style={styles.input} value={customLanguage} onChangeText={setCustomLanguage}
           autoCapitalize="none" autoCorrect={false} placeholder={t("For example, sco")} maxLength={3} editable={!busy} />
       </>}
-      <Text style={styles.hint}>{t("Translation language: Russian")}</Text>
+    </>}
+    {!isFolder && <>
+      <Text style={styles.label}>{t('Translation language')}</Text>
+      <TranslationLanguagePicker value={translationLanguage ?? ''} disabled={busy}
+        onChange={value => { setPickedTranslation(value); setValidation(null); }} />
+      {sameLanguage && <Text style={styles.hint}>{t('Automatic translation requires two different languages.')}</Text>}
     </>}
     {!isFolder && folders.length > 0 && <>
       <Text style={styles.label}>{t("Folder")}</Text>

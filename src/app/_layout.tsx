@@ -44,5 +44,6 @@ export default function RootLayout() {
     <Stack.Screen name="settings" options={{ title: t("Settings") }} />
     <Stack.Screen name="debug/ocr" options={{ title: t("Test Korean OCR") }} />
     <Stack.Screen name="debug/speech" options={{ title: t("Debug") }} />
+    <Stack.Screen name="debug/translation" options={{ title: t("Test Apple Translation") }} />
   </Stack></GestureHandlerRootView></StudyDraftsProvider>;
 }

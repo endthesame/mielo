@@ -6,6 +6,7 @@ import { getDatabase } from '../database/database';
 import { examplesRepository } from '../database/examples-repository';
 import { vocabularyRepository } from '../database/vocabulary-repository';
 import type { Deck } from '../decks/deck';
+import { canonicalLanguageTag } from '../languages/translation-preference';
 import type { DeckExample } from '../vocabulary/example';
 import type { VocabularyItem } from '../vocabulary/vocabulary';
 import { withCorpus } from './corpus';
@@ -20,8 +21,13 @@ export type SearchResult = { suggestions: Suggestion[]; unresolved: Word[]; elig
 type Sentence = { id: number; text: string; source: string; tokens: string; translation: string; original: number | null };
 
 const gapMatcher = createGapMatcher('ko');
+function corpusLanguage(code: string): 'ru' | 'en' | null {
+  const language = canonicalLanguageTag(code)?.split('-')[0];
+  return language === 'ru' || language === 'en' ? language : null;
+}
+
 export function supportsKoreanExamples(deck: Deck) {
-  return process.env.EXPO_OS === 'ios' && ['ko', 'kor'].includes(deck.targetLanguage) && ['ru', 'rus', 'en', 'eng'].includes(deck.translationLanguage);
+  return process.env.EXPO_OS === 'ios' && ['ko', 'kor'].includes(deck.targetLanguage) && corpusLanguage(deck.translationLanguage) !== null;
 }
 
 function textSets(rows: { wordId: string; text: string }[]) {
@@ -66,6 +72,8 @@ async function findCandidate(db: SQLiteDatabase, revision: string, word: Word, l
 }
 
 export async function searchKoreanExamples(deck: Deck, previous?: SearchResult, onProgress?: (done: number, total: number) => void): Promise<SearchResult> {
+  const language = corpusLanguage(deck.translationLanguage);
+  if (!language) return { suggestions: [], unresolved: [], eligible: 0 };
   const db = await getDatabase();
   const [words, examples, dismissed] = await Promise.all([
     vocabularyRepository.listByDeck(deck.id),
@@ -82,7 +90,6 @@ export async function searchKoreanExamples(deck: Deck, previous?: SearchResult, 
   const seen = textSets([...examples, ...dismissed]);
   const suggestions = [...(previous?.suggestions ?? [])];
   const unresolved: Word[] = [];
-  const language = deck.translationLanguage.startsWith('ru') ? 'ru' : 'en';
   try {
     await withCorpus(async (corpus, revision) => {
       for (const [index, word] of pending.entries()) {

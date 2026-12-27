@@ -60,9 +60,9 @@ test('adding disjoint photo fragments preserves their order and existing transla
   const existing = ['도서관'];
   const first = '아침을 먹다';
   const second = '학교에 가다';
-  const draft = [{ ...appendWords([], [first])[0], translation: 'have breakfast' }];
+  const draft = [{ ...appendWords([], [first], 0)[0], translation: 'have breakfast' }];
   assert.equal(checkPhotoFragment(second, existing, draft), undefined);
-  const updated = appendWords(draft, [second]);
+  const updated = appendWords(draft, [second], 1);
   assert.deepEqual(updated.map(word => [word.text, word.translation]),
     [[first, 'have breakfast'], [second, '']]);
   assert.equal(checkPhotoFragment(first.normalize('NFD'), existing, updated), 'draft');

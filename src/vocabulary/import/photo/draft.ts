@@ -1,10 +1,13 @@
 import { importWordKey, MAX_IMPORT_ROWS, type ImportRow } from '../import-row';
 import { checkCandidates, cleanPhrase, type Candidate } from './candidates';
 
-export type DraftWord = Omit<Candidate, 'source'> & { translation: string };
+export type DraftWord = Omit<Candidate, 'source'> & {
+  translation: string;
+  revision?: number;
+  translatedBy?: string;
+};
 
-export function appendWords(draft: DraftWord[], words: string[]): DraftWord[] {
-  const firstId = (draft.at(-1)?.id ?? -1) + 1;
+export function appendWords(draft: DraftWord[], words: string[], firstId: number): DraftWord[] {
   return draft.concat(words.map((text, index) => ({
     id: firstId + index, text: cleanPhrase(text), translation: '', selected: true,
   })));

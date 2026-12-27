@@ -13,7 +13,7 @@ export default function SessionSummary({ title, completed, correct }: {
   const label = correct === undefined ? t("Cards reviewed: {total}", { total })
     : t("Correct: {count} of {total}", { count: correct.toLocaleString(locale), total });
   return <View style={styles.panel}>
-    <PaperFan><SuccessMark large /></PaperFan>
+    <PaperFan celebrate><SuccessMark large /></PaperFan>
     <Text accessibilityRole="header" style={styles.title}>{title}</Text>
     <Text style={styles.stat}>{label}</Text>
   </View>;

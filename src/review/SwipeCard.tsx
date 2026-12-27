@@ -5,15 +5,16 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, interpolate, Extrapolation, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { colors, fontSize, spacing, studyCard } from '../theme';
+import { nextCard } from '../practice/card-motion';
 import SuccessMark from '../practice/success-mark';
 import type { RecallChoice } from './review-flow';
 import PronunciationButton from './PronunciationButton';
 
-type Props = { cue: string; image?: string; revealed: boolean; answer: string; language: string; reading: string | null; note: string | null; example: string | null; frontAccessory?: ReactNode; tone?: 'success' | 'miss'; onPronounce?: () => void; onReveal: () => void; onRecall: (choice: RecallChoice) => void };
+type Props = { advancing: boolean; cue: string; image?: string; revealed: boolean; answer: string; language: string; reading: string | null; note: string | null; example: string | null; frontAccessory?: ReactNode; tone?: 'success' | 'miss'; onPronounce?: () => void; onReveal: () => void; onRecall: (choice: RecallChoice) => void };
 
 const flipTiming = { duration: 240, easing: Easing.bezier(0.65, 0, 0.35, 1), reduceMotion: ReduceMotion.System };
 
-export default function SwipeCard({ cue, image, revealed, answer, language, reading, note, example, frontAccessory, tone, onPronounce, onReveal, onRecall }: Props) {
+export default function SwipeCard({ advancing, cue, image, revealed, answer, language, reading, note, example, frontAccessory, tone, onPronounce, onReveal, onRecall }: Props) {
   const t = useTranslation();
   const x = useSharedValue(0);
   const bloom = useSharedValue(1);
@@ -64,7 +65,7 @@ export default function SwipeCard({ cue, image, revealed, answer, language, read
       transform: [{ perspective: 1000 }, { rotateY: `${(progress - 1) * 180}deg` }, { scale: bloom.get() }],
     };
   });
-  return <View>
+  return <Animated.View entering={advancing ? nextCard : undefined}>
     <View pointerEvents="none" style={[styles.sheet, styles.bottom]} />
     <View pointerEvents="none" style={styles.sheet} />
     <GestureDetector gesture={pan}><Animated.View style={[styles.frame, movement]}>
@@ -102,7 +103,7 @@ export default function SwipeCard({ cue, image, revealed, answer, language, read
         {example && <Text style={[styles.detail, styles.example]}>{example}</Text>}
       </Animated.View>}
     </Animated.View></GestureDetector>
-  </View>;
+  </Animated.View>;
 }
 const styles = StyleSheet.create({
   frame: { marginTop: spacing.lg, marginBottom: 26 },

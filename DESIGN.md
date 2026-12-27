@@ -66,6 +66,8 @@ Present spaced-repetition ratings with equal visual weight and their actual inte
 
 Use motion to explain a change of state. Let adjacent covers tilt with horizontal scrolling and keep them still with Reduce Motion. The study card flips in 240 ms, and a correct answer gets a subtle 460 ms scale response. Keep transitions brief and respect the system Reduce Motion setting.
 
+Keep the first prompt still. Subsequent cards rise 7 pt from the stack in 140 ms while their controls stay available. In multiple choice and fill-in-the-blank exercises, tint the prompt over 140 ms as soon as the answer is known. Reserve the 380 ms paper fan opening for session completion. Show the final states immediately with Reduce Motion.
+
 ## Implementation
 
 Use the shared palette and sizing tokens in `src/theme/index.ts` and reuse existing buttons, cards, and list patterns. Add interface strings through the localization helper. Check layouts with long translations, large system text, and VoiceOver, including selection, error, and completion states.

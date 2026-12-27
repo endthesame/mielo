@@ -1,17 +1,27 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
+import { StyleSheet, Text } from 'react-native';
+import Animated, { type CSSTransitionProperties, cubicBezier, FadeIn, ReduceMotion, useReducedMotion } from 'react-native-reanimated';
 import { useTranslation } from '../i18n/use-translation';
 import { colors, spacing, studyCard } from '../theme';
+import { nextCard } from './card-motion';
 import SuccessMark from './success-mark';
+
+const tint = {
+  transitionProperty: ['backgroundColor', 'borderColor'],
+  transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
+  transitionDuration: 140,
+} satisfies CSSTransitionProperties;
 
 const reveal = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
 
-export default function QuestionCard({ children, result }: {
+export default function QuestionCard({ children, result, advancing }: {
+  advancing: boolean;
   children: ReactNode; result?: 'correct' | 'incorrect';
 }) {
   const t = useTranslation();
-  return <View style={[styles.card, result === 'correct' && styles.correct, result === 'incorrect' && styles.incorrect]}>
+  const reduced = useReducedMotion();
+  return <Animated.View entering={advancing ? nextCard : undefined}
+    style={[styles.card, !reduced && tint, result === 'correct' && styles.correct, result === 'incorrect' && styles.incorrect]}>
     {result && <Animated.View entering={reveal} style={styles.status}>
       {result === 'correct' && <SuccessMark />}
       <Text style={result === 'correct' ? styles.correctLabel : styles.incorrectLabel} accessibilityLiveRegion="polite">
@@ -19,7 +29,7 @@ export default function QuestionCard({ children, result }: {
       </Text>
     </Animated.View>}
     {children}
-  </View>;
+  </Animated.View>;
 }
 
 const styles = StyleSheet.create({

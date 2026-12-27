@@ -193,7 +193,7 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
     </>}
     {session && card && <>
       <SessionProgress current={position + 1} total={session.cards.length} />
-      <SwipeCard key={card.cardId} cue={card.translation} image={card.imageName ? imageUri(card.imageName) : undefined} revealed={flow.revealed} answer={card.text} language={card.targetLanguage} reading={card.reading} note={card.meaningNote} example={card.example}
+      <SwipeCard key={card.cardId} advancing={position > 0} cue={card.translation} image={card.imageName ? imageUri(card.imageName) : undefined} revealed={flow.revealed} answer={card.text} language={card.targetLanguage} reading={card.reading} note={card.meaningNote} example={card.example}
         frontAccessory={parts.length > 1
           ? <PhraseProgress parts={parts} confirmed={confirmed} listening={voiceActive} />
           : null}

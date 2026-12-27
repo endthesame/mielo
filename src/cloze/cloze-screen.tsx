@@ -89,7 +89,7 @@ export default function ClozeScreen({ loadQuestions, onBack, grouped }: Props) {
   } else if (question) {
     content = <>
       <SessionProgress current={round.index + 1} total={round.questions.length} />
-      <QuestionCard result={feedback ? (correct ? 'correct' : 'incorrect') : undefined}>
+      <QuestionCard key={round.index} advancing={round.index > 0} result={feedback ? (correct ? 'correct' : 'incorrect') : undefined}>
         {grouped && question.deckName && <Text style={styles.hint}>{question.deckName}</Text>}
         <GapSentence before={question.before} after={question.after} answer={feedback ? question.answer : undefined}
           style={styles.sentence} heading />

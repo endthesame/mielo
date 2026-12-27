@@ -127,7 +127,7 @@ export default function QuizScreen({ deckIds, loadCards, preferenceDeckId, initi
         <Text style={styles.hint}>{t("Too few distinct answers for this direction. This round uses mixed directions.")}</Text>
       )}
       <SessionProgress current={round.index + 1} total={round.questions.length} />
-      <QuestionCard result={selected === undefined ? undefined : correct ? 'correct' : 'incorrect'}>
+      <QuestionCard key={round.index} advancing={round.index > 0} result={selected === undefined ? undefined : correct ? 'correct' : 'incorrect'}>
         {deckIds.length > 1 && <Text style={styles.hint}>{question.card.deckName}</Text>}
         {selected === undefined ? <>
           <Text style={styles.hint}>{question.direction === 'word-to-translation' ? t("Choose the translation") : t("Choose the word")}</Text>

@@ -1,11 +1,20 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import Animated, { cubicBezier, useReducedMotion } from 'react-native-reanimated';
 import { colors } from '../theme';
 
-export default function PaperFan({ children }: { children?: ReactNode }) {
+const unfold = {
+  animationName: { from: { transform: [{ translateX: 0 }, { translateY: 0 }, { rotate: '0deg' }] } },
+  animationDuration: 380,
+  animationTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
+};
+
+export default function PaperFan({ children, celebrate = false }: { children?: ReactNode; celebrate?: boolean }) {
+  const reduced = useReducedMotion();
+  const motion = celebrate && !reduced ? unfold : undefined;
   return <View style={styles.art} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    <View style={[styles.page, styles.left]} />
-    <View style={[styles.page, styles.right]} />
+    <Animated.View style={[styles.page, styles.left, motion]} />
+    <Animated.View style={[styles.page, styles.right, motion]} />
     <View style={[styles.page, styles.front]}>
       {children ?? <Text style={styles.letter} allowFontScaling={false}>한</Text>}
     </View>

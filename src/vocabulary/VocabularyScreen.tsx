@@ -13,6 +13,7 @@ import ImportWords from './import/ImportWords';
 import { colors, spacing, radius, fontSize } from '../theme';
 import { EditorSheet } from '../components/Sheet';
 import Button from '../components/Button';
+import EmptyCollection from '../components/EmptyCollection';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import type { ReviewMode } from '../review/review';
 import QuizLaunchRow from '../quiz/quiz-launch-row';
@@ -236,9 +237,8 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
         <ModeRow title={t("Fill in the blank")} icon="text.alignleft" onPress={onCloze} disabled={saving || items.length < 2} />
         {items.length < 2 && <Text style={styles.hint}>{t("Multiple choice and fill-in-the-blank practice require at least two words.")}</Text>}
       </View>}
-      <View onLayout={(event) => { wordsOffset.current = event.nativeEvent.layout.y; }}>
-        {items.length > 0
-          ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: wordsOpen }}
+      {items.length > 0 && <View onLayout={(event) => { wordsOffset.current = event.nativeEvent.layout.y; }}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: wordsOpen }}
             onPress={() => {
               if (wordsOpen) {
                 Keyboard.dismiss();
@@ -250,17 +250,17 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
             <Text style={styles.wordsTitle}>{t("List of words")}</Text>
             <LibraryIcon name={wordsOpen ? 'chevron.up' : 'chevron.down'} size={13} color={colors.muted} />
           </Pressable>
-          : <Text style={styles.label} accessibilityRole="header">{t("Words")}</Text>}
-      </View>
+      </View>}
+      {!loading && !loadError && items.length === 0 &&
+        <EmptyCollection title={t("No words yet")} hint={t("Tap + to add a word or import a list.")} />}
       {showWords && <>
-      {!loading && !loadError && items.length === 0 && <Text style={styles.hint}>{t("Add your first word or import a list to start reviewing.")}</Text>}
-      <View style={styles.deckActions}>
-        <Button title={t("Add word")} variant={items.length ? 'secondary' : 'primary'} onPress={addWord} disabled={loading || saving || loadError} />
+      {items.length > 0 && <View style={styles.deckActions}>
+        <Button title={t("Add word")} variant="secondary" onPress={addWord} disabled={loading || saving || loadError} />
         <View style={styles.wordTools}>
           <Button title={t("Import words")} variant="text" onPress={openImport} disabled={loading || saving || loadError} style={styles.toolButton} />
-          {onFindExamples && items.length > 0 && <Button title={t("Find examples")} variant="text" onPress={onFindExamples} disabled={saving} style={styles.toolButton} />}
+          {onFindExamples && <Button title={t("Find examples")} variant="text" onPress={onFindExamples} disabled={saving} style={styles.toolButton} />}
         </View>
-      </View>
+      </View>}
       {error && !formOpen && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
       {items.length > 0 && <TextInput ref={search} accessibilityLabel={t("Search words")} style={styles.input} placeholder={t("Search words")} placeholderTextColor={colors.muted} value={query} onChangeText={setQuery} clearButtonMode="while-editing" />}
       </>}

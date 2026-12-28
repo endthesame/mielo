@@ -1,5 +1,6 @@
 import { Sheet } from '../components/Sheet';
 import PaperFan from '../components/PaperFan';
+import EmptyCollection from '../components/EmptyCollection';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Alert, FlatList, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -17,6 +18,7 @@ import type { Deck, DeckRepository } from './deck';
 import { loadDeckCounts, type DeckCounts } from './deck-counts';
 import { DeckTransferSheet, libraryAddButtonSize, LibraryIcon, LibraryMenu, SelectionMark } from './library-controls';
 import DeckCover, { DeckStamp } from './deck-cover';
+import EmptyFolder from './empty-folder';
 import FolderTabs from './folder-tabs';
 import ReviewFan from './review-fan';
 import LibraryForm, { type LibraryFormState } from './library-form';
@@ -269,17 +271,13 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
   const listControls = <View style={styles.toolbar}>{selectControl}{folderPickerButton}</View>;
 
   const addControl = !selection && !unavailableFolder && <LibraryMenu
-    label={folderId ? t("Folder actions") : t("Add")} icon={folderId ? 'ellipsis' : 'plus'} prominent={!folderId} disabled={saving || loading}
-    actions={folderId && folder ? [
+    label={t("Add")} icon="plus" prominent disabled={saving || loading}
+    actions={[
       { label: t("New deck"), run: () => showForm({ kind: 'deck' }) },
-      { label: t("Add existing decks"), run: () => showTransfer({ type: 'add', folder }) },
-      { label: t("Rename folder"), run: () => showForm({ kind: 'folder', folder }) },
-      { label: t("Delete folder"), run: () => confirmDeleteFolder(folder), destructive: true },
-    ] : [
-      { label: t("New deck"), run: () => showForm({ kind: 'deck' }) },
-      { label: t("New folder"), run: () => showForm({ kind: 'folder' }) },
+      ...(folder ? [{ label: t("Add existing decks"), run: () => showTransfer({ type: 'add', folder }) }] : []),
+      ...(!folderId ? [{ label: t("New folder"), run: () => showForm({ kind: 'folder' }) }] : []),
     ]} />;
-  const showFloatingAdd = !folderId && !loading && !loadError && Boolean(addControl);
+  const showFloatingAdd = !loading && !loadError && Boolean(addControl);
   const addButtonBottom = insets.bottom + spacing.md;
   const listBottomPadding = showFloatingAdd
     ? addButtonBottom + libraryAddButtonSize + spacing.xs
@@ -288,7 +286,11 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
   return <>
     {folderId && <Stack.Screen options={{
       title: folder?.name ?? t("Folder"),
-      headerRight: addControl ? () => addControl : undefined,
+      headerRight: folder && !selection ? () => <LibraryMenu label={t("Folder actions")} icon="ellipsis" disabled={saving}
+        actions={[
+          { label: t("Rename folder"), run: () => showForm({ kind: 'folder', folder }) },
+          { label: t("Delete folder"), run: () => confirmDeleteFolder(folder), destructive: true },
+        ]} /> : undefined,
     }} />}
     <SafeAreaView edges={folderId ? ['left', 'right'] : ['top', 'left', 'right']} style={styles.screen}>
     <FlatList data={visibleDecks} renderItem={renderDeck}
@@ -334,23 +336,20 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
                 : <>
                   <Button title={t("Study folder")} variant="text" align="start" style={styles.folderStudy}
                     disabled={!folderIds.length || aggregate(folderIds, 'words') === 0} onPress={() => openStudy(folderIds, folder.id)} />
-                  {!folderId && <LibraryMenu label={t("Folder actions")} icon="ellipsis" disabled={saving} actions={[
-                    ...folderActions(folder, folderIds), { label: t("Add existing decks"), run: () => showTransfer({ type: 'add', folder }) },
-                  ]} />}
+                  {!folderId && <LibraryMenu label={t("Folder actions")} icon="ellipsis" disabled={saving}
+                    actions={folderActions(folder, folderIds)} />}
                 </>}
               {listControls}
             </View>
-            {!selection && visibleDecks.length === 0 && <View style={styles.empty}>
-              <Text accessibilityRole="header" style={styles.name}>{t("This folder is empty")}</Text>
-              <Button title={t("Create deck")} onPress={() => showForm({ kind: 'deck' })} />
-              <Button title={t("Add existing decks")} variant="secondary" onPress={() => showTransfer({ type: 'add', folder })} />
-            </View>}
+            {!loading && !loadError && !selection && visibleDecks.length === 0 && <EmptyFolder />}
           </>}
-          {!folderId && !loading && !loadError && !decks.length && !folders.length && <View style={styles.empty}>
-            <PaperFan><Text allowFontScaling={false} style={styles.title}>m<Text style={styles.dot}>.</Text></Text></PaperFan>
-            <Text accessibilityRole="header" style={styles.name}>{t("Your decks will appear here")}</Text>
-            <Text style={styles.hint}>{t("Create your first deck and add words to study.")}</Text>
-          </View>}
+          {!folder && !folderId && !loading && !loadError && !selection && !decks.length &&
+            <EmptyCollection title={t("No decks yet")} hint={t("Tap + to create your first deck.")} illustration={
+              <PaperFan><View style={styles.cardLines}>
+                <View style={styles.cardLine} />
+                <View style={[styles.cardLine, styles.shortCardLine]} />
+              </View></PaperFan>
+            } />}
         </View>
       }
       ListFooterComponent={(visibleDecks.some((deck) => counts[deck.id]?.due === null || counts[deck.id]?.words === null))
@@ -419,8 +418,9 @@ const styles = StyleSheet.create({
   folderStudy: { flex: 1, paddingStart: 0 },
   folderLink: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingVertical: spacing.xs, gap: spacing.sm },
   folderText: { flex: 1, color: colors.text, fontSize: fontSize.body, gap: 4 },
-  name: { color: colors.text, fontSize: fontSize.body, fontWeight: '700', flexShrink: 1 },
-  empty: { paddingVertical: spacing.screen, gap: spacing.sm, alignItems: 'center' },
+  cardLines: { gap: 6 },
+  cardLine: { width: 26, height: 3, borderRadius: 2, backgroundColor: colors.border },
+  shortCardLine: { width: 17 },
   coverRow: { marginVertical: spacing.xs },
   coverLink: { width: '100%' },
   coverActions: { position: 'absolute', top: 2, right: 2, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

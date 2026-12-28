@@ -1,15 +1,15 @@
 import type { Deck, DeckRepository } from './deck';
 
-export type DeckCounts = { due: number | null; words: number | null };
+export type DeckCounts = { due: number | null; words: number | null; progress?: number | null };
 
 // A failed count does not hide decks or other counts.
 export async function loadDeckCounts(repository: DeckRepository, decks: Deck[], now: Date): Promise<Record<string, DeckCounts>> {
   if (!decks.length) return {};
   try {
     const rows = await repository.listCounts(now);
-    const counts = Object.fromEntries(rows.map(({ id, words, due }) => [id, { words, due }]));
+    const counts = Object.fromEntries(rows.map(({ id, ...stats }) => [id, stats]));
     // A deck may have been deleted between loading the list and its counts.
-    for (const { id } of decks) counts[id] ??= { words: 0, due: 0 };
+    for (const { id } of decks) counts[id] ??= { words: 0, due: 0, progress: null };
     return counts;
   } catch (error) {
     console.warn('Could not load library counts, retrying individually:', error);

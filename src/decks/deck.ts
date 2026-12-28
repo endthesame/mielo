@@ -19,6 +19,8 @@ export type NewDeck = {
   folderId?: string | null;
 };
 
+export type DeckStats = { id: string; words: number; due: number; progress: number | null };
+
 export interface DeckRepository {
   getById(id: string): Promise<Deck | null>;
   list(): Promise<Deck[]>;
@@ -26,7 +28,8 @@ export interface DeckRepository {
   update(id: string, input: Omit<NewDeck, 'targetLanguage'>): Promise<Deck>;
   moveToFolder(ids: readonly string[], folderId: string | null): Promise<void>;
   remove(id: string): Promise<void>;
-  listCounts(now: Date): Promise<{ id: string; words: number; due: number }[]>;
+  listCounts(now: Date): Promise<DeckStats[]>;
+  getCounts(id: string, now: Date): Promise<DeckStats | null>;
   countDue(id: string, now: Date): Promise<number>;
   countWords(id: string): Promise<number>;
 }

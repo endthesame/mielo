@@ -2,9 +2,9 @@ import { t } from '../i18n/messages';
 import { randomUUID } from 'expo-crypto';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/expo-sqlite';
-import type { Deck, DeckRepository, NewDeck } from '../decks/deck';
+import type { Deck, DeckRepository, DeckStats, NewDeck } from '../decks/deck';
 import { getDatabase } from './database';
-import { deckCountsSql, dueCountSql, wordCountSql } from './deck-queries';
+import { deckCountsSql, singleDeckCountsSql, dueCountSql, wordCountSql } from './deck-queries';
 import { decks } from './schema';
 import { requireActiveFolder } from './folder-repository';
 import { deleteImageFiles } from '../media/media-store';
@@ -26,7 +26,10 @@ export const deckRepository = {
     return deck;
   },
   async listCounts(now) {
-    return (await getDatabase()).getAllAsync<{ id: string; words: number; due: number }>(deckCountsSql, now.toISOString());
+    return (await getDatabase()).getAllAsync<DeckStats>(deckCountsSql, now.toISOString());
+  },
+  async getCounts(id, now) {
+    return (await getDatabase()).getFirstAsync<DeckStats>(singleDeckCountsSql, now.toISOString(), id);
   },
   async countWords(id) {
     const row = await (await getDatabase()).getFirstAsync<{ count: number }>(wordCountSql, id);

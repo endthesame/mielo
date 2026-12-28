@@ -81,10 +81,16 @@ test('practice includes future and unscheduled cards from the selected deck', as
 
     assert.deepEqual(db.prepare(practiceCardsSql).all(JSON.stringify(['d'])).map((card) => card.cardId), ['due', 'future', 'unscheduled']);
     assert.deepEqual(db.prepare(dueCardsSql).all(JSON.stringify(['d']), now).map((card) => card.cardId), ['due']);
-    const { deckCountsSql, dueCountSql, wordCountSql } = await import('../src/database/deck-queries.ts');
+    const { deckCountsSql, singleDeckCountsSql, dueCountSql, wordCountSql } = await import('../src/database/deck-queries.ts');
     insertDeck.run('empty', 'Empty', 'ko', 'ru', now, now, null);
     insertDeck.run('removed', 'Removed', 'ko', 'ru', now, now, now);
+    db.exec(`UPDATE review_states SET state_json = '{"state":2}' WHERE card_id <> 'other-deck'`);
     const rows = db.prepare(deckCountsSql).all(now);
+    assert.deepEqual(Object.fromEntries(rows.map(row => [row.id, row.progress])), { d: 2 / 3, other: 0, empty: null });
+    const readProgress = () => db.prepare(singleDeckCountsSql).get(now, 'd').progress;
+    assert.equal(readProgress(), 2 / 3);
+    db.exec(`UPDATE review_states SET state_json = '{"state":3}' WHERE card_id = 'due'`);
+    assert.equal(readProgress(), 1 / 3);
     assert.deepEqual(Object.fromEntries(rows.map(({ id, words, due }) => [id, [words, due]])),
       { d: [5, 1], other: [1, 1], empty: [0, 0] });
     for (const { id, words, due } of rows) {
@@ -135,13 +141,13 @@ test('folder migration preserves legacy decks and deleting a folder keeps their 
     db.exec("UPDATE decks SET folder_id = 'f' WHERE id = 'd'");
     const { deckCountsSql } = await import('../src/database/deck-queries.ts');
     const stats = () => db.prepare(deckCountsSql).all(now).map((row) => ({ ...row }));
-    assert.deepEqual(stats(), [{ id: 'd', words: 1, due: 1 }]);
+    assert.deepEqual(stats(), [{ id: 'd', words: 1, due: 1, progress: 0 }]);
 
     const transaction = { runAsync: async (sql, ...params) => db.prepare(sql).run(...params) };
     db.exec('BEGIN');
     assert.equal(await detachAndDeleteFolder(transaction, 'f', now), true);
     db.exec('COMMIT');
-    assert.deepEqual(stats(), [{ id: 'd', words: 1, due: 1 }]);
+    assert.deepEqual(stats(), [{ id: 'd', words: 1, due: 1, progress: 0 }]);
     assert.equal(db.prepare("SELECT deleted_at FROM folders WHERE id = 'f'").get().deleted_at, now);
     assert.deepEqual({ ...db.prepare("SELECT folder_id, deleted_at FROM decks WHERE id = 'd'").get() },
       { folder_id: null, deleted_at: null });

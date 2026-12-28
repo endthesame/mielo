@@ -5,7 +5,7 @@ import { Stack, useFocusEffect } from 'expo-router';
 import DeckCover from '../decks/deck-cover';
 import { LibraryIcon, LibraryMenu } from '../decks/library-controls';
 import ModeRow from '../study/mode-row';
-import type { Deck, DeckRepository } from '../decks/deck';
+import type { Deck, DeckRepository, DeckStats } from '../decks/deck';
 import type { UpdateVocabularyItem, VocabularyItem, VocabularyRepository } from './vocabulary';
 import Examples, { type ExampleDraft } from './Examples';
 import WordImage from '../media/WordImage';
@@ -18,9 +18,9 @@ import { usePreventRemove } from 'expo-router/react-navigation';
 import type { ReviewMode } from '../review/review';
 import QuizLaunchRow from '../quiz/quiz-launch-row';
 
-type Props = { deck: Deck; repository: VocabularyRepository; countDue: DeckRepository['countDue']; onReview: (mode: ReviewMode) => void; onQuiz: () => void; onCloze: () => void; onFindExamples?: () => void };
+type Props = { deck: Deck; repository: VocabularyRepository; getCounts: DeckRepository['getCounts']; onReview: (mode: ReviewMode) => void; onQuiz: () => void; onCloze: () => void; onFindExamples?: () => void };
 
-export default function VocabularyScreen({ deck, repository, countDue, onReview, onQuiz, onCloze, onFindExamples }: Props) {
+export default function VocabularyScreen({ deck, repository, getCounts, onReview, onQuiz, onCloze, onFindExamples }: Props) {
   const t = useTranslation();
   const { width, fontScale } = useWindowDimensions();
   const search = useRef<ComponentRef<typeof TextInput>>(null);
@@ -35,7 +35,8 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
   const [importBusy, setImportBusy] = useState(false);
   const [importNotice, setImportNotice] = useState("");
   const [importDraft, setImportDraft] = useState(false);
-  const [due, setDue] = useState<number | null>();
+  const [stats, setStats] = useState<DeckStats | null>();
+  const due = stats === null ? null : stats?.due;
   useEffect(() => {
     if (!importNotice) return;
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
@@ -55,14 +56,14 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    countDue(deck.id, new Date()).then((count) => {
-      if (active) setDue(count);
+    getCounts(deck.id, new Date()).then((counts) => {
+      if (active) setStats(counts);
     }).catch((error) => {
-      console.warn('Could not load the due count:', error);
-      if (active) setDue(null);
+      console.warn('Could not load deck statistics:', error);
+      if (active) setStats(null);
     });
     return () => { active = false; };
-  }, [countDue, deck.id, items.length]));
+  }, [getCounts, deck.id, items.length]));
 
   const onImportBusyChange = useCallback((busy: boolean) => setImportBusy(busy), []);
   const [loading, setLoading] = useState(true);
@@ -192,7 +193,7 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets
       ListHeaderComponent={<View>
       <DeckCover deckId={deck.id} color={deck.color} title={deck.name} languageCode={deck.targetLanguage}
-        wordCount={loading || loadError ? undefined : items.length} />
+        progress={stats?.progress} wordCount={loading || loadError ? undefined : items.length} />
       {!!importNotice && <Text accessibilityLiveRegion="polite" style={styles.importNotice}>{importNotice}</Text>}
       {items.length > 0 && <View style={styles.reviewModes}>
         <View style={[styles.startPanel, width >= 410 && fontScale < 1.4 && styles.inlineStart]}>

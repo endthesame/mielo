@@ -9,7 +9,7 @@ import { deckPaper } from './deck-palette';
 
 const entrance = FadeIn.duration(160).reduceMotion(ReduceMotion.System);
 
-type Entry = { deck: Deck; due: number };
+type Entry = { deck: Deck; due: number; progress?: number | null };
 type Props = { entries: Entry[]; onReview: (deck: Deck) => void };
 
 function ReviewPage({ entry, index, stride, scroll, onReview }: {
@@ -33,7 +33,7 @@ function ReviewPage({ entry, index, stride, scroll, onReview }: {
       onPress={() => onReview(deck)} style={({ pressed }) => [styles.link, pressed && styles.pressed]}>
       <View pointerEvents="none" style={[styles.sheet, styles.bottom, { backgroundColor: paper, borderColor: ink + '50' }]} />
       <View pointerEvents="none" style={[styles.sheet, styles.middle, { borderColor: ink + '40' }]} />
-      <DeckCover title={deck.name} deckId={deck.id} color={deck.color} languageCode={deck.targetLanguage} due={due} />
+      <DeckCover title={deck.name} deckId={deck.id} color={deck.color} languageCode={deck.targetLanguage} due={due} progress={entry.progress} />
     </Pressable>
   </Animated.View>;
 }

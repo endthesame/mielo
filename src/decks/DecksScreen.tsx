@@ -85,7 +85,7 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
   const folder = folders.find((item) => item.id === (folderId ?? folderFilter));
   const visibleDecks = folderId || folder ? decks.filter((deck) => deck.folderId === (folder?.id ?? folderId)) : decks;
   const selectedIds = decks.filter(({ id }) => selection?.has(id)).map(({ id }) => id);
-  const aggregate = (ids: readonly string[], field: keyof DeckCounts) => {
+  const aggregate = (ids: readonly string[], field: 'words' | 'due') => {
     const values = ids.map((id) => counts[id]?.[field]);
     if (values.some((value) => value === undefined)) return undefined;
     if (values.some((value) => value === null)) return null;
@@ -214,7 +214,7 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
         onPress={() => selection ? toggle([deck.id]) : openDeck(deck)}
         style={({ pressed }) => [showCover ? styles.coverLink : styles.deckLink, pressed && styles.pressed]}>
         {showCover ? <DeckCover title={deck.name} languageCode={deck.targetLanguage} deckId={deck.id} color={deck.color}
-          wordCount={words} /> : <>
+          wordCount={words} progress={counts[deck.id]?.progress} /> : <>
           <DeckStamp id={deck.id} color={deck.color} language={deck.targetLanguage} />
           <View style={styles.deckText}>
             <Text style={styles.deckName}>{deck.name}</Text>
@@ -257,7 +257,7 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
   </Pressable>;
   const reviewEntries = visibleDecks.flatMap(deck => {
     const due = counts[deck.id]?.due;
-    return due ? [{ deck, due }] : [];
+    return due ? [{ deck, due, progress: counts[deck.id].progress }] : [];
   });
   const totalDue = aggregate(visibleDecks.map(({ id }) => id), 'due');
 

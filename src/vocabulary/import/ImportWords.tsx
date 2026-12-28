@@ -1,3 +1,4 @@
+import { useAi } from '../../ai/connection';
 import type { Message } from '../../i18n/messages';
 import { useTranslation } from '../../i18n/use-translation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -10,6 +11,7 @@ import { colors, spacing, radius, fontSize } from '../../theme';
 import Button from '../../components/Button';
 import { MAX_IMPORT_BYTES, parseImport, type ImportDelimiter, type ImportPreview } from './parse-import';
 import type { ImportRow } from './import-row';
+import GeneratedImport from './GeneratedImport';
 import PhotoImport from './photo/PhotoImport';
 import TranslationDraft from './photo/TranslationDraft';
 import { appendWords, checkPhotoFragment, type DraftWord } from './photo/draft';
@@ -19,6 +21,7 @@ import CandidateSheet from './photo/CandidateSheet';
 import { preparePhotoReview, type PhotoReview } from './photo/candidates';
 
 type Props = {
+  generated?: boolean;
   targetLanguage: string;
   translationLanguage: string;
   deckId: string;
@@ -38,16 +41,19 @@ const delimiters: { value: ImportDelimiter; label: Message }[] = [
   { value: '\t', label: "Tab" },
 ];
 
-export default function ImportWords({ targetLanguage, translationLanguage, deckId, deckName, existingWords, repository, onComplete, onClose, onBusyChange, onDraftChange, onFinish }: Props) {
+export default function ImportWords({ generated, targetLanguage, translationLanguage, deckId, deckName, existingWords, repository, onComplete, onClose, onBusyChange, onDraftChange, onFinish }: Props) {
   const t = useTranslation();
-  const [photoAvailable, setPhotoAvailable] = useState(false);
+  const ai = useAi();
+  const [localPhoto, setPhotoAvailable] = useState(false);
+  const photoAvailable = localPhoto || (process.env.EXPO_OS === 'ios' && ai?.images);
   const [review, setReview] = useState<PhotoReview>();
   const [reviewOpen, setReviewOpen] = useState(false);
   const [draft, setDraft] = useState<DraftWord[]>([]);
   const nextDraftId = useRef(0);
   const [addingPhoto, setAddingPhoto] = useState(false);
   const [photoMessage, setPhotoMessage] = useState('');
-  const [fromPhoto, setFromPhoto] = useState(false);
+  const [source, setSource] = useState<'text' | 'photo' | 'generated'>(generated ? 'generated' : 'text');
+  const fromPhoto = source === 'photo';
   useEffect(() => {
     if (process.env.EXPO_OS !== 'ios' || !koreanOCR || !['ko', 'kor'].includes(targetLanguage)) return;
     let active = true;
@@ -81,9 +87,9 @@ export default function ImportWords({ targetLanguage, translationLanguage, deckI
     setDraft(current => checkPhotoFragment(text, existingWords, current) ? current : appendWords(current, [text], id));
   }
 
-  function reviewPhoto(lines: TextObservation[]) {
+  function reviewPhoto(lines: TextObservation[] | PhotoReview) {
     function open() {
-      setReview(preparePhotoReview(lines));
+      setReview(Array.isArray(lines) ? preparePhotoReview(lines) : lines);
       setReviewOpen(true);
     }
     if (!review) return open();
@@ -136,7 +142,7 @@ export default function ImportWords({ targetLanguage, translationLanguage, deckI
     const notify = fromPhoto ? setPhotoMessage : setMessage;
     notify('');
     try {
-      const result = await repository.importBatch(deckId, rows);
+      const result = await repository.importBatch(deckId, rows, { source: targetLanguage, target: translationLanguage });
       onSaved();
       const summary = t("Added: {added}. Duplicates skipped: {skipped}.", {
         added: result.added, skipped: duplicates + result.skipped,
@@ -164,6 +170,10 @@ export default function ImportWords({ targetLanguage, translationLanguage, deckI
     }, !draft.length && !review ? onFinish : undefined);
   }
 
+  if (source === 'generated') return <GeneratedImport key={JSON.stringify([targetLanguage, translationLanguage])}
+    pair={{ source: targetLanguage, target: translationLanguage }} deckName={deckName} existingWords={existingWords}
+    busy={busy} message={message} onDirty={() => onDraftChange(true)} save={save} onFinish={onFinish} />;
+
   const scrollProps = {
     contentInsetAdjustmentBehavior: 'automatic', automaticallyAdjustKeyboardInsets: true,
     keyboardShouldPersistTaps: 'handled', keyboardDismissMode: 'interactive',
@@ -172,7 +182,7 @@ export default function ImportWords({ targetLanguage, translationLanguage, deckI
   const sources = photoAvailable && <View style={styles.sources}>
     {([false, true] as const).map(photo => <Pressable key={String(photo)} accessibilityRole="tab"
       accessibilityState={{ selected: photo === fromPhoto, disabled: busy }} disabled={busy}
-      onPress={() => { Keyboard.dismiss(); setFromPhoto(photo); }}
+      onPress={() => { Keyboard.dismiss(); setSource(photo ? 'photo' : 'text'); }}
       style={({ pressed }) => [styles.source, photo === fromPhoto && styles.activeSource, pressed && { opacity: 0.7 }]}>
       <Text style={styles.sourceLabel}>{photo ? t("From photo") : t("Text or file")}</Text>
     </Pressable>)}
@@ -185,7 +195,7 @@ export default function ImportWords({ targetLanguage, translationLanguage, deckI
         setDraft(words);
         setPhotoMessage('');
       }}
-      onAddPhoto={() => { setPhotoMessage(''); setAddingPhoto(true); }}
+      onMore={() => { setPhotoMessage(''); setAddingPhoto(true); }}
       onSave={({ ready, remaining }) => save(ready, 0, () => {
         const remainingIds = new Set(remaining.map(row => row.id));
         setDraft(current => current.filter(row => remainingIds.has(row.id)));
@@ -193,7 +203,7 @@ export default function ImportWords({ targetLanguage, translationLanguage, deckI
   }
 
   if (fromPhoto) return <>
-    <PhotoImport deckName={deckName} onResult={reviewPhoto} onClose={onClose}
+    <PhotoImport local={localPhoto} pair={{ source: targetLanguage, target: translationLanguage }} onExtract={reviewPhoto} deckName={deckName} onResult={reviewPhoto} onClose={onClose}
       draftCount={draft.length} onAddFragment={addPhotoFragment} onOpenDraft={() => setAddingPhoto(false)} topActions={<>
       {!draft.length && sources}
       {!!photoMessage && <Text style={styles.message} accessibilityLiveRegion="polite">{photoMessage}</Text>}
@@ -201,13 +211,16 @@ export default function ImportWords({ targetLanguage, translationLanguage, deckI
         onPress={() => setAddingPhoto(false)} />}
       {review && <Button title={t("Review photo words")} variant="secondary" onPress={() => setReviewOpen(true)} />}
     </>} />
-    {reviewOpen && review && <CandidateSheet review={review} existingWords={existingWords}
+    {reviewOpen && review && <CandidateSheet pair={{ source: targetLanguage, target: translationLanguage }} review={review} existingWords={existingWords}
       draftWords={draft.map(row => row.text)}
       onChange={rows => setReview({ ...review, rows })} onClose={() => setReviewOpen(false)}
       onConfirm={words => {
         const firstId = nextDraftId.current;
         nextDraftId.current += words.length;
-        setDraft(current => appendWords(current, words, firstId));
+        setDraft(current => current.concat(words.map((word, index) => ({
+          id: firstId + index, text: word.text, translation: word.translation ?? '', selected: true,
+          translatedBy: word.translation ? 'extraction' : undefined,
+        }))));
         setPhotoMessage('');
         setAddingPhoto(false);
         setReviewOpen(false);

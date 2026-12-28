@@ -10,9 +10,9 @@ import { ExampleSentence, ExampleSource } from './example-sentence';
 import { hasKiwiModel, kiwiDownloadSize, prepareKiwiModel } from './kiwi-model';
 import { countReadyExamples, saveKoreanExamples, searchKoreanExamples, type SearchResult } from './suggestions';
 
-type Props = { deck: Deck; onBusyChange: (busy: boolean) => void; onClose: () => void; onOpenSettings: () => void };
+type Props = { onRemaining?: () => void; deck: Deck; onBusyChange: (busy: boolean) => void; onClose: () => void; onOpenSettings: () => void };
 
-export default function SuggestionsScreen({ deck, onBusyChange, onClose, onOpenSettings }: Props) {
+export default function SuggestionsScreen({ onRemaining, deck, onBusyChange, onClose, onOpenSettings }: Props) {
   const t = useTranslation();
   const [corpus, setCorpus] = useState<'checking' | 'missing' | 'ready' | 'unreadable'>('checking');
   const [downloadPercent, setDownloadPercent] = useState<number | null>(null);
@@ -94,6 +94,7 @@ export default function SuggestionsScreen({ deck, onBusyChange, onClose, onOpenS
       {added !== undefined ? <>
         <Text style={styles.heading} accessibilityRole="header">{added ? t("Added: {added}", { added }) : t("Suggestions are out of date")}</Text>
         <Text style={styles.body}>{added ? t("Find your examples under Materials for each word.") : t("Words or examples have changed. Run the search again.")}</Text>
+        {onRemaining && result && result.eligible > added && <Button title={t('Use AI for remaining words')} variant="secondary" onPress={onRemaining} />}
         <Button title={t("Back to deck")} onPress={onClose} />
       </> : corpus === 'missing' ? <View style={styles.group}>
         {remoteCorpus ? <>
@@ -111,6 +112,7 @@ export default function SuggestionsScreen({ deck, onBusyChange, onClose, onOpenS
           : result.eligible ? t("No matching examples yet") : t("No words to search for")}</Text>
         <Text style={styles.body}>{suggestions.length ? t("Fill-in-the-blank exercises ready: {ready}", { ready })
           : result.eligible ? t("The collection has no matching examples for these words yet.") : t("Add words to the deck or check their examples under Materials.")}</Text>
+        {onRemaining && !suggestions.length && <Button title={t('Use AI for remaining words')} variant="secondary" onPress={onRemaining} />}
         {result.unresolved.length > 0 && <View style={styles.panel}>
           <Text style={styles.body}>{t("Words to try with dictionary form search: {count}.", { count: result.unresolved.length })}</Text>
           {!hasModel && <Text style={styles.body}>{kiwiDownloadSize

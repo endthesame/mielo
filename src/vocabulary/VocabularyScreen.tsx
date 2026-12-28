@@ -1,3 +1,4 @@
+import { useAi } from '../ai/connection';
 import { useTranslation } from '../i18n/use-translation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Alert, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
@@ -31,6 +32,8 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
   const [exampleRevisions, setExampleRevisions] = useState<Record<string, number>>({});
   const [editor, setEditor] = useState<VocabularyItem | 'new' | null>(null);
   const [examplesFor, setExamplesFor] = useState<string | null>(null);
+  const ai = useAi();
+  const [generate, setGenerate] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const [importNotice, setImportNotice] = useState("");
@@ -82,7 +85,8 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
     setEditor('new');
   }
 
-  function openImport() {
+  function openImport(generated = false) {
+    setGenerate(generated);
     Keyboard.dismiss();
     setImportNotice("");
     setImportOpen(true);
@@ -184,7 +188,8 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
         <LibraryMenu label={t("Add")} icon="plus" disabled={saving}
         actions={[
           { label: t("Add word"), run: addWord },
-          { label: t("Import words"), run: openImport },
+          { label: t("Import words"), run: () => openImport() },
+          ...(ai ? [{ label: t('Create from prompt'), run: () => openImport(true) }] : []),
           ...(onFindExamples && items.length ? [{ label: t("Find examples"), run: onFindExamples }] : []),
         ]} /></View>,
     }} />
@@ -227,12 +232,12 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
           </Pressable>
       </View>}
       {!loading && !loadError && items.length === 0 &&
-        <EmptyCollection title={t("No words yet")} hint={t("Tap + to add a word or import a list.")} />}
+        <EmptyCollection title={t("No words yet")} hint={t(ai ? 'Tap + to add words or create a set from a prompt.' : "Tap + to add a word or import a list.")} />}
       {showWords && <>
       {items.length > 0 && <View style={styles.deckActions}>
         <Button title={t("Add word")} variant="secondary" onPress={addWord} disabled={loading || saving || loadError} />
         <View style={styles.wordTools}>
-          <Button title={t("Import words")} variant="text" onPress={openImport} disabled={loading || saving || loadError} style={styles.toolButton} />
+          <Button title={t("Import words")} variant="text" onPress={() => openImport()} disabled={loading || saving || loadError} style={styles.toolButton} />
           {onFindExamples && <Button title={t("Find examples")} variant="text" onPress={onFindExamples} disabled={saving} style={styles.toolButton} />}
         </View>
       </View>}
@@ -255,7 +260,7 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
             <Pressable style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={() => confirmRemove(item)} disabled={saving}><Text style={[styles.action, styles.errorAction]}>{t("Delete")}</Text></Pressable>
             <Pressable style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" accessibilityState={{ expanded: examplesFor === item.id }} onPress={() => setExamplesFor(examplesFor === item.id ? null : item.id)}><Text style={styles.action}>{examplesFor === item.id ? t("Hide materials") : t("Materials")}</Text></Pressable>
           </View>
-          {examplesFor === item.id && <><WordImage wordId={item.id} revision={exampleRevisions[item.id] ?? 0} onChanged={() => setExampleRevisions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 }))} /><Examples wordId={item.id} word={item.text} language={deck.targetLanguage} revision={exampleRevisions[item.id] ?? 0} onChanged={() => setExampleRevisions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 }))} draft={drafts[item.id] ?? { text: '', translation: '' }} onDraftChange={(draft) => setDrafts((current) => ({ ...current, [item.id]: draft }))} onSaved={(saved) => { setExampleRevisions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 })); setDrafts((current) => {
+          {examplesFor === item.id && <><WordImage wordId={item.id} revision={exampleRevisions[item.id] ?? 0} onChanged={() => setExampleRevisions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 }))} /><Examples meaning={item.translation} target={deck.translationLanguage} wordId={item.id} word={item.text} language={deck.targetLanguage} revision={exampleRevisions[item.id] ?? 0} onChanged={() => setExampleRevisions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 }))} draft={drafts[item.id] ?? { text: '', translation: '' }} onDraftChange={(draft) => setDrafts((current) => ({ ...current, [item.id]: draft }))} onSaved={(saved) => { setExampleRevisions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 })); setDrafts((current) => {
             const draft = current[item.id];
             if (!draft || draft.text !== saved.text || draft.translation !== saved.translation) return current;
             const next = { ...current }; delete next[item.id]; return next;
@@ -265,7 +270,7 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
     </View>
     {editor && <WordEditor deck={deck} original={editor === 'new' ? undefined : editor}
       saving={saving} error={error} onSave={saveWords} onClose={() => { setEditor(null); setError(null); }} />}
-    {importOpen && <ImportWords deckId={deck.id} deckName={deck.name} targetLanguage={deck.targetLanguage}
+    {importOpen && <ImportWords generated={generate} deckId={deck.id} deckName={deck.name} targetLanguage={deck.targetLanguage}
       translationLanguage={deck.translationLanguage} existingWords={items.map((item) => item.text)} repository={repository}
       onComplete={async () => { setItems(await repository.listByDeck(deck.id)); setWordsOpen(true); }} onFinish={message => {
         setImportBusy(false);

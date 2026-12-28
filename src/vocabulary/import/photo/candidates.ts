@@ -6,12 +6,15 @@ export type Candidate = {
   text: string;
   source: string;
   selected: boolean;
+  translation?: string;
+  uncertain?: boolean;
 };
 
 export type PhotoReview = {
   rows: Candidate[];
   source: string;
   ambiguous: boolean;
+  hasMore?: boolean;
 };
 
 export function cleanPhrase(value: string) {
@@ -65,14 +68,15 @@ export function preparePhotoReview(observations: TextObservation[]): PhotoReview
 }
 
 export function checkCandidates<T extends Pick<Candidate, 'text' | 'selected'>>(
-  rows: T[], existing: Set<string>, draft?: Set<string>,
+  rows: T[], existing: Set<string>, draft?: Set<string>, language = 'ko',
 ) {
   const selected = new Set<string>();
   return rows.map(row => {
     const text = cleanPhrase(row.text);
     const key = importWordKey(text);
-    let issue: 'language' | 'deck' | 'draft' | 'duplicate' | undefined;
-    if (!hangul.test(text)) issue = 'language';
+    let issue: 'empty' | 'language' | 'deck' | 'draft' | 'duplicate' | undefined;
+    if (!/[\p{L}\p{N}]/u.test(text)) issue = 'empty';
+    else if (['ko', 'kor'].includes(language) && !hangul.test(text)) issue = 'language';
     else if (existing.has(key)) issue = 'deck';
     else if (draft?.has(key)) issue = 'draft';
     else if (selected.has(key)) issue = 'duplicate';
@@ -84,9 +88,9 @@ export function checkCandidates<T extends Pick<Candidate, 'text' | 'selected'>>(
 
 // Persist the visible selection so unchecking a word cannot select a hidden duplicate.
 export function applySelection<T extends Pick<Candidate, 'text' | 'selected'>>(
-  rows: T[], existing: Set<string>, draft?: Set<string>,
+  rows: T[], existing: Set<string>, draft?: Set<string>, language = 'ko',
 ): T[] {
-  const checked = checkCandidates(rows, existing, draft);
+  const checked = checkCandidates(rows, existing, draft, language);
   return rows.map((row, index) => checked[index].issue === 'duplicate' && row.selected
     ? { ...row, selected: false }
     : row);

@@ -13,6 +13,14 @@ Mielo is an iOS-first vocabulary app for building flashcard decks and practicing
 
 The interface supports English, Russian, and Korean. The default translation language for new decks follows the device and can be changed in Settings. Each deck has its own translation language.
 
+## Optional AI tools
+
+In **Settings → AI**, choose Gemini, Claude, or an OpenAI-compatible Chat Completions endpoint. Enter your model and personal API key, then test the connection. For custom endpoints, use an HTTPS base URL including the version prefix (for example, `https://example.org/v1`). Enable JSON Schema and image input only if the model supports them.
+
+Use **+ → Create from prompt** to draft up to 50 cards with optional examples. You can also translate empty fields, suggest examples for existing words, or extract vocabulary from selected OCR text or an image. Review the drafts before saving. TSV copies include words and translations only.
+
+The key is stored in the iOS Keychain. AI requests send the selected content and instructions directly to the configured provider and may incur charges. Check the recipient and image preview before sending. Deleting the connection removes the local key. Revoke it separately with your provider.
+
 ## Text import format
 
 Use one entry per row with no header. The columns are **word or phrase**, **translation**, **reading**, and **note**. The last two are optional. Choose a comma, semicolon, or tab as the delimiter. Quote fields that contain delimiters, line breaks, or quotes, and escape a quote inside a quoted field as `""`. The app accepts UTF-8 input up to 5 MiB and 5,000 entries.

@@ -25,5 +25,5 @@ export interface VocabularyRepository {
   createMany(deckId: string, inputs: UpdateVocabularyItem[]): Promise<VocabularyItem[]>;
   update(id: string, input: UpdateVocabularyItem): Promise<VocabularyItem>;
   remove(id: string): Promise<void>;
-  importBatch(deckId: string, rows: ImportRow[]): Promise<{ added: number; skipped: number }>;
+  importBatch(deckId: string, rows: ImportRow[], pair?: { source: string; target: string }): Promise<{ added: number; skipped: number }>;
 }

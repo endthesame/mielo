@@ -5,6 +5,7 @@ export type Example = {
   text: string;
   translation: string | null;
   gap: ClozeGap | null;
+  ai?: boolean;
   corpus?: {
     source: string;
     translationOriginal: boolean | null;

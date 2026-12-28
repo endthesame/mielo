@@ -7,6 +7,7 @@ export const candidateIssues = {
   deck: 'Already in this deck',
   draft: 'Already in the draft',
   duplicate: 'Already selected',
+  empty: 'Enter a word or phrase.',
   language: 'Enter a Korean word or phrase.',
 } as const;
 

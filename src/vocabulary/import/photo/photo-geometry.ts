@@ -3,6 +3,19 @@ import type { ImageRegion } from './ocr';
 type Size = { width: number; height: number };
 type Point = { x: number; y: number };
 
+export function cropPixels(image: Size, region: ImageRegion | null) {
+  const box = region ?? { x: 0, y: 0, width: 1, height: 1 };
+  const originX = Math.ceil(box.x * image.width);
+  const originY = Math.ceil(box.y * image.height);
+  const width = Math.floor((box.x + box.width) * image.width) - originX;
+  const height = Math.floor((box.y + box.height) * image.height) - originY;
+  if (![originX, originY, width, height].every(Number.isFinite) || originX < 0 || originY < 0 ||
+      width < 1 || height < 1 || originX + width > image.width || originY + height > image.height) {
+    throw new Error('Invalid area');
+  }
+  return { originX, originY, width, height };
+}
+
 export function fitPhoto(photo: Size, available: Size): Size {
   const scale = Math.min(available.width / photo.width, available.height / photo.height);
   return { width: photo.width * scale, height: photo.height * scale };

@@ -1,3 +1,4 @@
+import AiSettings from './AiSettings';
 import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, Pressable, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
@@ -202,6 +203,10 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
         <Text style={styles.caption}>{t('Default for new decks. You can change the language for each deck.')}</Text>
         {translationError && <Text style={styles.error} accessibilityRole="alert">{t('Couldn’t load or save the translation language. Choose it again.')}</Text>}
       </View>
+    </View>
+    <View style={styles.section}>
+      <Text style={styles.heading} accessibilityRole="header">{t('AI')}</Text>
+      <View style={styles.card}><AiSettings disabled={blocked} /></View>
     </View>
     <View style={styles.section}>
       <Text style={styles.heading} accessibilityRole="header">{t("Feedback")}</Text>

@@ -4,10 +4,11 @@ import { initialReviewState } from '../review/scheduler';
 import { importWordKey, MAX_IMPORT_ROWS, type ImportRow } from '../vocabulary/import/import-row';
 
 // Called inside a transaction. Recheck the deck and duplicates immediately before writing.
-export async function insertImportBatch(tx: SQLiteDatabase, deckId: string, rows: ImportRow[], createId: () => string, now: Date): Promise<{ added: number; skipped: number }> {
+export async function insertImportBatch(tx: SQLiteDatabase, deckId: string, rows: ImportRow[], createId: () => string, now: Date, pair?: { source: string; target: string }): Promise<{ added: number; skipped: number }> {
   if (!deckId || rows.length === 0 || rows.length > MAX_IMPORT_ROWS) throw new Error(t("Invalid number of entries."));
-  const deck = await tx.getFirstAsync<{ id: string }>('SELECT id FROM decks WHERE id = ? AND deleted_at IS NULL', deckId);
+  const deck = await tx.getFirstAsync<{ id: string; source: string; target: string }>('SELECT id, target_language AS source, translation_language AS target FROM decks WHERE id = ? AND deleted_at IS NULL', deckId);
   if (!deck) throw new Error(t("Deck not found."));
+  if (pair && (deck.source !== pair.source || deck.target !== pair.target)) throw new Error('Deck language changed');
   const existing = await tx.getAllAsync<{ text: string }>('SELECT text FROM vocabulary_items WHERE deck_id = ? AND deleted_at IS NULL', deckId);
   const seen = new Set(existing.map((item) => importWordKey(item.text)));
   const statements: SQLiteStatement[] = [];
@@ -22,6 +23,9 @@ export async function insertImportBatch(tx: SQLiteDatabase, deckId: string, rows
     statements.push(cardStatement);
     const stateStatement = await tx.prepareAsync('INSERT INTO review_states (card_id, fsrs_version, state_json, due_at) VALUES (?, ?, ?, ?)');
     statements.push(stateStatement);
+    const exampleStatement = rows.some(row => row.example) ? await tx.prepareAsync(`INSERT INTO examples
+      (id, vocabulary_id, text, translation, source_type) VALUES (?, ?, ?, ?, 'ai')`) : null;
+    if (exampleStatement) statements.push(exampleStatement);
     const timestamp = now.toISOString();
     const state = initialReviewState(now);
     for (const row of rows) {
@@ -34,6 +38,9 @@ export async function insertImportBatch(tx: SQLiteDatabase, deckId: string, rows
       await wordStatement.executeAsync(wordId, deckId, text, translation, row.reading.trim() || null, row.meaningNote.trim() || null, '[]', timestamp, timestamp);
       await cardStatement.executeAsync(cardId, wordId, 'cue_to_speech', 'image_or_translation', 1, timestamp);
       await stateStatement.executeAsync(cardId, state.version, state.json, state.dueAt);
+      if (row.example && exampleStatement) {
+        await exampleStatement.executeAsync(createId(), wordId, row.example.text.trim(), row.example.translation.trim() || null);
+      }
       added++;
     }
   } finally {

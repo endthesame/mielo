@@ -1,3 +1,7 @@
+import { useAi } from '../../../ai/connection';
+import type { TranslationPair } from '../../../translation/engine';
+import ExtractCards from './ExtractCards';
+import type { PhotoReview } from './candidates';
 import PaperFan from '../../../components/PaperFan';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -17,6 +21,9 @@ import { photoImportStyle as layout } from './photo-import-style';
 
 type Props = {
   deckName: string;
+  local: boolean;
+  pair: TranslationPair;
+  onExtract: (result: PhotoReview) => void;
   topActions: ReactNode;
   onClose: () => void;
   draftCount: number;
@@ -25,8 +32,10 @@ type Props = {
   onResult: (lines: TextObservation[]) => void;
 };
 
-export default function PhotoImport({ deckName, topActions, onClose, onResult, draftCount, onAddFragment, onOpenDraft }: Props) {
+export default function PhotoImport({ local, pair, onExtract, deckName, topActions, onClose, onResult, draftCount, onAddFragment, onOpenDraft }: Props) {
   const t = useTranslation();
+  const ai = useAi();
+  const [extract, setExtract] = useState<{ uri: string; region: ImageRegion | null }>();
   const { height, fontScale } = useWindowDimensions();
   const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset>();
   const [region, setRegion] = useState<ImageRegion | null>(null);
@@ -70,7 +79,7 @@ export default function PhotoImport({ deckName, topActions, onClose, onResult, d
     setSettings(false);
     try {
       if (camera) {
-        if (!await koreanOCR?.canTakePhoto()) {
+        if (koreanOCR && !await koreanOCR.canTakePhoto()) {
           if (active.current) setError(t("Camera unavailable. Choose a photo from your library."));
           return;
         }
@@ -130,6 +139,12 @@ export default function PhotoImport({ deckName, topActions, onClose, onResult, d
     }
   }
 
+  if (extract) return <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={layout.content} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
+    <ExtractCards pair={pair} photo={extract} close={() => setExtract(undefined)} onResult={result => {
+      setExtract(undefined);
+      onExtract(result);
+    }} />
+  </ScrollView>;
   const preview = !choosing && photo;
   return <SafeAreaView edges={['bottom', 'left', 'right']} style={layout.screen}>
     <ScrollView key={preview ? 'preview' : 'source'} style={layout.screen}
@@ -153,7 +168,7 @@ export default function PhotoImport({ deckName, topActions, onClose, onResult, d
       </> : <>
         {height >= 700 && fontScale < 1.5 && <PaperFan />}
         <Text accessibilityRole="header" style={layout.title}>{t("Words from a photo")}</Text>
-        <Text style={layout.hint}>{t("Photograph a Korean textbook page or choose an existing photo.")}</Text>
+        <Text style={layout.hint}>{t(local ? "Photograph a Korean textbook page or choose an existing photo." : 'Choose a page or photograph it to create cards.')}</Text>
         <View style={styles.deck}>
           <Host matchContents accessibilityElementsHidden><Icon name="rectangle.stack" size={17} color={colors.primaryDark} /></Host>
           <Text style={styles.deckName}>{deckName}</Text>
@@ -164,7 +179,7 @@ export default function PhotoImport({ deckName, topActions, onClose, onResult, d
           onPress={() => Linking.openSettings().catch(() => setError(t("Couldn’t open Settings.")))} />}
         {photo && <Button title={t("Cancel")} variant="text" disabled={picking}
           onPress={() => { setChoosing(false); setError(''); }} />}
-        <Text style={styles.privacy}>{t("Text recognition runs on your device.")}</Text>
+        <Text style={styles.privacy}>{t(ai?.images ? 'You can select an area before sending the photo.' : "Text recognition runs on your device.")}</Text>
       </>}
       {!!error && <View style={styles.notice}>
         <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
@@ -176,12 +191,14 @@ export default function PhotoImport({ deckName, topActions, onClose, onResult, d
         <ActivityIndicator color={colors.primary} accessible={false} />
         <Text style={styles.privacy}>{t("Text recognition runs on your device.")}</Text>
       </View>}
-      {composerAvailable ? <>
+      {ai?.images && <Button title={t('Extract from photo')} variant={local ? 'secondary' : 'primary'} disabled={processing}
+        onPress={() => setExtract({ uri: preview.uri, region })} />}
+      {local && (composerAvailable ? <>
         <Button title={t("Build a phrase from photo")} disabled={processing} onPress={() => setPhotoSelection('open')} />
         <Button title={t(processing ? "Recognizing text…" : "View word list")} variant="text"
           busy={processing} onPress={recognize} />
       </> : <Button title={t(processing ? "Recognizing text…" : error ? "Try again" : "Recognize text")}
-        busy={processing} onPress={recognize} />}
+        busy={processing} onPress={recognize} />)}
     </View>}
     {preview && photoSelection && <PhotoSelectionSheet uri={preview.uri} region={region}
       visible={photoSelection === 'open'} draftCount={draftCount} onAdd={onAddFragment}

@@ -21,10 +21,10 @@ export async function listWordsByDecks(deckIds: readonly string[]): Promise<Voca
 }
 
 export const vocabularyRepository: VocabularyRepository = {
-  async importBatch(deckId, rows) {
+  async importBatch(deckId, rows, pair) {
     const db = await getDatabase();
     let result = { added: 0, skipped: 0 };
-    await db.withExclusiveTransactionAsync(async (tx) => { result = await insertImportBatch(tx, deckId, rows, randomUUID, new Date()); });
+    await db.withExclusiveTransactionAsync(async (tx) => { result = await insertImportBatch(tx, deckId, rows, randomUUID, new Date(), pair); });
     return result;
   },
   listByDeck: (deckId) => listWordsByDecks([deckId]),

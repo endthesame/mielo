@@ -60,7 +60,8 @@
             "ko"
           ]
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "scheme": "mielo",
     "locales": {

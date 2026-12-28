@@ -17,6 +17,7 @@ const exampleFields = `e.id, e.text, e.translation, e.gap_start AS gapStart, e.g
 function withGap<Row extends ExampleRow>(row: Row) {
   const { gapStart, gapEnd, sourceType, source, translationOriginal, highlightStart, highlightEnd, grammar, ...example } = row;
   const gap = gapStart === null || gapEnd === null ? null : { start: gapStart, end: gapEnd };
+  if (sourceType === 'ai') return { ...example, gap, ai: true };
   if (sourceType !== 'korean-corpus') return { ...example, gap };
   const highlight = highlightStart === null || highlightEnd === null ? null : { start: highlightStart, end: highlightEnd };
   return { ...example, gap, corpus: {
@@ -37,6 +38,25 @@ export async function listExamplesByDecks(deckIds: readonly string[]): Promise<D
   return rows.map(withGap);
 }
 
+export async function saveAiExamples(deck: { id: string; targetLanguage: string; translationLanguage: string },
+  rows: { word: { id: string; text: string; translation: string }; example: { text: string; translation: string } }[]) {
+  const db = await getDatabase();
+  let added = 0;
+  await db.withExclusiveTransactionAsync(async tx => {
+    for (const { word, example } of rows) {
+      const result = await tx.runAsync(`INSERT INTO examples (id, vocabulary_id, text, translation, source_type)
+        SELECT ?, v.id, ?, ?, 'ai' FROM vocabulary_items v JOIN decks d ON v.deck_id = d.id
+        WHERE v.id = ? AND v.text = ? AND v.translation = ? AND d.id = ? AND d.target_language = ?
+        AND d.translation_language = ? AND d.deleted_at IS NULL AND v.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM examples WHERE vocabulary_id = v.id)`,
+        randomUUID(), example.text.trim(), example.translation.trim() || null, word.id, word.text, word.translation,
+        deck.id, deck.targetLanguage, deck.translationLanguage);
+      added += result.changes;
+    }
+  });
+  return added;
+}
+
 export const examplesRepository = {
   async list(wordId: string): Promise<Example[]> {
     const db = await getDatabase();
@@ -44,13 +64,13 @@ export const examplesRepository = {
     return rows.map(withGap);
   },
   listByDeck: (deckId: string) => listExamplesByDecks([deckId]),
-  async create(wordId: string, text: string, translation: string): Promise<Example> {
+  async create(wordId: string, text: string, translation: string, ai = false): Promise<Example> {
     const value = text.trim();
     if (!value) throw new Error(t("Enter an example sentence."));
-    const example = { id: randomUUID(), text: value, translation: translation.trim() || null, gap: null };
+    const example = { id: randomUUID(), text: value, translation: translation.trim() || null, gap: null, ai };
     const db = await getDatabase();
-    const result = await db.runAsync(`INSERT INTO examples (id, vocabulary_id, text, translation)
-      SELECT ?, id, ?, ? FROM vocabulary_items WHERE id = ? AND deleted_at IS NULL`, example.id, example.text, example.translation, wordId);
+    const result = await db.runAsync(`INSERT INTO examples (id, vocabulary_id, text, translation, source_type)
+      SELECT ?, id, ?, ?, ? FROM vocabulary_items WHERE id = ? AND deleted_at IS NULL`, example.id, example.text, example.translation, ai ? 'ai' : 'manual', wordId);
     if (result.changes !== 1) throw new Error(t("Word not found."));
     return example;
   },

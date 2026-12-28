@@ -1,5 +1,6 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Button from '../components/Button';
 import { Sheet } from '../components/Sheet';
 import type { Deck } from '../decks/deck';
 import { LibraryIcon } from '../decks/library-controls';
@@ -7,6 +8,7 @@ import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
 import { translationLanguageName } from '../languages/translation-preference';
 import { colors, fontSize, radius, spacing } from '../theme';
 import { appleTranslation } from '../translation/apple-translation';
+import { useAiTranslation } from '../translation/use-ai-translation';
 import TranslationField from '../translation/TranslationField';
 import { useWordTranslation } from '../translation/use-word-translation';
 import type { UpdateVocabularyItem, VocabularyItem } from './vocabulary';
@@ -25,7 +27,7 @@ function makeRow(id: number, item?: VocabularyItem) {
     id, text: item?.text ?? '', translation: item?.translation ?? '',
     reading: item?.reading ?? '', meaningNote: item?.meaningNote ?? '',
     alternatives: item?.acceptedAnswers.join('\n') ?? '',
-    expanded: !!item, machine: false,
+    expanded: !!item, machine: false, revision: 0, translatedBy: undefined as string | undefined,
   };
 }
 
@@ -48,18 +50,30 @@ export default function WordEditor({ deck, original, saving, error, onClose, onS
   const translator = useWordTranslation(deck.id, {
     source: deck.targetLanguage, target: deck.translationLanguage,
   }, !original);
+  const ai = useAiTranslation({ source: deck.targetLanguage, target: deck.translationLanguage }, (originals, translated, operation) => {
+    setRows(current => current.map(row => {
+      const translation = translated.get(row.id);
+      if (!translation || row.translation.trim() || originals.get(row.id)?.revision !== row.revision) return row;
+      return { ...row, translation, machine: true, translatedBy: operation };
+    }));
+  }, operation => setRows(current => current.map(row => row.translatedBy === operation
+    ? { ...row, translation: '', translatedBy: undefined, machine: false } : row)));
+  const empty = rows.filter(row => row.text.trim() && !row.translation.trim());
   const target = translationLanguageName(deck.translationLanguage, locale);
   const entries = original ? rows : rows.filter(hasContent);
   const first = rows[0];
   const dirty = original ? first.text !== original.text || first.translation !== original.translation ||
     first.reading !== (original.reading ?? '') || first.meaningNote !== (original.meaningNote ?? '') ||
     first.alternatives !== original.acceptedAnswers.join('\n') : entries.length > 0;
-  const disabled = saving || !entries.length;
+  const disabled = saving || ai.busy || !entries.length;
 
   function change(id: number, patch: Partial<Row>) {
     if (patch.text !== undefined || patch.translation !== undefined) translator.clear(id);
     setRows(current => current.map(row => {
       if (row.id !== id) return row;
+      if (patch.text !== undefined || patch.translation !== undefined) {
+        row = { ...row, revision: row.revision + 1, translatedBy: undefined };
+      }
       if (patch.text !== undefined && row.machine) return { ...row, ...patch, translation: '', machine: false };
       return { ...row, ...patch };
     }));
@@ -104,6 +118,7 @@ export default function WordEditor({ deck, original, saving, error, onClose, onS
         {saving ? <ActivityIndicator color={colors.surface} /> : <LibraryIcon name="checkmark" size={18} color={colors.surface} />}
       </View>
     </Pressable>}>
+    {ai.sheet}
     {translator.job && <appleTranslation.Task job={translator.job} onUpdate={translator.update} />}
     {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
     <ScrollView ref={scroll} onContentSizeChange={() => {
@@ -143,10 +158,11 @@ export default function WordEditor({ deck, original, saving, error, onClose, onS
             style={[styles.input, showError && !row.translation.trim() && styles.invalid]}
             onChangeText={translation => change(row.id, { translation, machine: false })}
             feedback={translator.rowId === row.id && translator.feedback ? t(translator.feedback) : undefined}
-            action={translator.available ? {
+            action={!original && (translator.available || ai.available) ? {
               label: row.text.trim() ? t('Translate “{word}” into {language}', { word: row.text.trim(), language: target }) : t('Translate'),
-              busy: translating, disabled: saving || translator.busy || !row.text.trim(),
-              run: () => void translator.start(row.id, row.text, target, translation => change(row.id, { translation, machine: true })),
+              busy: translating || ai.quickId === row.id, disabled: saving || ai.busy || translator.busy || !row.text.trim(),
+              run: () => ai.choose([row], translator.available ? () =>
+                void translator.start(row.id, row.text, target, translation => change(row.id, { translation, machine: true })) : undefined),
             } : undefined} />
           {showError && <Text accessibilityRole="alert" style={styles.warning}>{t("Enter a word and a translation.")}</Text>}
           {!original && <Pressable accessibilityRole="button" accessibilityState={{ expanded: row.expanded }}
@@ -174,7 +190,10 @@ export default function WordEditor({ deck, original, saving, error, onClose, onS
         <LibraryIcon name="plus" size={17} />
         <Text style={styles.addText}>{t("Add another card")}</Text>
       </Pressable>}
-      {translator.availability === 'unsupported' && <Text style={styles.detailText}>{t('This language pair is unavailable.')}</Text>}
+      {!original && ai.available && empty.length > 1 && <Button variant="text" disabled={saving || translator.busy || ai.busy}
+        title={t('Fill translations ({count})', { count: Math.min(100, empty.length) })} onPress={() => ai.choose(empty)} />}
+      {ai.feedback}
+      {!ai.available && translator.availability === 'unsupported' && <Text style={styles.detailText}>{t('This language pair is unavailable.')}</Text>}
     </ScrollView>
   </Sheet>;
 }

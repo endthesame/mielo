@@ -1,3 +1,4 @@
+import { SuggestExample } from './AiExamples';
 import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -10,12 +11,14 @@ import { examplesRepository } from '../database/examples-repository';
 import { colors, fontSize, radius, spacing } from '../theme';
 import type { Example } from './example';
 
-export type ExampleDraft = { text: string; translation: string };
+export type ExampleDraft = { ai?: boolean; text: string; translation: string };
 
 type Props = {
   wordId: string;
   word: string;
   language: string;
+  meaning: string;
+  target: string;
   draft: ExampleDraft;
   revision: number;
   onDraftChange: (draft: ExampleDraft) => void;
@@ -23,7 +26,7 @@ type Props = {
   onChanged: () => void;
 };
 
-export default function Examples({ wordId, word, language, draft, revision, onDraftChange, onSaved, onChanged }: Props) {
+export default function Examples({ wordId, word, language, meaning, target, draft, revision, onDraftChange, onSaved, onChanged }: Props) {
   const t = useTranslation();
   const focused = useIsFocused();
   const [examples, setExamples] = useState<Example[]>([]);
@@ -55,8 +58,12 @@ export default function Examples({ wordId, word, language, draft, revision, onDr
   }
 
   function add() {
+    if (draft.ai && examples.some(example => example.text.trim().normalize('NFC') === text.trim().normalize('NFC'))) {
+      setError(t('Already in this deck'));
+      return;
+    }
     void save(async () => {
-      const example = await examplesRepository.create(wordId, text, translation);
+      const example = await examplesRepository.create(wordId, text, translation, draft.ai);
       setExamples((items) => [...items, example]);
       onSaved({ text, translation });
     }, t("Couldn’t save the example."));
@@ -122,9 +129,11 @@ export default function Examples({ wordId, word, language, draft, revision, onDr
           </View>
         );
       })}
+      {focused && !busy && <SuggestExample key={JSON.stringify([wordId, word, meaning])}
+        pair={{ source: language, target }} word={{ id: wordId, text: word, translation: meaning }} draft={draft} change={onDraftChange} />}
       <Text style={styles.label}>{t("Example sentence")}</Text>
       <TextInput accessibilityLabel={t("Example sentence")} style={styles.input} value={text} multiline
-        onChangeText={(value) => onDraftChange({ ...draft, text: value })} editable={!busy} />
+        onChangeText={(value) => onDraftChange({ ...draft, text: value, ai: draft.ai && !!value.trim() })} editable={!busy} />
       {autoGap && <Preview text={text.trim()} gap={autoGap} />}
       <Text style={styles.label}>{t("Example translation (optional)")}</Text>
       <TextInput accessibilityLabel={t("Example translation")} style={styles.input} value={translation} multiline

@@ -27,6 +27,33 @@ function adapter(db, failOnCard = false) {
     },
   };
 }
+test('generated rows carry their examples through edits, duplicate skipping and atomic rollback', async () => {
+  const { prepareDraft } = require('../src/vocabulary/import/photo/draft.ts');
+  const { editDraftWord } = require('../src/vocabulary/import/photo/draft-translation.ts');
+  const row = { id: 1, selected: true, text: 'hola', translation: 'привет',
+    example: { text: '¡Hola, Juan!', translation: 'Привет, Хуан!' } };
+  const edited = editDraftWord(row, { translation: 'здравствуй' });
+  assert.equal(prepareDraft([edited], new Set(), 'es').ready[0].example, undefined);
+  assert.equal(prepareDraft([row], new Set(), 'ko').ready.length, 0);
+  const rows = prepareDraft([row, { ...row, id: 2, text: 'adiós', example: undefined }], new Set(), 'es').ready;
+  const db = makeDb();
+  const nextId = ids();
+  db.exec("UPDATE decks SET target_language='es'");
+  try {
+    await assert.rejects(insertImportBatch(adapter(db), 'd', rows, nextId, now, { source: 'ko', target: 'ru' }));
+    db.exec('BEGIN');
+    await assert.rejects(insertImportBatch(adapter(db, 2), 'd', rows, nextId, now));
+    db.exec('ROLLBACK');
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM examples').get().n, 0);
+    const result = await insertImportBatch(adapter(db), 'd', [...rows.reverse(), rows[1]], nextId, now, {source:'es',target:'ru'});
+    assert.deepEqual(result, {added:2, skipped:1});
+    const saved = db.prepare("SELECT v.text, e.source_type FROM examples e JOIN vocabulary_items v ON e.vocabulary_id=v.id").all();
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].text, 'hola');
+    assert.equal(saved[0].source_type, 'ai');
+  } finally { db.close(); }
+});
+
 function ids() { let n = 0; return () => `id-${++n}`; }
 const now = new Date('2026-01-01T00:00:00.000Z');
 

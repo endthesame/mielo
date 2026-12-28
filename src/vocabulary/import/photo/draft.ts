@@ -3,6 +3,8 @@ import { checkCandidates, cleanPhrase, type Candidate } from './candidates';
 
 export type DraftWord = Omit<Candidate, 'source'> & {
   translation: string;
+  example?: { text: string; translation: string };
+  needsReview?: boolean;
   revision?: number;
   translatedBy?: string;
 };
@@ -20,8 +22,8 @@ export function checkPhotoFragment(text: string, existingWords: string[], draft:
   return checkCandidates([{ text, selected: true }], existing, pending)[0].issue;
 }
 
-export function prepareDraft(draft: DraftWord[], existing: Set<string>) {
-  const rows = checkCandidates(draft, existing);
+export function prepareDraft(draft: DraftWord[], existing: Set<string>, language = 'ko') {
+  const rows = checkCandidates(draft, existing, undefined, language);
   const ready: ImportRow[] = [];
   const remaining: DraftWord[] = [];
   rows.forEach((row, index) => {
@@ -31,6 +33,7 @@ export function prepareDraft(draft: DraftWord[], existing: Set<string>) {
       return;
     }
     ready.push({
+      ...(row.example?.text.trim() && !row.needsReview ? { example: row.example } : {}),
       line: index + 1, text: cleanPhrase(row.text), translation, reading: '', meaningNote: '',
     });
   });

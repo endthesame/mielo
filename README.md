@@ -17,7 +17,14 @@ The interface supports English, Russian, and Korean. The default translation lan
 
 In **Settings → AI**, choose Gemini, Claude, or an OpenAI-compatible Chat Completions endpoint. Enter your model and personal API key, then test the connection. For custom endpoints, use an HTTPS base URL including the version prefix (for example, `https://example.org/v1`). Enable JSON Schema and image input only if the model supports them.
 
-Use **+ → Create from prompt** to draft up to 50 cards with optional examples. You can also translate empty fields, suggest examples for existing words, or extract vocabulary from selected OCR text or an image. Review the drafts before saving. TSV copies include words and translations only.
+Use **+ → Create from prompt** to draft up to 100 cards with optional examples. You can also translate empty fields, suggest examples for existing words, or extract vocabulary from selected OCR text or an image. Review the drafts before saving. TSV copies include words and translations only.
+
+To override the number of cards per generation request, set these values in `.env.local` and restart Metro or rebuild. Both accept whole numbers from 1 to 100. The defaults are shown below.
+
+```dotenv
+EXPO_PUBLIC_AI_BATCH_SIZE_WITH_EXAMPLES=50
+EXPO_PUBLIC_AI_BATCH_SIZE_WITHOUT_EXAMPLES=100
+```
 
 The key is stored in the iOS Keychain. AI requests send the selected content and instructions directly to the configured provider and may incur charges. Check the recipient and image preview before sending. Deleting the connection removes the local key. Revoke it separately with your provider.
 

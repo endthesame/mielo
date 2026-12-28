@@ -1,7 +1,7 @@
 import AiSettings from './AiSettings';
 import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, Pressable, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { downloadSizeLabel } from '../utils/download-size';
 import { deleteWhisperModel, getWhisperModelInfo, prepareWhisperModel, whisperDownloadSize } from '../speech/whisper-engine';
 import SelectField from '../components/SelectField';
@@ -9,6 +9,8 @@ import { useLocales } from 'expo-localization';
 import { defaultSpeechSettings, readSpeechSettings, saveSpeechSetting, type SpeechSettings } from '../speech/speech-settings';
 import KoreanDownloadSettings from '../korean-examples/download-settings';
 import { colors, fontSize, radius, spacing } from '../theme';
+import SettingsToggle from './SettingsToggle';
+import { settingsStyles } from './settings-styles';
 import SettingsAction from './SettingsAction';
 import { getHapticsEnabled, getVoiceEnabled, readTranslationLanguagePreference, saveLanguagePreference, saveTranslationLanguagePreference, setHapticsEnabled, setVoiceEnabled } from './settings-repository';
 import { getLanguagePreference, interfaceLanguages, parsePreference, subscribeLanguage, type LanguagePreference } from '../i18n/messages';
@@ -184,50 +186,50 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
     { value: 'whisper', label: 'Whisper' },
   ];
 
-  return <View style={styles.container}>
-    <View style={styles.section}>
-      <Text style={styles.heading} accessibilityRole="header">{t('App language')}</Text>
-      <View style={styles.card}>
+  return <View style={settingsStyles.container}>
+    <View style={settingsStyles.section}>
+      <Text style={settingsStyles.heading} accessibilityRole="header">{t('App language')}</Text>
+      <View style={settingsStyles.card}>
         <SettingsPicker label={t('App language')} value={preference} options={languageOptions}
           expanded={largeText} disabled={blocked} onChange={(value) => { void changeLanguage(parsePreference(value)); }} />
-        {languageError && <Text style={styles.error} accessibilityRole="alert">{t('Couldn’t save the language. Try again.')}</Text>}
+        {languageError && <Text style={settingsStyles.error} accessibilityRole="alert">{t('Couldn’t save the language. Try again.')}</Text>}
       </View>
     </View>
-    <View style={styles.section}>
-      <Text style={styles.heading} accessibilityRole="header">{t('Translation language')}</Text>
-      <View style={styles.card}>
+    <View style={settingsStyles.section}>
+      <Text style={settingsStyles.heading} accessibilityRole="header">{t('Translation language')}</Text>
+      <View style={settingsStyles.card}>
         <LanguagePicker value={translationPreference ?? ''}
           systemLabel={systemLanguage ? t('Device language ({language})', { language: translationLanguageName(systemLanguage, locale) }) : t('Use device language')}
           disabled={blocked || (translationPreference === undefined && !translationError)}
           onChange={value => { void changeTranslationLanguage(value); }} />
-        <Text style={styles.caption}>{t('Default for new decks. You can change the language for each deck.')}</Text>
-        {translationError && <Text style={styles.error} accessibilityRole="alert">{t('Couldn’t load or save the translation language. Choose it again.')}</Text>}
+        <Text style={settingsStyles.caption}>{t('Default for new decks. You can change the language for each deck.')}</Text>
+        {translationError && <Text style={settingsStyles.error} accessibilityRole="alert">{t('Couldn’t load or save the translation language. Choose it again.')}</Text>}
       </View>
     </View>
-    <View style={styles.section}>
-      <Text style={styles.heading} accessibilityRole="header">{t('AI')}</Text>
-      <View style={styles.card}><AiSettings disabled={blocked} /></View>
+    <View style={settingsStyles.section}>
+      <Text style={settingsStyles.heading} accessibilityRole="header">{t('AI')}</Text>
+      <View style={settingsStyles.card}><AiSettings disabled={blocked} /></View>
     </View>
-    <View style={styles.section}>
-      <Text style={styles.heading} accessibilityRole="header">{t("Feedback")}</Text>
-      <View style={styles.card}>
+    <View style={settingsStyles.section}>
+      <Text style={settingsStyles.heading} accessibilityRole="header">{t("Feedback")}</Text>
+      <View style={settingsStyles.card}>
         <SettingsToggle label={t("Haptic feedback")} value={haptics ?? false} onValueChange={changeHaptics}
           disabled={blocked || haptics === null} stacked={largeText} />
-        {hapticsError && <Text style={styles.error} accessibilityRole="alert">{t(haptics === null
+        {hapticsError && <Text style={settingsStyles.error} accessibilityRole="alert">{t(haptics === null
           ? "Couldn’t load settings. Open this screen again." : "Couldn’t save the setting. Try again.")}</Text>}
       </View>
     </View>
-    <View style={styles.section}>
-      <Text style={styles.heading} accessibilityRole="header" maxFontSizeMultiplier={2}>{t("Voice answers")}</Text>
-      <View style={styles.card}>
+    <View style={settingsStyles.section}>
+      <Text style={settingsStyles.heading} accessibilityRole="header" maxFontSizeMultiplier={2}>{t("Voice answers")}</Text>
+      <View style={settingsStyles.card}>
         <SettingsToggle label={t("Answer by voice")} value={enabled ?? false} onValueChange={changeVoice}
           disabled={blocked || enabled === null} stacked={largeText} />
         {process.env.EXPO_OS === 'ios' && <>
-          <Text style={styles.label}>{t("Recognition engine")}</Text>
+          <Text style={settingsStyles.label}>{t("Recognition engine")}</Text>
           <SettingsPicker label={t("Recognition engine")} value={speech.engine} options={engineOptions}
             expanded={largeText} disabled={blocked} onChange={selectEngine} />
         </>}
-        <Text style={styles.caption}>{speech.engine === 'ios_native'
+        <Text style={settingsStyles.caption}>{speech.engine === 'ios_native'
           ? t("Uses Apple recognition when available for the card’s language. An installed Whisper model can serve as a fallback.")
           : t("Speech recognition runs on your device after the model downloads.")}</Text>
         <SettingsToggle label={t("Stop after a pause")} value={speech.autoStop} disabled={blocked} stacked={largeText}
@@ -235,18 +237,18 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
         <SettingsToggle label={t("Use deck vocabulary as hints")} value={speech.useHints} disabled={blocked} stacked={largeText}
           onValueChange={(value) => void changeSpeech('useHints', value)} />
         <View style={styles.model}>
-          <Text style={styles.label}>{t("Whisper model")}</Text>
+          <Text style={settingsStyles.label}>{t("Whisper model")}</Text>
           {model && !downloaded && !downloading &&
-            <Text style={styles.error}>{t("The model is incomplete. Download it again.")}</Text>}
-          <Text style={styles.caption}>{whisperDownloadSize ? downloadSizeLabel(whisperDownloadSize)
+            <Text style={settingsStyles.error}>{t("The model is incomplete. Download it again.")}</Text>}
+          <Text style={settingsStyles.caption}>{whisperDownloadSize ? downloadSizeLabel(whisperDownloadSize)
             : downloaded ? t("Installed") : t("Model download is unavailable in this build.")}</Text>
-          <View style={styles.actions}>
+          <View style={settingsStyles.actions}>
             <SettingsAction title={downloaded ? t("Verify") : t("Download model")} disabled={blocked || (!downloaded && !whisperDownloadSize)} busy={busy} onPress={() => void loadModel()} />
             {downloading && <SettingsAction title={t("Cancel")} onPress={() => download.current?.abort()} />}
             {model && <SettingsAction title={t("Delete model")} variant="destructive" disabled={blocked} onPress={confirmDelete} />}
           </View>
-          {message ? <Text style={styles.caption} accessibilityLiveRegion="polite">{message}</Text> : null}
-          {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
+          {message ? <Text style={settingsStyles.caption} accessibilityLiveRegion="polite">{message}</Text> : null}
+          {error ? <Text style={settingsStyles.error} accessibilityRole="alert">{error}</Text> : null}
         </View>
       </View>
     </View>
@@ -257,17 +259,6 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
     {__DEV__ && process.env.EXPO_OS === 'ios' && <SettingsAction title={t("Test Apple Translation")} onPress={() => onOpenDebug('/debug/translation')} disabled={blocked} />}
   </View>;
 }
-function SettingsToggle({ label, stacked, ...props }: {
-  label: string; stacked: boolean; value: boolean; disabled: boolean; onValueChange: (value: boolean) => void;
-}) {
-  return <View style={[styles.toggle, stacked && styles.stackedToggle]}>
-    <Text style={[styles.toggleText, !stacked && styles.inlineToggleText]} accessibilityElementsHidden
-      importantForAccessibility="no">{label}</Text>
-    <Switch style={styles.toggleSwitch} accessibilityLabel={label} hitSlop={{ top: 7, bottom: 7 }}
-      trackColor={{ true: colors.primary }} {...props} />
-  </View>;
-}
-
 function SettingsPicker({ label, value, options, expanded, disabled, onChange }: {
   label: string; value: string; options: { value: string; label: string }[];
   expanded: boolean; disabled: boolean; onChange: (value: string) => void;
@@ -288,15 +279,6 @@ function SettingsPicker({ label, value, options, expanded, disabled, onChange }:
 }
 
 const styles = StyleSheet.create({
-  container: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: spacing.screen, gap: spacing.screen },
-  section: { gap: spacing.xs },
-  heading: { color: colors.text, fontSize: 18, letterSpacing: -0.3, fontWeight: '700' },
-  card: { padding: spacing.md, borderRadius: radius.button, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, gap: spacing.xs },
-  toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, minHeight: 44 },
-  stackedToggle: { flexDirection: 'column', justifyContent: 'flex-start', alignItems: 'flex-start' },
-  toggleText: { color: colors.text, fontSize: fontSize.body },
-  toggleSwitch: { alignSelf: 'auto' },
-  inlineToggleText: { flexShrink: 1 },
   choices: { backgroundColor: colors.surface, borderRadius: radius.button, padding: spacing.xxs },
   choice: { flexDirection: 'row', minHeight: 44, alignItems: 'center', padding: spacing.xs, gap: spacing.xs, borderRadius: radius.input },
   selectedChoice: { backgroundColor: colors.primarySoft },
@@ -306,8 +288,4 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   disabled: { opacity: 0.55 },
   model: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.sm, marginTop: spacing.xs, gap: spacing.xs },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.lg },
-  label: { color: colors.text, fontSize: fontSize.body, fontWeight: '700' },
-  caption: { color: colors.muted, fontSize: fontSize.caption },
-  error: { color: colors.danger, fontSize: fontSize.caption },
 });

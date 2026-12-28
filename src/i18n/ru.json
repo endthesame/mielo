@@ -700,7 +700,7 @@
   "Enter a word or phrase.": "Введите слово или выражение.",
   "Selection": "Выбор",
   "Only unique words are kept. Missing examples can be added later.": "Оставлены уникальные слова. Пропущенные примеры можно добавить позже.",
-  "Use a number from 1 to 50.": "Введите число от 1 до 50.",
+  "Use a number from 1 to {max}.": "Введите число от 1 до {max}.",
   "Select card {number}": "Выбрать карточку {number}",
   "Missing or duplicate entries: {count}": "Пропущено или повторяется: {count}",
   "Continue": "Продолжить",
@@ -727,5 +727,8 @@
   "Only the first 100 empty entries will be sent.": "Будут отправлены первые 100 незаполненных слов.",
   "Sending…": "Отправка…",
   "Select at least one ready card.": "Выберите хотя бы одну готовую карточку.",
-  "Key cleanup is pending. Reopen the app to retry.": "Удаление старого ключа не завершено. Перезапустите приложение для повтора."
+  "Key cleanup is pending. Reopen the app to retry.": "Удаление старого ключа не завершено. Перезапустите приложение для повтора.",
+  "AI options": "Параметры ИИ",
+  "Enable if the model accepts photos as input.": "Включите, если модель умеет обрабатывать фотографии.",
+  "Enable if the API can return responses in a specified JSON format.": "Включите, если API поддерживает ответы по заданной схеме JSON."
 }

@@ -700,7 +700,7 @@
   "Enter a word or phrase.": "단어나 표현을 입력하세요.",
   "Selection": "선택",
   "Only unique words are kept. Missing examples can be added later.": "중복 단어는 제외됩니다. 빠진 예문은 나중에 추가할 수 있습니다.",
-  "Use a number from 1 to 50.": "1에서 50 사이의 숫자를 입력하세요.",
+  "Use a number from 1 to {max}.": "1에서 {max} 사이의 숫자를 입력하세요.",
   "Select card {number}": "카드 {number} 선택",
   "Missing or duplicate entries: {count}": "누락 또는 중복 항목: {count}개",
   "Continue": "계속",
@@ -727,5 +727,8 @@
   "Only the first 100 empty entries will be sent.": "번역이 비어 있는 항목 중 처음 100개만 전송됩니다.",
   "Sending…": "전송 중…",
   "Select at least one ready card.": "준비된 카드를 하나 이상 선택하세요.",
-  "Key cleanup is pending. Reopen the app to retry.": "이전 키 삭제가 완료되지 않았습니다. 앱을 다시 시작하여 재시도하세요."
+  "Key cleanup is pending. Reopen the app to retry.": "이전 키 삭제가 완료되지 않았습니다. 앱을 다시 시작하여 재시도하세요.",
+  "AI options": "AI 옵션",
+  "Enable if the model accepts photos as input.": "모델이 사진을 처리할 수 있으면 켜세요.",
+  "Enable if the API can return responses in a specified JSON format.": "API가 지정된 JSON 스키마로 응답할 수 있으면 켜세요."
 }

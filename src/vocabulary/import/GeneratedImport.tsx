@@ -3,7 +3,7 @@ import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
 import Papa from 'papaparse';
 import { request } from '../../ai/client';
 import { Customize, LevelPicker, SelectionPicker, Send, Toggle, ui, useOperation } from '../../ai/controls';
-import { parseVocabulary, vocabularyTask, type Generation } from '../../ai/generate';
+import { MAX_GENERATED_CARDS, parseVocabulary, vocabularyBatchSize, vocabularyTask, type Generation } from '../../ai/generate';
 import Button from '../../components/Button';
 import SelectField from '../../components/SelectField';
 import { useTranslation } from '../../i18n/use-translation';
@@ -41,8 +41,8 @@ export default function GeneratedImport({ pair, deckName, existingWords, busy, m
   const composing = editing || !draft.length;
   const plan = composing ? options : last;
   const amount = composing ? options.count : missing;
-  const size = plan.examples ? 5 : 20;
-  const valid = Number.isInteger(amount) && amount >= 1 && amount <= 50;
+  const size = vocabularyBatchSize(plan.examples);
+  const valid = Number.isInteger(amount) && amount >= 1 && amount <= MAX_GENERATED_CARDS;
   function generate() {
     void operation.run(async (profile, signal) => {
       let remaining = amount;
@@ -114,12 +114,12 @@ export default function GeneratedImport({ pair, deckName, existingWords, busy, m
         placeholder={t('Common words for ordering food')} placeholderTextColor={colors.muted} onChangeText={topic => change({ topic })} />
       <Text style={ui.label}>{t('Number of cards')}</Text>
       <SelectField label={t('Number of cards')} value={custom ? 'custom' : String(options.count)}
-        options={['10','20','50','custom'].map(value => ({ value, label: value === 'custom' ? t('Custom amount') : value }))}
+        options={['10', '20', '50', String(MAX_GENERATED_CARDS), 'custom'].map(value => ({ value, label: value === 'custom' ? t('Custom amount') : value }))}
         onChange={value => { setCustom(value === 'custom'); change({ count: value === 'custom' ? 0 : Number(value) }); }} />
       {custom && <TextInput style={ui.input} keyboardType="number-pad" accessibilityLabel={t('Number of cards')}
-        value={options.count ? String(options.count) : ''} maxLength={2} placeholder="1–50"
+        value={options.count ? String(options.count) : ''} maxLength={String(MAX_GENERATED_CARDS).length} placeholder={`1–${MAX_GENERATED_CARDS}`}
         onChangeText={value => change({ count: Number(value.replace(/\D/g, '')) })} />}
-      {custom && (options.count < 1 || options.count > 50) && <Text style={ui.error}>{t('Use a number from 1 to 50.')}</Text>}
+      {custom && composing && !valid && <Text style={ui.error}>{t('Use a number from 1 to {max}.', { max: MAX_GENERATED_CARDS })}</Text>}
       <Toggle label={t('Include examples')} value={options.examples} onChange={examples => change({ examples })} />
       {options.examples && <Text style={ui.note}>{t('One sentence and its translation per word.')}</Text>}
       <Customize hint={options.hint} onChange={hint => change({ hint })}>

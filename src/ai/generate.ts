@@ -8,6 +8,20 @@ import { importWordKey } from '../vocabulary/import/import-row';
 export type Generation = {
   topic: string; count: number; level: string; selection: string; examples: boolean; hint: string;
 };
+export const MAX_GENERATED_CARDS = 100;
+
+function batchSize(value: string | undefined, fallback: number) {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 && parsed <= MAX_GENERATED_CARDS ? parsed : fallback;
+}
+
+const withExamples = batchSize(process.env.EXPO_PUBLIC_AI_BATCH_SIZE_WITH_EXAMPLES, 50);
+const withoutExamples = batchSize(process.env.EXPO_PUBLIC_AI_BATCH_SIZE_WITHOUT_EXAMPLES, 100);
+
+export function vocabularyBatchSize(examples: boolean) {
+  return examples ? withExamples : withoutExamples;
+}
+
 const fields = { text: z.string(), translation: z.string() };
 const pairResult = z.object({ text: content, translation: content, example: z.unknown().optional() });
 export function vocabularyTask(pair: TranslationPair, options: Generation, count: number, excludedTerms: string[]) {
@@ -19,7 +33,7 @@ export function vocabularyTask(pair: TranslationPair, options: Generation, count
 }
 
 export function parseVocabulary(output: unknown, count: number, examples: boolean, existing: Set<string>) {
-  const result = z.object({ status: z.enum(['ok', 'language_conflict']), items: z.array(z.unknown()).max(100) }).safeParse(output);
+  const result = z.object({ status: z.enum(['ok', 'language_conflict']), items: z.array(z.unknown()).max(MAX_GENERATED_CARDS) }).safeParse(output);
   if (!result.success) throw new AiError('Could not read the AI response. Try again.');
   if (result.data.status === 'language_conflict') throw new AiError('Check the study language in your prompt.');
   const rows = [];

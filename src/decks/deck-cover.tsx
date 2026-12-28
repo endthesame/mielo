@@ -7,6 +7,9 @@ import { colors, fontSize, radius, spacing } from '../theme';
 import { languageGlyph } from './language-glyph';
 import { deckPaper, type DeckColor } from './deck-palette';
 
+const coverRingSizes = [86, 116, 146, 176] as const;
+const reviewRingSizes = [52, 70, 88, 106] as const;
+
 export function DeckStamp({ id, color, language }: { id: string; color?: DeckColor | null; language: string }) {
   const { paper, ink } = deckPaper(id, color);
   return <View style={[styles.stamp, { backgroundColor: paper, borderColor: ink + '40' }]}
@@ -32,12 +35,13 @@ export default function DeckCover({ title, deckId = '', color, languageCode, wor
   const locale = useInterfaceLanguage();
   const { paper, ink } = deckPaper(deckId, color);
   const review = due !== undefined;
+  const ringSizes = review ? reviewRingSizes : coverRingSizes;
   return <View style={[styles.cover, { backgroundColor: paper, borderColor: ink + '35' }, review && styles.review]}>
     <View pointerEvents="none" style={[styles.art, review && styles.reviewArt]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {progress != null && <ProgressRing progress={progress} ink={ink} />}
-      {[86, 116, 146, 176].map(size =>
+      {progress != null && <ProgressRing progress={progress} ink={ink} size={ringSizes[0]} strokeWidth={review ? 2 : 3} />}
+      {ringSizes.map(size =>
         <View key={size} style={[styles.ring, { width: size, height: size, borderColor: ink + '32' }]} />)}
-      {languageCode && <Text allowFontScaling={false} style={[styles.glyph, { color: ink }]}>
+      {languageCode && <Text allowFontScaling={false} style={[styles.glyph, review && styles.reviewGlyph, { color: ink }]}>
         {languageGlyph(languageCode) ?? languageCode.slice(0, 2).toUpperCase()}
       </Text>}
     </View>
@@ -50,29 +54,34 @@ export default function DeckCover({ title, deckId = '', color, languageCode, wor
 }
 
 // Rotate a clipped semicircle into each half of the innermost ripple.
-function ArcHalf({ value, left, ink }: { value: SharedValue<number>; left: boolean; ink: string }) {
-  const offset = left ? 0 : 43;
+function ArcHalf({ value, left, ink, size, strokeWidth }: {
+  value: SharedValue<number>; left: boolean; ink: string; size: number; strokeWidth: number;
+}) {
+  const half = size / 2;
+  const offset = left ? 0 : half;
+  const maskSize = { width: half, height: size };
+  const circleSize = { width: size, height: size };
   const motion = useAnimatedStyle(() => {
     const degrees = Math.min(180, Math.max(0, value.get() * 360 - (left ? 180 : 0)));
     return { transform: [{ rotate: `${degrees}deg` }] };
   });
-  return <View style={[styles.arcMask, { left: offset }]}>
-    <Animated.View style={[styles.arcRotor, { left: -offset }, motion]}>
-      <View style={[styles.arcMask, { right: offset }]}>
-        <View style={[styles.arcStroke, { left: offset - 43, borderColor: ink }]} />
+  return <View style={[styles.arcMask, maskSize, { left: offset }]}>
+    <Animated.View style={[circleSize, { left: -offset }, motion]}>
+      <View style={[styles.arcMask, maskSize, { right: offset }]}>
+        <View style={[circleSize, { left: offset - half, borderColor: ink, borderRadius: half, borderWidth: strokeWidth }]} />
       </View>
     </Animated.View>
   </View>;
 }
 
-function ProgressRing({ progress, ink }: { progress: number; ink: string }) {
+function ProgressRing({ progress, ink, size, strokeWidth }: { progress: number; ink: string; size: number; strokeWidth: number }) {
   const value = useSharedValue(progress);
   useEffect(() => {
     value.set(withTiming(progress, { duration: 420, reduceMotion: ReduceMotion.System }));
   }, [progress, value]);
-  return <View style={{ position: 'absolute', width: 86, height: 86, opacity: 0.78 }}>
-    <ArcHalf value={value} left={false} ink={ink} />
-    <ArcHalf value={value} left ink={ink} />
+  return <View style={{ position: 'absolute', width: size, height: size, opacity: 0.78 }}>
+    <ArcHalf value={value} left={false} ink={ink} size={size} strokeWidth={strokeWidth} />
+    <ArcHalf value={value} left ink={ink} size={size} strokeWidth={strokeWidth} />
   </View>;
 }
 
@@ -85,12 +94,11 @@ const styles = StyleSheet.create({
   meta: { fontSize: fontSize.caption, fontWeight: '500' },
   action: { fontSize: 15, fontWeight: '700', marginTop: 'auto', paddingTop: spacing.xs },
   art: { position: 'absolute', right: -34, top: -20, width: 176, height: 176, alignItems: 'center', justifyContent: 'center' },
-  reviewArt: { top: -55, right: -54, transform: [{ scale: 0.6 }] },
-  arcMask: { position: 'absolute', width: 43, height: 86, overflow: 'hidden' },
-  arcRotor: { width: 86, height: 86 },
-  arcStroke: { width: 86, height: 86, borderWidth: 3, borderRadius: 43 },
+  reviewArt: { right: -19, width: reviewRingSizes[3], height: reviewRingSizes[3] },
+  arcMask: { position: 'absolute', overflow: 'hidden' },
   ring: { position: 'absolute', borderRadius: radius.round, borderWidth: 1 },
   glyph: { fontSize: 38, fontWeight: '600', transform: [{ rotate: '-9deg' }] },
+  reviewGlyph: { fontSize: 23 },
   stamp: { width: 40, height: 48, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center',
     shadowColor: colors.text, shadowOpacity: 0.13, shadowOffset: { width: 1, height: 2 }, shadowRadius: 1 },
   initial: { fontSize: fontSize.heading, fontWeight: '600' },

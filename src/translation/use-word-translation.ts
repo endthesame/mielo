@@ -10,13 +10,13 @@ import { wordTranslationResult } from './word-translation';
 
 export function useWordTranslation(deckId: string, { source, target }: TranslationPair, enabled: boolean) {
   const t = useTranslation();
-  const [{ value }, setField] = useState({ value: '', machine: false });
+  const [rowId, setRowId] = useState<number>();
   const [feedback, setFeedback] = useState<Message>();
   const [busy, setBusy] = useState(false);
   const [job, setJob] = useState<TranslationJob>();
   const { availability, setAvailability, available } = useTranslationAvailability({ source, target }, enabled);
   const revision = useRef(0);
-  const pending = useRef<{ id: string; job?: TranslationJob } | null>(null);
+  const pending = useRef<{ id: string; job?: TranslationJob; apply: (translation: string) => void } | null>(null);
 
   const cancel = useCallback(() => {
     pending.current = null;
@@ -29,29 +29,21 @@ export function useWordTranslation(deckId: string, { source, target }: Translati
     return cancel;
   }, [deckId, source, target, enabled, cancel]);
 
-  useLayoutEffect(() => {
-    setField(current => current.machine ? { value: '', machine: false } : current);
-  }, [deckId, source, target]);
-
   useFocusEffect(useCallback(() => cancel, [cancel]));
 
-  function edit(next: string) {
+  function clear(id: number) {
+    if (rowId !== id) return;
     cancel();
+    setRowId(undefined);
     setFeedback(undefined);
-    setField({ value: next, machine: false });
   }
 
-  function sourceChanged() {
-    cancel();
-    setFeedback(undefined);
-    setField(current => current.machine ? { value: '', machine: false } : current);
-  }
-
-  async function start(text: string, targetName: string) {
+  async function start(row: number, text: string, targetName: string, apply: (translation: string) => void) {
     const trimmed = text.trim();
-    if (!enabled || !trimmed || value.trim() || pending.current) return;
+    if (!enabled || !trimmed || pending.current) return;
     const id = String(++revision.current);
-    pending.current = { id };
+    pending.current = { id, apply };
+    setRowId(row);
     setBusy(true);
     setFeedback(undefined);
     function run(allowDownload: boolean) {
@@ -85,8 +77,8 @@ export function useWordTranslation(deckId: string, { source, target }: Translati
     if (pending.current?.id !== event.jobId) return;
     const result = wordTranslationResult(pending.current.job, event);
     if (result !== undefined) {
+      pending.current.apply(result);
       cancel();
-      setField({ value: result, machine: true });
       AccessibilityInfo.announceForAccessibility(t('Translation added to the field.'));
     } else if (event.kind === 'done' || event.kind === 'failed') {
       cancel();
@@ -97,7 +89,5 @@ export function useWordTranslation(deckId: string, { source, target }: Translati
     }
   }
 
-  return { value, edit, sourceChanged, cancel, busy, job, start, update,
-    available,
-    feedback: feedback ?? (enabled && availability === 'unsupported' ? 'This language pair is unavailable.' as const : undefined) };
+  return { rowId, clear, busy, job, start, update, available, feedback, availability };
 }

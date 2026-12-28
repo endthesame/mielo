@@ -3,7 +3,7 @@ import { randomUUID } from 'expo-crypto';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/expo-sqlite';
 import { initialReviewState } from '../review/scheduler';
-import type { NewVocabularyItem, UpdateVocabularyItem, VocabularyItem, VocabularyRepository } from '../vocabulary/vocabulary';
+import type { UpdateVocabularyItem, VocabularyItem, VocabularyRepository } from '../vocabulary/vocabulary';
 import { getDatabase } from './database';
 import { decks, vocabularyItems } from './schema';
 import { deleteImageFiles } from '../media/media-store';
@@ -29,38 +29,43 @@ export const vocabularyRepository: VocabularyRepository = {
   },
   listByDeck: (deckId) => listWordsByDecks([deckId]),
 
-  async create(input: NewVocabularyItem): Promise<VocabularyItem> {
-    const text = input.text.trim();
-    const translation = input.translation.trim();
-    if (!text || !translation || !input.deckId) throw new Error(t("Enter a word and its translation."));
-
+  async createMany(deckId, inputs) {
+    if (!inputs.length) return [];
     const now = new Date();
-    const timestamp = now.toISOString();
-    const item: VocabularyItem = {
-      id: randomUUID(), deckId: input.deckId, text, translation,
-      reading: input.reading?.trim() || null, meaningNote: input.meaningNote?.trim() || null,
-      acceptedAnswers: input.acceptedAnswers?.map((value) => value.trim()).filter(Boolean) ?? [],
-      createdAt: timestamp, updatedAt: timestamp,
-    };
-    const cardId = randomUUID();
+    // Keep entry order when the deck is reopened and sorted by creation time.
+    const items = inputs.map((input, index): VocabularyItem => {
+      const text = input.text.trim();
+      const translation = input.translation.trim();
+      if (!text || !translation) throw new Error(t("Enter a word and its translation."));
+      const timestamp = new Date(now.getTime() + index).toISOString();
+      return {
+        id: randomUUID(), deckId, text, translation,
+        reading: input.reading?.trim() || null, meaningNote: input.meaningNote?.trim() || null,
+        acceptedAnswers: input.acceptedAnswers?.map(value => value.trim()).filter(Boolean) ?? [],
+        createdAt: timestamp, updatedAt: timestamp,
+      };
+    });
     const state = initialReviewState(now);
     const sqlite = await getDatabase();
     await sqlite.withExclusiveTransactionAsync(async (tx) => {
       const db = drizzle(tx);
       const deck = await db.select({ id: decks.id }).from(decks)
-        .where(and(eq(decks.id, input.deckId), isNull(decks.deletedAt))).get();
+        .where(and(eq(decks.id, deckId), isNull(decks.deletedAt))).get();
       if (!deck) throw new Error(t("Deck not found."));
-      await db.insert(vocabularyItems).values(item);
-      await tx.runAsync(
-        'INSERT INTO learning_cards (id, vocabulary_id, exercise_type, cue_mode, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-        cardId, item.id, 'cue_to_speech', 'image_or_translation', 1, timestamp,
-      );
-      await tx.runAsync(
-        'INSERT INTO review_states (card_id, fsrs_version, state_json, due_at) VALUES (?, ?, ?, ?)',
-        cardId, state.version, state.json, state.dueAt,
-      );
+      for (const item of items) {
+        const cardId = randomUUID();
+        await db.insert(vocabularyItems).values(item);
+        await tx.runAsync(
+          'INSERT INTO learning_cards (id, vocabulary_id, exercise_type, cue_mode, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+          cardId, item.id, 'cue_to_speech', 'image_or_translation', 1, item.createdAt,
+        );
+        await tx.runAsync(
+          'INSERT INTO review_states (card_id, fsrs_version, state_json, due_at) VALUES (?, ?, ?, ?)',
+          cardId, state.version, state.json, state.dueAt,
+        );
+      }
     });
-    return item;
+    return items;
   },
 
   async update(id: string, input: UpdateVocabularyItem): Promise<VocabularyItem> {

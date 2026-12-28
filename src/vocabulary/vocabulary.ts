@@ -22,7 +22,7 @@ export type UpdateVocabularyItem = Omit<NewVocabularyItem, 'deckId'>;
 export interface VocabularyRepository {
   listByDeck(deckId: string): Promise<VocabularyItem[]>;
   // The word, card, and initial review state are saved together.
-  create(input: NewVocabularyItem): Promise<VocabularyItem>;
+  createMany(deckId: string, inputs: UpdateVocabularyItem[]): Promise<VocabularyItem[]>;
   update(id: string, input: UpdateVocabularyItem): Promise<VocabularyItem>;
   remove(id: string): Promise<void>;
   importBatch(deckId: string, rows: ImportRow[]): Promise<{ added: number; skipped: number }>;

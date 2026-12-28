@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { Alert, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from '../i18n/use-translation';
@@ -11,9 +11,10 @@ type Props = {
   onClose: () => void;
   busy?: boolean;
   dirty?: boolean;
+  headerAction?: ReactElement;
 };
 
-export function Sheet({ title, children, onClose, busy, dirty }: Props) {
+export function Sheet({ title, children, onClose, busy, dirty, headerAction }: Props) {
   const t = useTranslation();
   function requestClose() {
     if (busy) return;
@@ -24,13 +25,21 @@ export function Sheet({ title, children, onClose, busy, dirty }: Props) {
     ]);
   }
 
+  const cancel = <Button title={t("Cancel")} variant="text" disabled={busy} onPress={requestClose}
+    style={headerAction ? undefined : styles.cancel} />;
   return <Modal animationType="slide" presentationStyle="pageSheet"
     allowSwipeDismissal={!busy && !dirty} onRequestClose={requestClose}>
     <SafeAreaProvider style={styles.sheet}>
       <SafeAreaView style={styles.sheet} accessibilityViewIsModal>
-        <View style={styles.header}>
-          <Text accessibilityRole="header" style={styles.title}>{title}</Text>
-          <Button title={t("Cancel")} variant="text" disabled={busy} onPress={requestClose} style={styles.cancel} />
+        <View style={[styles.header, headerAction && styles.editorHeader]}>
+          {headerAction ? <>
+            <View style={styles.leading}>{cancel}</View>
+            <Text accessibilityRole="header" style={[styles.title, styles.centered]}>{title}</Text>
+            <View style={styles.trailing}>{headerAction}</View>
+          </> : <>
+            <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+            {cancel}
+          </>}
         </View>
         {children}
       </SafeAreaView>
@@ -52,6 +61,10 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingStart: spacing.screen,
     paddingEnd: spacing.sm, paddingVertical: spacing.xs, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   title: { flex: 1, color: colors.text, fontSize: fontSize.heading, fontWeight: '700' },
+  editorHeader: { paddingStart: spacing.sm },
+  leading: { flex: 1, alignItems: 'flex-start' },
+  trailing: { flex: 1, alignItems: 'flex-end' },
+  centered: { flex: 0, maxWidth: '44%', textAlign: 'center', fontSize: 17 },
   cancel: { maxWidth: '45%' },
   form: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: spacing.screen },
 });

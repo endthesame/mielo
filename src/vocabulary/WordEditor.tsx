@@ -1,0 +1,201 @@
+import { useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Sheet } from '../components/Sheet';
+import type { Deck } from '../decks/deck';
+import { LibraryIcon } from '../decks/library-controls';
+import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
+import { translationLanguageName } from '../languages/translation-preference';
+import { colors, fontSize, radius, spacing } from '../theme';
+import { appleTranslation } from '../translation/apple-translation';
+import TranslationField from '../translation/TranslationField';
+import { useWordTranslation } from '../translation/use-word-translation';
+import type { UpdateVocabularyItem, VocabularyItem } from './vocabulary';
+
+type Props = {
+  deck: Deck;
+  original?: VocabularyItem;
+  saving: boolean;
+  error: string | null;
+  onClose: () => void;
+  onSave: (words: UpdateVocabularyItem[]) => void;
+};
+
+function makeRow(id: number, item?: VocabularyItem) {
+  return {
+    id, text: item?.text ?? '', translation: item?.translation ?? '',
+    reading: item?.reading ?? '', meaningNote: item?.meaningNote ?? '',
+    alternatives: item?.acceptedAnswers.join('\n') ?? '',
+    expanded: !!item, machine: false,
+  };
+}
+
+type Row = ReturnType<typeof makeRow>;
+
+function hasContent(row: Row) {
+  return [row.text, row.translation, row.reading, row.meaningNote, row.alternatives].some(value => value.trim());
+}
+
+export default function WordEditor({ deck, original, saving, error, onClose, onSave }: Props) {
+  const t = useTranslation();
+  const locale = useInterfaceLanguage();
+  const [rows, setRows] = useState(() => [makeRow(0, original)]);
+  const nextId = useRef(1);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const appended = useRef(false);
+  const translations = useRef(new Map<number, ComponentRef<typeof TextInput>>());
+  const positions = useRef(new Map<number, number>());
+  const [validate, setValidate] = useState(false);
+  const translator = useWordTranslation(deck.id, {
+    source: deck.targetLanguage, target: deck.translationLanguage,
+  }, !original);
+  const target = translationLanguageName(deck.translationLanguage, locale);
+  const entries = original ? rows : rows.filter(hasContent);
+  const first = rows[0];
+  const dirty = original ? first.text !== original.text || first.translation !== original.translation ||
+    first.reading !== (original.reading ?? '') || first.meaningNote !== (original.meaningNote ?? '') ||
+    first.alternatives !== original.acceptedAnswers.join('\n') : entries.length > 0;
+  const disabled = saving || !entries.length;
+
+  function change(id: number, patch: Partial<Row>) {
+    if (patch.text !== undefined || patch.translation !== undefined) translator.clear(id);
+    setRows(current => current.map(row => {
+      if (row.id !== id) return row;
+      if (patch.text !== undefined && row.machine) return { ...row, ...patch, translation: '', machine: false };
+      return { ...row, ...patch };
+    }));
+  }
+
+  function append() {
+    appended.current = true;
+    const row = makeRow(nextId.current++);
+    setRows(current => [...current, row]);
+  }
+
+  function remove(row: Row) {
+    function discard() {
+      translator.clear(row.id);
+      positions.current.delete(row.id);
+      setRows(current => current.filter(item => item.id !== row.id));
+    }
+    if (!hasContent(row)) return discard();
+    Alert.alert(t("Remove this card?"), row.text.trim() || row.translation.trim(), [
+      { text: t("Cancel"), style: 'cancel' },
+      { text: t("Remove"), style: 'destructive', onPress: discard },
+    ]);
+  }
+
+  function save() {
+    const incomplete = entries.find(row => !row.text.trim() || !row.translation.trim());
+    if (incomplete) {
+      setValidate(true);
+      scroll.current?.scrollTo({ y: positions.current.get(incomplete.id) ?? 0 });
+      return;
+    }
+    onSave(entries.map(({ text, translation, reading, meaningNote, alternatives }) => ({
+      text, translation, reading, meaningNote, acceptedAnswers: alternatives.split('\n').map(value => value.trim()).filter(Boolean),
+    })));
+  }
+
+  return <Sheet title={original ? t("Edit word") : t("New cards")} onClose={onClose} dirty={dirty} busy={saving}
+    headerAction={<Pressable accessibilityRole="button" accessibilityLabel={original ? t("Save changes") : t("Save cards")}
+      accessibilityState={{ disabled, busy: saving }} disabled={disabled} onPress={save}
+      style={({ pressed }) => [styles.icon, (pressed || disabled) && styles.dimmed]}>
+      <View style={styles.save}>
+        {saving ? <ActivityIndicator color={colors.surface} /> : <LibraryIcon name="checkmark" size={18} color={colors.surface} />}
+      </View>
+    </Pressable>}>
+    {translator.job && <appleTranslation.Task job={translator.job} onUpdate={translator.update} />}
+    {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+    <ScrollView ref={scroll} onContentSizeChange={() => {
+      if (!appended.current) return;
+      appended.current = false;
+      scroll.current?.scrollToEnd();
+    }} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive" contentContainerStyle={styles.content}>
+      {rows.map((row, index) => {
+        const number = index + 1;
+        const showError = validate && (original || hasContent(row)) && (!row.text.trim() || !row.translation.trim());
+        const translating = translator.busy && translator.rowId === row.id;
+        return <View key={row.id} style={styles.row} onLayout={event => {
+          positions.current.set(row.id, event.nativeEvent.layout.y);
+        }}>
+          {!original && rows.length > 1 && <View style={styles.line}>
+            <Text accessibilityRole="header" style={styles.number}>{t("Card {value}", { value: number })}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("Remove card {value} from draft", { value: number })}
+              disabled={saving} onPress={() => remove(row)} style={({ pressed }) => [styles.icon, pressed && styles.dimmed]}>
+              <LibraryIcon name="xmark" color={colors.muted} size={16} />
+            </Pressable>
+          </View>}
+          {original && <Text style={styles.detailText}>{t("Word *")}</Text>}
+          <TextInput returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => translations.current.get(row.id)?.focus()}
+            value={row.text} editable={!saving} autoCorrect={false} autoCapitalize="none"
+            autoFocus={row.id > 0} accessibilityLabel={t("Word or phrase, card {value}", { value: number })}
+            placeholder={t("Word or phrase")} placeholderTextColor={colors.muted}
+            style={[styles.input, styles.word, showError && !row.text.trim() && styles.invalid]}
+            onChangeText={text => change(row.id, { text })} />
+          {original && <Text style={styles.detailText}>{t("Translation *")}</Text>}
+          <TranslationField ref={input => {
+            if (input) translations.current.set(row.id, input);
+            else translations.current.delete(row.id);
+          }} value={row.translation} editable={!saving} autoCapitalize="none"
+            accessibilityLabel={t("Translation, card {value}", { value: number })}
+            placeholder={t("Translation")} placeholderTextColor={colors.muted}
+            style={[styles.input, showError && !row.translation.trim() && styles.invalid]}
+            onChangeText={translation => change(row.id, { translation, machine: false })}
+            feedback={translator.rowId === row.id && translator.feedback ? t(translator.feedback) : undefined}
+            action={translator.available ? {
+              label: row.text.trim() ? t('Translate “{word}” into {language}', { word: row.text.trim(), language: target }) : t('Translate'),
+              busy: translating, disabled: saving || translator.busy || !row.text.trim(),
+              run: () => void translator.start(row.id, row.text, target, translation => change(row.id, { translation, machine: true })),
+            } : undefined} />
+          {showError && <Text accessibilityRole="alert" style={styles.warning}>{t("Enter a word and a translation.")}</Text>}
+          {!original && <Pressable accessibilityRole="button" accessibilityState={{ expanded: row.expanded }}
+            onPress={() => change(row.id, { expanded: !row.expanded })}
+            style={({ pressed }) => [styles.details, pressed && styles.dimmed]}>
+            <Text style={styles.detailText}>{t("More details")}</Text>
+            <LibraryIcon name={row.expanded ? 'chevron.up' : 'chevron.down'} size={12} color={colors.muted} />
+          </Pressable>}
+          {row.expanded && <>
+            <Text style={styles.detailText}>{t("Reading")}</Text>
+            <TextInput accessibilityLabel={t("Reading")}
+              style={styles.input} value={row.reading} onChangeText={reading => change(row.id, { reading })} editable={!saving} />
+            <Text style={styles.detailText}>{t("Note")}</Text>
+            <TextInput accessibilityLabel={t("Note")}
+              style={styles.input} value={row.meaningNote} onChangeText={meaningNote => change(row.id, { meaningNote })} editable={!saving} />
+            <Text style={styles.detailText}>{t("Other accepted answers")}</Text>
+            <TextInput accessibilityLabel={t("Other accepted answers")} style={styles.input} placeholderTextColor={colors.muted}
+              placeholder={t("One per line")} value={row.alternatives} onChangeText={alternatives => change(row.id, { alternatives })}
+              editable={!saving} multiline scrollEnabled={false} />
+          </>}
+        </View>;
+      })}
+      {!original && <Pressable accessibilityRole="button" onPress={append} disabled={saving}
+        style={({ pressed }) => [styles.add, (pressed || saving) && styles.dimmed]}>
+        <LibraryIcon name="plus" size={17} />
+        <Text style={styles.addText}>{t("Add another card")}</Text>
+      </Pressable>}
+      {translator.availability === 'unsupported' && <Text style={styles.detailText}>{t('This language pair is unavailable.')}</Text>}
+    </ScrollView>
+  </Sheet>;
+}
+
+const styles = StyleSheet.create({
+  content: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: spacing.screen, gap: spacing.sm },
+  row: { gap: spacing.xs, paddingBottom: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginRight: -spacing.sm },
+  number: { flexShrink: 1, color: colors.primaryDark, fontSize: fontSize.caption, fontWeight: '700' },
+  icon: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
+  save: { width: 36, height: 36, borderRadius: radius.round, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  dimmed: { opacity: 0.45 },
+  input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.input,
+    minHeight: 48, padding: spacing.sm, fontSize: fontSize.body, color: colors.text },
+  word: { fontWeight: '600' },
+  details: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: spacing.xs, minHeight: 44 },
+  detailText: { flexShrink: 1, fontSize: fontSize.caption, color: colors.muted },
+  add: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs,
+    backgroundColor: colors.primarySoft, borderRadius: radius.button, minHeight: 48, padding: spacing.sm },
+  addText: { flexShrink: 1, fontSize: fontSize.body, color: colors.primaryDark, fontWeight: '600' },
+  invalid: { borderColor: colors.danger },
+  warning: { color: colors.danger, fontSize: fontSize.caption },
+  error: { padding: spacing.sm, color: colors.danger, textAlign: 'center' },
+});

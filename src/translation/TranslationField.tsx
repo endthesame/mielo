@@ -1,8 +1,9 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import type { ComponentPropsWithRef } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LibraryIcon } from '../decks/library-controls';
 import { colors, fontSize, spacing } from '../theme';
 
-type Props = TextInputProps & {
+type Props = ComponentPropsWithRef<typeof TextInput> & {
   action?: { label: string; busy: boolean; disabled: boolean; run: () => void };
   feedback?: string;
 };

@@ -1,4 +1,4 @@
-import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
+import { useTranslation } from '../i18n/use-translation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Alert, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Stack, useFocusEffect } from 'expo-router';
@@ -6,47 +6,32 @@ import DeckCover from '../decks/deck-cover';
 import { LibraryIcon, LibraryMenu } from '../decks/library-controls';
 import ModeRow from '../study/mode-row';
 import type { Deck, DeckRepository } from '../decks/deck';
-import type { VocabularyItem, VocabularyRepository } from './vocabulary';
+import type { UpdateVocabularyItem, VocabularyItem, VocabularyRepository } from './vocabulary';
 import Examples, { type ExampleDraft } from './Examples';
 import WordImage from '../media/WordImage';
 import ImportWords from './import/ImportWords';
 import { colors, spacing, radius, fontSize } from '../theme';
-import { EditorSheet } from '../components/Sheet';
+import WordEditor from './WordEditor';
 import Button from '../components/Button';
 import EmptyCollection from '../components/EmptyCollection';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import type { ReviewMode } from '../review/review';
 import QuizLaunchRow from '../quiz/quiz-launch-row';
-import TranslationField from '../translation/TranslationField';
-import { appleTranslation } from '../translation/apple-translation';
-import { useWordTranslation } from '../translation/use-word-translation';
-import { translationLanguageName } from '../languages/translation-preference';
 
 type Props = { deck: Deck; repository: VocabularyRepository; countDue: DeckRepository['countDue']; onReview: (mode: ReviewMode) => void; onQuiz: () => void; onCloze: () => void; onFindExamples?: () => void };
 
 export default function VocabularyScreen({ deck, repository, countDue, onReview, onQuiz, onCloze, onFindExamples }: Props) {
   const t = useTranslation();
-  const locale = useInterfaceLanguage();
   const { width, fontScale } = useWindowDimensions();
   const search = useRef<ComponentRef<typeof TextInput>>(null);
   const [items, setItems] = useState<VocabularyItem[]>([]);
-  const [text, setText] = useState('');
-  const [reading, setReading] = useState('');
-  const [note, setNote] = useState('');
-  const [alternatives, setAlternatives] = useState('');
   const [query, setQuery] = useState('');
   const listRef = useRef<FlatList<VocabularyItem>>(null);
   const [drafts, setDrafts] = useState<Record<string, ExampleDraft>>({});
   const [exampleRevisions, setExampleRevisions] = useState<Record<string, number>>({});
-  const [formOpen, setFormOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editor, setEditor] = useState<VocabularyItem | 'new' | null>(null);
   const [examplesFor, setExamplesFor] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
-  const translationField = useWordTranslation(deck.id, {
-    source: deck.targetLanguage, target: deck.translationLanguage,
-  }, formOpen && !editingId && !importOpen);
-  const { value: translation, edit: setTranslation } = translationField;
-  const translationTarget = translationLanguageName(deck.translationLanguage, locale);
   const [importBusy, setImportBusy] = useState(false);
   const [importNotice, setImportNotice] = useState("");
   const [importDraft, setImportDraft] = useState(false);
@@ -86,23 +71,14 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const savingRef = useRef(false);
-  const original = editingId ? items.find(item => item.id === editingId) : undefined;
-  const hasDraft = formOpen && (text !== (original?.text ?? '') || translation !== (original?.translation ?? '') ||
-    reading !== (original?.reading ?? '') || note !== (original?.meaningNote ?? '') ||
-    alternatives !== (original?.acceptedAnswers.join('\n') ?? ''));
-  usePreventRemove(importOpen || saving || formOpen, () => {
+  usePreventRemove(importOpen || saving || !!editor, () => {
     if (importOpen && !importBusy) closeImport();
   });
-
-  function closeEditor() {
-    setText(''); setTranslation(''); setReading(''); setNote(''); setAlternatives('');
-    setEditingId(null); setFormOpen(false); setError(null);
-  }
 
   function addWord() {
     Keyboard.dismiss();
     setError(null);
-    setFormOpen(true);
+    setEditor('new');
   }
 
   function openImport() {
@@ -133,24 +109,24 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
     return () => { active = false; };
   }, [deck.id, loadAttempt, repository]);
 
-  async function createWord() {
-    if (savingRef.current || loading || loadError) return;
-    if (!text.trim() || !translation.trim()) {
-      setError(t("Enter a word and a translation."));
-      return;
-    }
+  async function saveWords(inputs: UpdateVocabularyItem[]) {
+    if (!editor || savingRef.current || loading || loadError) return;
     savingRef.current = true;
     setSaving(true);
     setError(null);
     try {
-      const input = { text, translation, reading, meaningNote: note, acceptedAnswers: alternatives.split('\n').map((value) => value.trim()).filter(Boolean) };
-      const item = editingId ? await repository.update(editingId, input) : await repository.create({ deckId: deck.id, ...input });
-      setItems((current) => editingId ? current.map((previous) => previous.id === item.id ? item : previous) : [...current, item]);
-      closeEditor();
+      if (editor === 'new') {
+        const added = await repository.createMany(deck.id, inputs);
+        setItems(current => [...current, ...added]);
+      } else {
+        const item = await repository.update(editor.id, inputs[0]);
+        setItems(current => current.map(previous => previous.id === item.id ? item : previous));
+      }
+      setEditor(null);
       setWordsOpen(true);
     } catch (err) {
       console.error('Failed to save vocabulary:', err);
-      setError(t("Couldn’t save the word. Try again."));
+      setError(inputs.length > 1 ? t("Couldn’t save the cards. Try again.") : t("Couldn’t save the word. Try again."));
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -158,10 +134,9 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
   }
 
   function edit(item: VocabularyItem) {
-    setEditingId(item.id); setFormOpen(true); setWordsOpen(true);
     Keyboard.dismiss();
-    setText(item.text); setTranslation(item.translation); setReading(item.reading ?? ''); setNote(item.meaningNote ?? '');
-    setAlternatives(item.acceptedAnswers.join('\n'));
+    setEditor(item);
+    setWordsOpen(true);
     setError(null);
   }
 
@@ -177,7 +152,6 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
           setItems((current) => current.filter((word) => word.id !== item.id));
           setDrafts((current) => { const next = { ...current }; delete next[item.id]; return next; });
           setExamplesFor((current) => current === item.id ? null : current);
-          if (editingId === item.id) { setEditingId(null); setText(''); setTranslation(''); setReading(''); setNote(''); setAlternatives(''); }
           setError(null);
         } catch (err) {
           console.error('Failed to remove vocabulary:', err);
@@ -261,7 +235,7 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
           {onFindExamples && <Button title={t("Find examples")} variant="text" onPress={onFindExamples} disabled={saving} style={styles.toolButton} />}
         </View>
       </View>}
-      {error && !formOpen && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
+      {error && !editor && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
       {items.length > 0 && <TextInput ref={search} accessibilityLabel={t("Search words")} style={styles.input} placeholder={t("Search words")} placeholderTextColor={colors.muted} value={query} onChangeText={setQuery} clearButtonMode="while-editing" />}
       </>}
       </View>}
@@ -288,24 +262,8 @@ export default function VocabularyScreen({ deck, repository, countDue, onReview,
         </View>
       )} />
     </View>
-    {formOpen && <EditorSheet title={editingId ? t("Edit word") : t("Add word")}
-      busy={saving} dirty={hasDraft} onClose={closeEditor}>
-      {translationField.job && <appleTranslation.Task job={translationField.job} onUpdate={translationField.update} />}
-      <Text style={styles.fieldLabel}>{t("Word *")}</Text><TextInput accessibilityLabel={t("Word or phrase, required")} style={styles.input} value={text}
-        onChangeText={value => { translationField.sourceChanged(); setText(value); }} editable={!saving} />
-      <View style={styles.translationField}><Text style={styles.fieldLabel}>{t("Translation *")}</Text><TranslationField accessibilityLabel={t("Translation, required")}
-        style={[styles.input, { marginBottom: 0 }]} value={translation} onChangeText={setTranslation} editable={!saving}
-        feedback={translationField.feedback ? t(translationField.feedback) : undefined}
-        action={!editingId && translationField.available ? {
-          label: text.trim() ? t('Translate “{word}” into {language}', { word: text.trim(), language: translationTarget }) : t('Translate'),
-          busy: translationField.busy, disabled: saving || !text.trim(), run: () => { void translationField.start(text, translationTarget); },
-        } : undefined} /></View>
-      <Text style={styles.fieldLabel}>{t("Reading")}</Text><TextInput accessibilityLabel={t("Reading")} style={styles.input} value={reading} onChangeText={setReading} editable={!saving} />
-      <Text style={styles.fieldLabel}>{t("Note")}</Text><TextInput accessibilityLabel={t("Note")} style={styles.input} value={note} onChangeText={setNote} editable={!saving} />
-      <Text style={styles.fieldLabel}>{t("Other accepted answers")}</Text><TextInput accessibilityLabel={t("Other accepted answers")} style={styles.input} placeholderTextColor={colors.muted} placeholder={t("One per line")} value={alternatives} onChangeText={setAlternatives} editable={!saving} multiline />
-      {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
-      <Button title={saving ? t("Saving…") : editingId ? t("Save changes") : t("Add word")} onPress={createWord} disabled={loading || loadError} busy={saving} style={styles.mainButton} />
-    </EditorSheet>}
+    {editor && <WordEditor deck={deck} original={editor === 'new' ? undefined : editor}
+      saving={saving} error={error} onSave={saveWords} onClose={() => { setEditor(null); setError(null); }} />}
     {importOpen && <ImportWords deckId={deck.id} deckName={deck.name} targetLanguage={deck.targetLanguage}
       translationLanguage={deck.translationLanguage} existingWords={items.map((item) => item.text)} repository={repository}
       onComplete={async () => { setItems(await repository.listByDeck(deck.id)); setWordsOpen(true); }} onFinish={message => {
@@ -338,10 +296,8 @@ const styles = StyleSheet.create({
   wordsToggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm,
     minHeight: 48, marginVertical: spacing.xs, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   wordsTitle: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700', flexShrink: 1 },
-  label: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700', marginBottom: 4, marginTop: 20 }, fieldLabel: { color: colors.muted, fontSize: 14, fontWeight: '600', marginBottom: 6 },
+  label: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700', marginBottom: 4, marginTop: 20 },
   input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.input, minHeight: 48, padding: spacing.sm, marginBottom: spacing.md, fontSize: fontSize.body, color: colors.text },
-  translationField: { marginBottom: spacing.md },
-  mainButton: { marginTop: spacing.sm },
   error: { color: colors.danger, marginBottom: 12 },
   errorAction: { color: colors.danger },
   hint: { color: colors.muted, marginVertical: 6, lineHeight: 20 }, word: { paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },

@@ -45,7 +45,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#315745",
+          "backgroundColor": "#F8F6EF",
           "image": "./assets/mielo-splash.png",
           "imageWidth": 320,
           "resizeMode": "contain"

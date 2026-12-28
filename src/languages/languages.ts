@@ -1,4 +1,5 @@
 import { getLanguage } from '../i18n/messages';
+import koreanNames from './names.ko.json';
 
 // ISO 639-1 and additional language codes supported by common speech models.
 // Other ISO 639-2/3 codes can be entered manually.
@@ -192,8 +193,12 @@ export const languages: readonly { code: string; name: string; englishName: stri
 ];
 
 const byCode = new Map(languages.map((entry) => [entry.code, entry]));
+// Keep picker labels available on runtimes without Intl.DisplayNames.
+const koreanNamesByCode = new Map(Object.entries(koreanNames));
 
 export function languageName(code: string, locale = getLanguage()): string {
+  const koreanName = locale === 'ko' ? koreanNamesByCode.get(code) : undefined;
+  if (koreanName) return koreanName;
   const entry = byCode.get(code);
   if (!entry) return code;
   if (locale === 'ru') return entry.name;

@@ -1,3 +1,4 @@
+import ko from './ko.json';
 import ru from './ru.json';
 
 export type Message = keyof typeof ru;
@@ -7,6 +8,7 @@ type Catalog = Record<Message, string>;
 export const interfaceLanguages = {
   en: { name: 'English', messages: null },
   ru: { name: 'Русский', messages: ru },
+  ko: { name: '한국어', messages: ko },
 } satisfies Record<string, { name: string; messages: Catalog | null }>;
 
 export type InterfaceLanguage = keyof typeof interfaceLanguages;

@@ -4,9 +4,10 @@ const { deviceLanguage, parsePreference, getLanguage, updateLanguage, t, subscri
 const { languageName } = require('../src/languages/languages.ts');
 
 test('device preferences use the first supported language, including regional variants', () => {
-  assert.equal(deviceLanguage(['ko-KR', 'ru-RU', 'en-US']), 'ru');
+  assert.equal(deviceLanguage(['ja-JP', 'ko-KR', 'ru-RU', 'en-US']), 'ko');
+  assert.equal(deviceLanguage(['ja-JP', 'ru-RU', 'en-US']), 'ru');
   assert.equal(deviceLanguage(['en-GB', 'ru']), 'en');
-  assert.equal(deviceLanguage(['ko', 'ja']), 'en');
+  assert.equal(deviceLanguage(['ja', 'fr']), 'en');
   assert.equal(deviceLanguage([]), 'en');
   assert.equal(parsePreference('unsupported'), 'system');
   assert.equal(parsePreference(null), 'system');
@@ -18,11 +19,12 @@ test('manual selection overrides device changes until system mode is restored', 
   try {
     updateLanguage('system', 'ru');
     assert.equal(t('Settings'), 'Настройки');
-    updateLanguage(parsePreference('en'));
-    assert.equal(t('Settings'), 'Settings');
-    updateLanguage('en', 'en');
-    updateLanguage('en', 'ru');
-    assert.equal(getLanguage(), 'en');
+    updateLanguage(parsePreference('ko'));
+    assert.equal(t('Settings'), '설정');
+    updateLanguage('ko', 'en');
+    updateLanguage('ko', 'ru');
+    assert.equal(getLanguage(), 'ko');
+    assert.equal(t('{count} of {total} words recognized', { count: 2, total: 3 }), '단어 3개 중 2개 인식');
     updateLanguage('system');
     assert.equal(t('Examples found: {length}', { length: 3 }), 'Найдено примеров: 3');
     assert.equal(languageName('ko'), 'корейский');
@@ -34,10 +36,19 @@ test('manual selection overrides device changes until system mode is restored', 
   }
 });
 
+test('Korean language picker labels include writing system variants', () => {
+  assert.equal(languageName('en', 'ko'), '영어');
+  assert.equal(languageName('ko', 'ko'), '한국어');
+  assert.equal(languageName('zh-Hans', 'ko'), '중국어(간체)');
+  assert.equal(languageName('zh-Hant', 'ko'), '중국어(번체)');
+});
+
 test('all translations preserve the interpolation fields of their English messages', () => {
   const fields = (text) => Array.from(text.matchAll(/\{(\w+)\}/g), ([, name]) => name).sort();
   for (const { messages } of Object.values(interfaceLanguages)) {
-    for (const [source, translated] of Object.entries(messages ?? {})) {
+    if (!messages) continue;
+    assert.deepEqual(Object.keys(messages).sort(), Object.keys(interfaceLanguages.ru.messages).sort());
+    for (const [source, translated] of Object.entries(messages)) {
       assert.ok(translated.trim(), source);
       assert.deepEqual(fields(source), fields(translated), source);
     }

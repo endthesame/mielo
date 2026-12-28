@@ -56,13 +56,22 @@
         {
           "supportedLocales": [
             "en",
-            "ru"
+            "ru",
+            "ko"
           ]
         }
       ]
     ],
     "scheme": "mielo",
     "locales": {
+      "ko": {
+        "ios": {
+          "NSCameraUsageDescription": "Mielo에서 교재를 촬영하고 기기에서 단어를 인식할 수 있도록 카메라 접근을 허용해 주세요.",
+          "NSMicrophoneUsageDescription": "Mielo에서 음성 답변을 녹음할 수 있도록 마이크 접근을 허용해 주세요.",
+          "NSPhotoLibraryUsageDescription": "Mielo에서 단어 카드에 사용할 이미지를 선택할 수 있도록 사진 보관함 접근을 허용해 주세요.",
+          "NSSpeechRecognitionUsageDescription": "Mielo에서 기기로 음성 답변을 인식할 수 있도록 음성 인식을 허용해 주세요."
+        }
+      },
       "ru": {
         "ios": {
           "NSCameraUsageDescription": "Разрешите Mielo снимать страницы учебника, чтобы распознавать слова на устройстве.",

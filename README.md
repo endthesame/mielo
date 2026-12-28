@@ -11,7 +11,7 @@ Mielo is an iOS-first vocabulary app for building flashcard decks and practicing
 - **Fill in translations** with on-device machine translation powered by Apple’s Translation framework. On a physical iPhone running iOS 18 or later, translate a word while adding a card or fill empty fields in a photo draft individually or in bulk. Review and edit the results before saving. iOS manages language downloads, and supported pairs work offline once their language packs are installed.
 - **Find Korean examples** using exact matches in a downloadable SQLite corpus. An optional Kiwi pass finds dictionary forms. Supported translation languages for the corpus are English and Russian. [Sentence dataset](https://huggingface.co/datasets/endthesame/korean-learning-sentences) · [Kiwi native module](https://github.com/endthesame/kiwi-nlp-expo)
 
-The interface supports English and Russian. The default translation language for new decks follows the device and can be changed in Settings. Each deck has its own translation language.
+The interface supports English, Russian, and Korean. The default translation language for new decks follows the device and can be changed in Settings. Each deck has its own translation language.
 
 ## Text import format
 

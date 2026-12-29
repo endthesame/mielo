@@ -11,10 +11,12 @@ type Props = {
   onClose: () => void;
   busy?: boolean;
   dirty?: boolean;
+  closeLabel?: string;
+  waitForClose?: boolean;
   headerAction?: ReactElement;
 };
 
-export function Sheet({ title, children, onClose, busy, dirty, headerAction }: Props) {
+export function Sheet({ title, children, onClose, busy, dirty, closeLabel, waitForClose, headerAction }: Props) {
   const t = useTranslation();
   function requestClose() {
     if (busy) return;
@@ -25,10 +27,10 @@ export function Sheet({ title, children, onClose, busy, dirty, headerAction }: P
     ]);
   }
 
-  const cancel = <Button title={t("Cancel")} variant="text" disabled={busy} onPress={requestClose}
+  const cancel = <Button title={closeLabel ?? t("Cancel")} variant="text" disabled={busy} onPress={requestClose}
     style={headerAction ? undefined : styles.cancel} />;
   return <Modal animationType="slide" presentationStyle="pageSheet"
-    allowSwipeDismissal={!busy && !dirty} onRequestClose={requestClose}>
+    allowSwipeDismissal={!busy && !dirty && !waitForClose} onRequestClose={requestClose}>
     <SafeAreaProvider style={styles.sheet}>
       <SafeAreaView style={styles.sheet} accessibilityViewIsModal>
         <View style={[styles.header, headerAction && styles.editorHeader]}>

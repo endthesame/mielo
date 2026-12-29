@@ -1,4 +1,7 @@
-import { useRef, useState } from 'react';
+import type { DraftSession } from '../drafts/session';
+import { nextRowId } from '../drafts/draft';
+import { useAi } from '../../ai/connection';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
 import Papa from 'papaparse';
 import { AiBatchError } from '../../ai/providers';
@@ -23,18 +26,25 @@ type GenerationResult = {
 
 type Props = {
   pair: TranslationPair; deckName: string; existingWords: string[]; busy: boolean; message: string;
-  onDirty: () => void;
-  save: (rows: ImportRow[], duplicates: number, saved: () => void, finish?: (message: string) => void) => Promise<void>;
+  session: DraftSession;
+  onDraftChange: (dirty: boolean) => void;
+  save: (rows: ImportRow[], duplicates: number, saved: () => void, finish?: (message: string) => void, remaining?: DraftWord[]) => Promise<void>;
   onFinish: (message: string) => void;
 };
 
-export default function GeneratedImport({ pair, deckName, existingWords, busy, message, onDirty, save, onFinish }: Props) {
+export default function GeneratedImport({ pair, deckName, existingWords, busy, message, session, onDraftChange, save, onFinish }: Props) {
   const t = useTranslation();
   const operation = useOperation(JSON.stringify(pair));
   const [options, setOptions] = useState<Generation>({ topic: '', count: 20, level: 'any', selection: 'both', examples: false, hint: '' });
   const [custom, setCustom] = useState(false);
-  const [draft, setDraft] = useState<DraftWord[]>([]);
-  const [editing, setEditing] = useState(true);
+  const ai = useAi();
+  const restored = session.initial?.source === 'generated' ? session.initial.rows : undefined;
+  const [draft, setDraft] = useState<DraftWord[]>(restored ?? []);
+  const [editing, setEditing] = useState(!restored);
+  useLayoutEffect(() => {
+    session.change({ source: 'generated', rows: draft });
+    if (draft.length) onDraftChange(false);
+  }, [draft, session, onDraftChange]);
   const [retrySize, setRetrySize] = useState<number>();
   const [result, setResult] = useState<GenerationResult>();
   // A replacement may return only duplicates. Keep the previous draft until a new card arrives.
@@ -44,9 +54,9 @@ export default function GeneratedImport({ pair, deckName, existingWords, busy, m
   const [completed, setCompleted] = useState(0);
   const [copied, setCopied] = useState('');
 
-  const nextId = useRef(0);
+  const nextId = useRef(useMemo(() => nextRowId(restored ?? []), [restored]));
   function change(patch: Partial<Generation>) {
-    onDirty();
+    onDraftChange(true);
     operation.setError(undefined);
     setRetrySize(undefined);
     setPending(undefined);
@@ -181,15 +191,15 @@ export default function GeneratedImport({ pair, deckName, existingWords, busy, m
     {!operation.busy && !!draft.length && <Button title={t('Check entries')} variant="text" onPress={() => showEditor(false)} />}
   </ScrollView>;
 
-  return <TranslationDraft generated draft={draft} existingWords={existingWords} pair={pair} deckName={deckName}
-    busy={busy} message={message} onChange={value => { setCopied(''); setDraft(value); }} onMore={() => showEditor(true)}
+  return <TranslationDraft generated onBlur={session.checkpoint} draft={draft} existingWords={existingWords} pair={pair} deckName={deckName}
+    busy={busy} message={message} onChange={value => { setCopied(''); setDraft(value); }} onMore={ai ? () => showEditor(true) : undefined}
     sources={<View style={ui.group}>
-      <Text style={ui.note}>{plan.topic}</Text>
+      {!!plan.topic && <Text style={ui.note}>{plan.topic}</Text>}
       {plan.examples && <Text style={ui.note}>{t('Only unique words are kept. Missing examples can be added later.')}</Text>}
       {duplicateNote}
-      {amount > 0 && send}
+      {result && amount > 0 && send}
       <Button title={t('Copy TSV')} variant="text" disabled={busy} onPress={() => void copy()} />
       {!!copied && <Text style={ui.note}>{copied}</Text>}
     </View>}
-    onSave={({ ready, remaining }) => save(ready, 0, () => setDraft(remaining), remaining.length ? undefined : onFinish)} />;
+    onSave={({ ready, remaining }) => save(ready, 0, () => setDraft(remaining), remaining.length ? undefined : onFinish, remaining)} />;
 }

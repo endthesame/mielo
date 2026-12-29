@@ -1,3 +1,5 @@
+import { useCardDraft } from './drafts/use-card-draft';
+import type { ManualRow } from './drafts/draft';
 import RoundControls from '../review/RoundControls';
 import { useStudyLoad } from '../review/use-study-load';
 import { readBudget } from '../review/review-repository';
@@ -36,6 +38,7 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
   const [editor, setEditor] = useState<VocabularyItem | 'new' | null>(null);
   const [examplesFor, setExamplesFor] = useState<string | null>(null);
   const ai = useAi();
+  const cards = useCardDraft(deck, repository);
   const [generate, setGenerate] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
@@ -74,13 +77,28 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
     if (importOpen && !importBusy) closeImport();
   });
 
+  function resumeDraft() {
+    Keyboard.dismiss();
+    setError(null);
+    void cards.resume(source => {
+      if (source === 'manual') setEditor('new');
+      else {
+        setGenerate(source === 'generated');
+        setImportNotice('');
+        setImportOpen(true);
+      }
+    });
+  }
+
   function addWord() {
+    cards.begin();
     Keyboard.dismiss();
     setError(null);
     setEditor('new');
   }
 
   function openImport(generated = false) {
+    cards.begin();
     setGenerate(generated);
     Keyboard.dismiss();
     setImportNotice("");
@@ -89,10 +107,14 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
 
   function closeImport() {
     if (importBusy) return;
-    if (!importDraft) { setImportOpen(false); return; }
+    const close = () => cards.close(() => {
+      setImportDraft(false);
+      setImportOpen(false);
+    });
+    if (!importDraft) return void close();
     Alert.alert(t("Close import?"), t("Unsaved import data will be lost."), [
       { text: t("Continue importing"), style: 'cancel' },
-      { text: t("Close"), style: 'destructive', onPress: () => { setImportDraft(false); setImportOpen(false); } },
+      { text: t("Close"), style: 'destructive', onPress: close },
     ]);
   }
 
@@ -109,14 +131,17 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
     return () => { active = false; };
   }, [deck.id, loadAttempt, repository]);
 
-  async function saveWords(inputs: UpdateVocabularyItem[]) {
+  async function saveWords(inputs: UpdateVocabularyItem[], remaining: ManualRow[]) {
     if (!editor || savingRef.current || loading || loadError) return;
     savingRef.current = true;
     setSaving(true);
     setError(null);
     try {
       if (editor === 'new') {
-        const added = await repository.createMany(deck.id, inputs);
+        if (!cards.session) throw new Error('Missing draft session');
+        const added = await cards.session.commit({ source: 'manual', rows: remaining },
+          rest => repository.createMany(deck.id, inputs, rest));
+        cards.finish();
         setItems(current => [...current, ...added]);
       } else {
         const item = await repository.update(editor.id, inputs[0]);
@@ -180,12 +205,14 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
         {items.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel={t("Search words")}
           style={({ pressed }) => [styles.search, pressed && styles.pressed]}
           onPress={() => { setWordsOpen(true); setSearchPending(true); scrollToWords(); }}><LibraryIcon name="magnifyingglass" size={19} /></Pressable>}
-        <LibraryMenu label={t("Add")} icon="plus" disabled={saving}
+        <LibraryMenu label={t("Add")} icon="plus" disabled={saving || cards.busy}
         actions={[
+          ...(cards.count ? [{ label: t('Continue draft ({count})', { count: cards.count }), run: resumeDraft }] : []),
           { label: t("Add word"), run: addWord },
           { label: t("Import words"), run: () => openImport() },
           ...(ai ? [{ label: t('Create from prompt'), run: () => openImport(true) }] : []),
           ...(onFindExamples && items.length ? [{ label: t("Find examples"), run: onFindExamples }] : []),
+          ...(cards.count ? [{ label: t('Delete draft'), run: cards.discard, destructive: true }] : []),
         ]} /></View>,
     }} />
     <View style={{ flex: 1, display: importOpen ? 'none' : 'flex' }}>
@@ -221,9 +248,9 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
         <EmptyCollection title={t("No words yet")} hint={t(ai ? 'Tap + to add words or create a set from a prompt.' : "Tap + to add a word or import a list.")} />}
       {showWords && <>
       {items.length > 0 && <View style={styles.deckActions}>
-        <Button title={t("Add word")} variant="secondary" onPress={addWord} disabled={loading || saving || loadError} />
+        <Button title={t("Add word")} variant="secondary" onPress={addWord} disabled={loading || saving || cards.busy || loadError} />
         <View style={styles.wordTools}>
-          <Button title={t("Import words")} variant="text" onPress={() => openImport()} disabled={loading || saving || loadError} style={styles.toolButton} />
+          <Button title={t("Import words")} variant="text" onPress={() => openImport()} disabled={loading || saving || cards.busy || loadError} style={styles.toolButton} />
           {onFindExamples && <Button title={t("Find examples")} variant="text" onPress={onFindExamples} disabled={saving} style={styles.toolButton} />}
         </View>
       </View>}
@@ -255,10 +282,16 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
       )} />
     </View>
     {editor && <WordEditor deck={deck} original={editor === 'new' ? undefined : editor}
-      saving={saving} error={error} onSave={saveWords} onClose={() => { setEditor(null); setError(null); }} />}
-    {importOpen && <ImportWords generated={generate} deckId={deck.id} deckName={deck.name} targetLanguage={deck.targetLanguage}
+      session={cards.session} saving={saving || cards.busy} error={error} onSave={saveWords}
+      onClose={() => {
+        if (editor === 'new') void cards.close(() => setEditor(null));
+        else setEditor(null);
+        setError(null);
+      }} />}
+    {importOpen && cards.session && <ImportWords session={cards.session} generated={generate} deckId={deck.id} deckName={deck.name} targetLanguage={deck.targetLanguage}
       translationLanguage={deck.translationLanguage} existingWords={items.map((item) => item.text)} repository={repository}
       onComplete={async () => { setItems(await repository.listByDeck(deck.id)); setWordsOpen(true); }} onFinish={message => {
+        cards.finish();
         setImportBusy(false);
         setImportDraft(false);
         setImportOpen(false);

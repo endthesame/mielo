@@ -1,7 +1,9 @@
+import type { DraftSession } from '../drafts/session';
+import { nextRowId } from '../drafts/draft';
 import { useAi } from '../../ai/connection';
 import type { Message } from '../../i18n/messages';
 import { useTranslation } from '../../i18n/use-translation';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { File } from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
@@ -21,6 +23,7 @@ import CandidateSheet from './photo/CandidateSheet';
 import { preparePhotoReview, type PhotoReview } from './photo/candidates';
 
 type Props = {
+  session: DraftSession;
   generated?: boolean;
   targetLanguage: string;
   translationLanguage: string;
@@ -41,18 +44,22 @@ const delimiters: { value: ImportDelimiter; label: Message }[] = [
   { value: '\t', label: "Tab" },
 ];
 
-export default function ImportWords({ generated, targetLanguage, translationLanguage, deckId, deckName, existingWords, repository, onComplete, onClose, onBusyChange, onDraftChange, onFinish }: Props) {
+export default function ImportWords({ session, generated, targetLanguage, translationLanguage, deckId, deckName, existingWords, repository, onComplete, onClose, onBusyChange, onDraftChange, onFinish }: Props) {
   const t = useTranslation();
   const ai = useAi();
   const [localPhoto, setPhotoAvailable] = useState(false);
   const photoAvailable = localPhoto || (process.env.EXPO_OS === 'ios' && ai?.images);
   const [review, setReview] = useState<PhotoReview>();
   const [reviewOpen, setReviewOpen] = useState(false);
-  const [draft, setDraft] = useState<DraftWord[]>([]);
-  const nextDraftId = useRef(0);
+  const restored = session.initial?.source === 'photo' ? session.initial.rows : undefined;
+  const [draft, setDraft] = useState<DraftWord[]>(restored ?? []);
+  const nextDraftId = useRef(useMemo(() => nextRowId(restored ?? []), [restored]));
+  useLayoutEffect(() => {
+    if (!generated) session.change({ source: 'photo', rows: draft });
+  }, [draft, generated, session]);
   const [addingPhoto, setAddingPhoto] = useState(false);
   const [photoMessage, setPhotoMessage] = useState('');
-  const [source, setSource] = useState<'text' | 'photo' | 'generated'>(generated ? 'generated' : 'text');
+  const [source, setSource] = useState<'text' | 'photo' | 'generated'>(generated ? 'generated' : restored ? 'photo' : 'text');
   const fromPhoto = source === 'photo';
   useEffect(() => {
     if (process.env.EXPO_OS !== 'ios' || !koreanOCR || !['ko', 'kor'].includes(targetLanguage)) return;
@@ -68,11 +75,14 @@ export default function ImportWords({ generated, targetLanguage, translationLang
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => { onBusyChange(busy); }, [busy, onBusyChange]);
-  const hasDraft = text.length > 0 || !!review || draft.length > 0;
+  const hasDraft = text.length > 0 || !!review;
   useEffect(() => { onDraftChange(hasDraft); }, [hasDraft, onDraftChange]);
   const locked = useRef(false);
 
+  const previousPair = useRef({ targetLanguage, translationLanguage });
   useLayoutEffect(() => {
+    if (previousPair.current.targetLanguage === targetLanguage && previousPair.current.translationLanguage === translationLanguage) return;
+    previousPair.current = { targetLanguage, translationLanguage };
     setDraft(current => current.some(row => row.translatedBy)
       ? current.map(row => row.translatedBy ? editDraftWord(row, { translation: '' }) : row)
       : current);
@@ -134,7 +144,7 @@ export default function ImportWords({ generated, targetLanguage, translationLang
     }
   }
 
-  async function save(rows: ImportRow[], duplicates: number, onSaved: () => void, onRefreshed?: (message: string) => void) {
+  async function save(rows: ImportRow[], duplicates: number, onSaved: () => void, onRefreshed?: (message: string) => void, remaining?: DraftWord[]) {
     if (locked.current || !rows.length) return;
     locked.current = true;
     Keyboard.dismiss();
@@ -142,7 +152,11 @@ export default function ImportWords({ generated, targetLanguage, translationLang
     const notify = fromPhoto ? setPhotoMessage : setMessage;
     notify('');
     try {
-      const result = await repository.importBatch(deckId, rows, { source: targetLanguage, target: translationLanguage });
+      const pair = { source: targetLanguage, target: translationLanguage };
+      const result = remaining === undefined
+        ? await repository.importBatch(deckId, rows, pair)
+        : await session.commit({ source: generated ? 'generated' : 'photo', rows: remaining },
+          rest => repository.importBatch(deckId, rows, pair, rest));
       onSaved();
       const summary = t("Added: {added}. Duplicates skipped: {skipped}.", {
         added: result.added, skipped: duplicates + result.skipped,
@@ -170,9 +184,9 @@ export default function ImportWords({ generated, targetLanguage, translationLang
     }, !draft.length && !review ? onFinish : undefined);
   }
 
-  if (source === 'generated') return <GeneratedImport key={JSON.stringify([targetLanguage, translationLanguage])}
+  if (source === 'generated') return <GeneratedImport session={session} key={JSON.stringify([targetLanguage, translationLanguage])}
     pair={{ source: targetLanguage, target: translationLanguage }} deckName={deckName} existingWords={existingWords}
-    busy={busy} message={message} onDirty={() => onDraftChange(true)} save={save} onFinish={onFinish} />;
+    busy={busy} message={message} onDraftChange={onDraftChange} save={save} onFinish={onFinish} />;
 
   const scrollProps = {
     contentInsetAdjustmentBehavior: 'automatic', automaticallyAdjustKeyboardInsets: true,
@@ -189,17 +203,15 @@ export default function ImportWords({ generated, targetLanguage, translationLang
   </View>;
 
   if (fromPhoto && draft.length > 0 && !addingPhoto) {
-    return <TranslationDraft draft={draft} existingWords={existingWords} deckName={deckName} sources={sources}
+    return <TranslationDraft draft={draft} onBlur={session.checkpoint} existingWords={existingWords} deckName={deckName} sources={sources}
       pair={{ source: targetLanguage, target: translationLanguage }}
       busy={busy} message={photoMessage} onChange={words => {
         setDraft(words);
         setPhotoMessage('');
       }}
-      onMore={() => { setPhotoMessage(''); setAddingPhoto(true); }}
-      onSave={({ ready, remaining }) => save(ready, 0, () => {
-        const remainingIds = new Set(remaining.map(row => row.id));
-        setDraft(current => current.filter(row => remainingIds.has(row.id)));
-      }, !remaining.length && !text && !review ? onFinish : undefined)} />;
+      onMore={photoAvailable ? () => { setPhotoMessage(''); setAddingPhoto(true); } : undefined}
+      onSave={({ ready, remaining }) => save(ready, 0, () => setDraft(remaining),
+        !remaining.length && !text && !review ? onFinish : undefined, remaining)} />;
   }
 
   if (fromPhoto) return <>

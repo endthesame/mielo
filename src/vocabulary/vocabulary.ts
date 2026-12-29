@@ -1,3 +1,4 @@
+import type { CardDraft } from './drafts/draft';
 import type { ImportRow } from './import/import-row';
 
 export type VocabularyItem = {
@@ -20,10 +21,13 @@ export type NewVocabularyItem = Pick<VocabularyItem, 'deckId' | 'text' | 'transl
 export type UpdateVocabularyItem = Omit<NewVocabularyItem, 'deckId'>;
 
 export interface VocabularyRepository {
+  draftCount(deckId: string): Promise<number>;
+  readDraft(deckId: string): Promise<CardDraft | null>;
+  writeDraft(deckId: string, draft: CardDraft | null): Promise<void>;
   listByDeck(deckId: string): Promise<VocabularyItem[]>;
   // The word, card, and initial review state are saved together.
-  createMany(deckId: string, inputs: UpdateVocabularyItem[]): Promise<VocabularyItem[]>;
+  createMany(deckId: string, inputs: UpdateVocabularyItem[], remaining: CardDraft | null): Promise<VocabularyItem[]>;
   update(id: string, input: UpdateVocabularyItem): Promise<VocabularyItem>;
   remove(id: string): Promise<void>;
-  importBatch(deckId: string, rows: ImportRow[], pair?: { source: string; target: string }): Promise<{ added: number; skipped: number }>;
+  importBatch(deckId: string, rows: ImportRow[], pair?: { source: string; target: string }, remaining?: CardDraft | null): Promise<{ added: number; skipped: number }>;
 }

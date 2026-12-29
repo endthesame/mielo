@@ -1,3 +1,4 @@
+import { draftCount, readDraft, writeDraft } from './vocabulary-drafts';
 import { t } from '../i18n/messages';
 import { randomUUID } from 'expo-crypto';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
@@ -21,15 +22,23 @@ export async function listWordsByDecks(deckIds: readonly string[]): Promise<Voca
 }
 
 export const vocabularyRepository: VocabularyRepository = {
-  async importBatch(deckId, rows, pair) {
+  draftCount: async id => draftCount(await getDatabase(), id),
+  readDraft: async id => readDraft(await getDatabase(), id),
+  writeDraft: async (id, draft) => writeDraft(await getDatabase(), id, draft),
+
+  async importBatch(deckId, rows, pair, remaining) {
     const db = await getDatabase();
     let result = { added: 0, skipped: 0 };
-    await db.withExclusiveTransactionAsync(async (tx) => { result = await insertImportBatch(tx, deckId, rows, randomUUID, new Date(), pair); });
+    await db.withExclusiveTransactionAsync(async (tx) => {
+      result = await insertImportBatch(tx, deckId, rows, randomUUID, new Date(), pair);
+      // File imports leave the card draft untouched.
+      if (remaining !== undefined) await writeDraft(tx, deckId, remaining);
+    });
     return result;
   },
   listByDeck: (deckId) => listWordsByDecks([deckId]),
 
-  async createMany(deckId, inputs) {
+  async createMany(deckId, inputs, remaining) {
     if (!inputs.length) return [];
     const now = new Date();
     // Keep entry order when the deck is reopened and sorted by creation time.
@@ -64,6 +73,7 @@ export const vocabularyRepository: VocabularyRepository = {
           cardId, state.version, state.json, state.dueAt,
         );
       }
+      await writeDraft(tx, deckId, remaining);
     });
     return items;
   },

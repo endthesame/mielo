@@ -2,7 +2,7 @@ import { t } from '../i18n/messages';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import { Directory, File, Paths } from 'expo-file-system';
 
-const DATABASE_VERSION = 12;
+const DATABASE_VERSION = 13;
 
 async function migrate(db: SQLiteDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = ON');
@@ -175,6 +175,21 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
       await transaction.execAsync(`
         CREATE INDEX review_logs_time_idx ON review_logs(reviewed_at);
         PRAGMA user_version = 12;
+      `);
+    }
+    if (version < 13) {
+      await transaction.execAsync(`
+        CREATE TABLE vocabulary_drafts (
+          deck_id TEXT PRIMARY KEY NOT NULL REFERENCES decks(id) ON DELETE CASCADE,
+          version INTEGER NOT NULL,
+          item_count INTEGER NOT NULL,
+          payload TEXT NOT NULL
+        );
+        CREATE TRIGGER clear_deleted_deck_draft AFTER UPDATE OF deleted_at ON decks
+        WHEN NEW.deleted_at IS NOT NULL BEGIN
+          DELETE FROM vocabulary_drafts WHERE deck_id = NEW.id;
+        END;
+        PRAGMA user_version = 13;
       `);
     }
   });

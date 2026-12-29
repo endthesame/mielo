@@ -174,3 +174,40 @@ test('photo import preserves drafts across pages, partial saves and transaction 
     db.close();
   }
 });
+
+test('card drafts survive partial import and rollback, and follow deck deletion', async () => {
+  const { readDraft, writeDraft, draftCount } = require('../src/database/vocabulary-drafts.ts');
+  const { prepareDraft } = require('../src/vocabulary/import/photo/draft.ts');
+  const db = makeDb();
+  const tx = { ...adapter(db), runAsync: async (sql, ...args) => db.prepare(sql).run(...args) };
+  const pair = { source: 'ko', target: 'ru' };
+  const rows = Array.from({ length: 12 }, (_, id) => ({
+    id, text: '단어' + id, translation: 'слово' + id, selected: id < 7,
+    example: { text: '문장', translation: 'пример' }, needsReview: id === 10,
+  }));
+  const draft = { source: 'generated', rows, pair };
+  try {
+    await writeDraft(tx, 'd', { ...draft, source: 'photo', rows: rows.slice(0, 3) });
+    await writeDraft(tx, 'd', draft);
+    assert.equal(await draftCount(tx, 'd'), 12);
+    assert.equal(await draftCount(tx, 'other'), 0);
+    const { ready, remaining } = prepareDraft(rows, new Set(), 'ko');
+    assert.equal(ready.length, 7);
+    db.exec('BEGIN');
+    await insertImportBatch(tx, 'd', ready, ids(), now, pair);
+    await writeDraft(tx, 'd', { ...draft, rows: remaining });
+    db.exec('ROLLBACK');
+    assert.deepEqual(await readDraft(tx, 'd'), draft);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM learning_cards').get().n, 0);
+    db.exec('BEGIN');
+    await insertImportBatch(tx, 'd', ready, ids(), now, pair);
+    await writeDraft(tx, 'd', { ...draft, rows: remaining });
+    db.exec('COMMIT');
+    assert.equal(await draftCount(tx, 'd'), 5);
+    assert.deepEqual((await readDraft(tx, 'd')).rows, rows.slice(7));
+    assert.equal(db.prepare('SELECT count(*) AS n FROM learning_cards').get().n, 7);
+    db.exec("UPDATE decks SET deleted_at='now' WHERE id='d'");
+    assert.equal(await readDraft(tx, 'd'), null);
+    await assert.rejects(writeDraft(tx, 'd', draft));
+  } finally { db.close(); }
+});

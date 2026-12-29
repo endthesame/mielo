@@ -29,11 +29,12 @@ type Props = {
   busy: boolean;
   message: string;
   onChange: Dispatch<SetStateAction<DraftWord[]>>;
-  onMore: () => void;
+  onMore?: () => void;
+  onBlur: () => void;
   onSave: (batch: ReturnType<typeof prepareDraft>) => void;
 };
 
-export default function TranslationDraft({ generated, draft, existingWords, sources, deckName, pair, busy, message, onChange, onMore, onSave }: Props) {
+export default function TranslationDraft({ generated, draft, existingWords, sources, deckName, pair, busy, message, onChange, onMore, onBlur, onSave }: Props) {
   const t = useTranslation();
   const locale = useInterfaceLanguage();
   const existing = useMemo(() => new Set(existingWords.map(importWordKey)), [existingWords]);
@@ -74,7 +75,7 @@ export default function TranslationDraft({ generated, draft, existingWords, sour
           {!generated && <Text style={layout.hint}>{t("Check the words and enter their translations.")}</Text>}
           <View style={styles.deckRow}>
             <Text style={styles.deckName}>{t("{deck} · Cards: {count}", { deck: deckName, count: draft.length })}</Text>
-            <Button variant="text" title={t(generated ? 'Edit prompt' : "Add another photo")} onPress={onMore} disabled={busy || draft.length >= MAX_IMPORT_ROWS} />
+            {onMore && <Button variant="text" title={t(generated ? 'Edit prompt' : "Add another photo")} onPress={onMore} disabled={busy || draft.length >= MAX_IMPORT_ROWS} />}
           </View>
           {(available || progress || translator.availability === 'unsupported') && <Text style={styles.direction}>
             {translationLanguageName(pair.source, locale)} → {target}
@@ -118,7 +119,7 @@ export default function TranslationDraft({ generated, draft, existingWords, sour
             </View>
             <View style={styles.field}>
               <Text style={styles.label}>{t("Word or phrase")}</Text>
-              <TextInput value={item.text} editable={!busy} multiline scrollEnabled={false} autoCorrect={false}
+              <TextInput onBlur={onBlur} value={item.text} editable={!busy} multiline scrollEnabled={false} autoCorrect={false}
                 accessibilityLabel={t("Word or phrase, card {value}", { value: number })}
                 style={[styles.input, styles.word]}
                 onChangeText={text => update(item.id, { text })} />
@@ -126,7 +127,7 @@ export default function TranslationDraft({ generated, draft, existingWords, sour
             </View>
             <View style={styles.field}>
               <Text style={styles.label}>{t("Translation")}</Text>
-              <TranslationField value={item.translation} editable={!busy} multiline scrollEnabled={false}
+              <TranslationField onBlur={onBlur} value={item.translation} editable={!busy} multiline scrollEnabled={false}
                 accessibilityLabel={t("Translation for {word}", { word: item.text })}
                 placeholder={t("Enter translation")} placeholderTextColor={colors.muted} style={styles.input}
                 onChangeText={translation => update(item.id, { translation })}
@@ -138,7 +139,7 @@ export default function TranslationDraft({ generated, draft, existingWords, sour
                   run: () => ai.choose([item], translator.available ? () => void translator.start([item], target, item.id) : undefined),
                 } : undefined} />
             </View>
-            {item.example && <ExampleFields row={item} busy={busy} change={patch =>
+            {item.example && <ExampleFields onBlur={onBlur} row={item} busy={busy} change={patch =>
               onChange(current => current.map(row => row.id === item.id ? { ...row, ...patch } : row))} />}
           </View>;
         }} />
@@ -158,7 +159,7 @@ export default function TranslationDraft({ generated, draft, existingWords, sour
   </SafeAreaView>;
 }
 
-function ExampleFields({ row, busy, change }: { row: DraftWord; busy: boolean; change: (patch: Partial<DraftWord>) => void }) {
+function ExampleFields({ row, busy, change, onBlur }: { onBlur: () => void; row: DraftWord; busy: boolean; change: (patch: Partial<DraftWord>) => void }) {
   const t = useTranslation();
   const [open, setOpen] = useState(false);
   const example = row.example;
@@ -167,9 +168,9 @@ function ExampleFields({ row, busy, change }: { row: DraftWord; busy: boolean; c
     <Button title={open ? t('Example') : example.text || t('Example')} expanded={open} variant="text"
       align="start" onPress={() => setOpen(!open)} />
     {open && <>
-      <TextInput style={styles.input} multiline editable={!busy} accessibilityLabel={t('Example sentence')}
+      <TextInput onBlur={onBlur} style={styles.input} multiline editable={!busy} accessibilityLabel={t('Example sentence')}
         value={example.text} onChangeText={text => change({ example: { ...example, text } })} />
-      <TextInput style={styles.input} multiline editable={!busy} accessibilityLabel={t('Example translation')}
+      <TextInput onBlur={onBlur} style={styles.input} multiline editable={!busy} accessibilityLabel={t('Example translation')}
         value={example.translation} onChangeText={translation => change({ example: { ...example, translation } })} />
       <Button title={t('Remove example')} variant="destructive" disabled={busy} onPress={() => change({ example: undefined })} />
     </>}

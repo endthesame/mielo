@@ -12,7 +12,7 @@ export type SpeechResult = {
 };
 
 // Updates replace the previous hypothesis for the same segment.
-// Engines providing confirmedText defer grading until finish. The preview may be revised.
+// When present, only confirmedText is eligible for grading. The preview may be revised.
 export type LiveTranscript = { text: string; segment: number; confirmedText?: string };
 
 export interface LiveSpeechSession {

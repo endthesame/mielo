@@ -1,8 +1,7 @@
 import { getTinyASR, renderWords } from 'tinyasr-expo';
 import { t } from '../../i18n/messages';
 import type { SpeechEngine, SpeechRequest } from '../speech-engine';
-import { speechLanguage } from '../speech-language';
-import { packFor, vad, type Pack } from './models';
+import { packFor, recognitionCode, vad, type Pack } from './models';
 import { clearStaging, installPack, packInfo, removePack, verifiedPaths } from './storage';
 import { createTinyStream } from './live';
 
@@ -57,10 +56,14 @@ export function deleteTinyPack(pack: Pack) {
   });
 }
 
+function selectPack(language: string) {
+  return packFor(language, pack => packInfo(pack).ready, loaded);
+}
+
 async function load({ language, signal }: SpeechRequest, status: (text: string) => void) {
   requireIdle();
-  const pack = packFor(language);
-  const code = speechLanguage(language);
+  const pack = selectPack(language);
+  const code = recognitionCode(language);
   if (!native || !pack || signal?.aborted) throw new Error(t('The current model doesn’t support this language.'));
   if (pack !== loaded) {
     status(t('Checking model…'));
@@ -70,7 +73,7 @@ async function load({ language, signal }: SpeechRequest, status: (text: string) 
     status(t('Loading model into memory…'));
     try {
       const languages = await native.load(paths.model, paths.vad);
-      if (!pack.languages.every(lang => languages.includes(lang))) throw new Error('Unexpected languages');
+      if (!languages.includes(code) || !pack.languages.every(lang => languages.includes(recognitionCode(lang)))) throw new Error('Unexpected languages');
       loaded = pack;
     } catch {
       await native.unload();
@@ -84,7 +87,7 @@ export const tinyEngine: SpeechEngine = {
   releaseIdleModel: releaseTinyModel,
   async checkAvailability(language) {
     if (!native) return 'unavailable';
-    const pack = packFor(language);
+    const pack = selectPack(language);
     if (!pack) return 'unsupported';
     if (!pack.model || !vad) return 'unavailable';
     if (loaded === pack) return 'ready';

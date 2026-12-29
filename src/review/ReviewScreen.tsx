@@ -45,14 +45,6 @@ export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, ti
   const router = useRouter();
   const focused = useIsFocused();
   const [speechSettings, setSpeechSettings] = useState(defaultSpeechSettings);
-  useEffect(() => {
-    const release = speechEngines[speechSettings.engine].releaseIdleModel;
-    if (!focused || !release) return;
-    const clear = () => { void release().catch(console.warn); };
-    const warning = AppState.addEventListener('memoryWarning', clear);
-    const background = AppState.addEventListener('change', state => { if (state === 'background') clear(); });
-    return () => { warning.remove(); background.remove(); clear(); };
-  }, [focused, speechSettings.engine]);
   const [spoken, setSpoken] = useState<{ grade: SpeechGrade; audio: ArrayBuffer } | null>(null);
   const [confirmed, setConfirmed] = useState<readonly number[]>([]);
   const [voiceActive, setVoiceActive] = useState(false);
@@ -115,6 +107,15 @@ export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, ti
     return () => { active = false; };
   }, [session, position]);
   const card = session?.cards[position];
+  const roundActive = focused && !!card;
+  useEffect(() => {
+    const release = speechEngines[speechSettings.engine].releaseIdleModel;
+    if (!roundActive || !release) return;
+    const clear = () => { void release().catch(console.warn); };
+    const warning = AppState.addEventListener('memoryWarning', clear);
+    const background = AppState.addEventListener('change', state => { if (state === 'background') clear(); });
+    return () => { warning.remove(); background.remove(); clear(); };
+  }, [roundActive, speechSettings.engine]);
   const parts = useMemo(() => card ? speechParts(card.text, speechLanguage(card.targetLanguage)) : [],
     [card?.text, card?.targetLanguage]);
   const isPractice = mode === 'practice';

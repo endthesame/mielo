@@ -26,17 +26,20 @@ export class SpokenAnswerAttempt {
   }
 
   observe(update: LiveTranscript): { confirmed: number[]; grade: SpeechGrade | null } {
-    if (update.confirmedText !== undefined) {
-      // Replacements can retract committed spans. Grade only the final transcript.
-      const confirmed = this.phrase ? heardPartIndexes(this.parts, update.confirmedText, this.language) : [];
+    const text = update.confirmedText ?? update.text;
+    // TinyASR supplies a complete snapshot. A replacement can retract previous words.
+    let confirmed: number[] = [];
+    if (this.phrase) {
+      confirmed = update.confirmedText === undefined
+        ? this.phrase.observe(update)
+        : heardPartIndexes(this.parts, text, this.language);
       this.confirmedProgress = confirmed.length > 0;
-      return { confirmed, grade: null };
+      if (confirmed.length === this.parts.length) {
+        const transcript = update.confirmedText ?? this.phrase.transcript;
+        return { confirmed, grade: gradeSpeech([transcript], this.targets, this.language, { allWordsRecognized: true }) };
+      }
     }
-    const confirmed = this.phrase?.observe(update) ?? [];
-    if (this.phrase && confirmed.length === this.parts.length) {
-      return { confirmed, grade: gradeSpeech([this.phrase.transcript], this.targets, this.language, { allWordsRecognized: true }) };
-    }
-    return { confirmed, grade: this.matchesExactly(update.text) ? gradeSpeech([update.text], this.targets, this.language) : null };
+    return { confirmed, grade: this.matchesExactly(text) ? gradeSpeech([text], this.targets, this.language) : null };
   }
 
   finish(candidates: readonly string[]): SpeechGrade | null {

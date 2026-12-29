@@ -11,6 +11,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { tinyLanguages } from './speech/tinyasr/models';
 import { tinyAvailable } from './speech/tinyasr/engine';
 import { missingModelMessage, speechEngines } from './speech';
 import { defaultSpeechSettings } from './speech/speech-settings';
@@ -193,7 +194,7 @@ export default function SpeechScreen() {
       <Host matchContents={{ vertical: true }} style={styles.control} colorScheme="light">
         <Picker selectedValue={language} enabled={!isBusy && !isRecording} accessibilityLabel={t("Language")}
           onValueChange={(value) => { if (typeof value === 'string') setLanguage(value); }}>
-          {['ko', 'en', 'ru', 'uk', 'ja'].map((code) => <Picker.Item key={code} value={code} label={languageName(code)} />)}
+          {tinyLanguages.map((code) => <Picker.Item key={code} value={code} label={languageName(code)} />)}
         </Picker>
       </Host>
       <Text style={styles.control}>{t("Expected answer")}</Text>

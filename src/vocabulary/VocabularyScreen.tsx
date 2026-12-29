@@ -289,7 +289,7 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
         setError(null);
       }} />}
     {importOpen && cards.session && <ImportWords session={cards.session} generated={generate} deckId={deck.id} deckName={deck.name} targetLanguage={deck.targetLanguage}
-      translationLanguage={deck.translationLanguage} existingWords={items.map((item) => item.text)} repository={repository}
+      translationLanguage={deck.translationLanguage} existingWords={items} repository={repository}
       onComplete={async () => { setItems(await repository.listByDeck(deck.id)); setWordsOpen(true); }} onFinish={message => {
         cards.finish();
         setImportBusy(false);

@@ -4,28 +4,20 @@ import { useAi } from '../../ai/connection';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
 import Papa from 'papaparse';
-import { AiBatchError } from '../../ai/providers';
 import { request } from '../../ai/client';
 import { Customize, LevelPicker, SelectionPicker, Send, Toggle, ui, useOperation } from '../../ai/controls';
-import { MAX_GENERATED_CARDS, parseVocabulary, recentSuggestions, vocabularyBatchSize, vocabularyTask, type Generation } from '../../ai/generate';
+import { MAX_GENERATED_CARDS, generateVocabulary, vocabularyBatchSize, type GenerationResult, type Generation } from '../../ai/generate';
 import Button from '../../components/Button';
 import SelectField from '../../components/SelectField';
 import { useTranslation } from '../../i18n/use-translation';
 import { colors } from '../../theme';
 import type { TranslationPair } from '../../translation/engine';
-import { importWordKey, type ImportRow } from './import-row';
+import { ImportIndex, type WordPair, type ImportRow } from './import-row';
 import { prepareDraft, type DraftWord } from './photo/draft';
 import TranslationDraft from './photo/TranslationDraft';
 
-type GenerationResult = {
-  plan: Generation;
-  terms: string[];
-  missing: number;
-  duplicates: number;
-};
-
 type Props = {
-  pair: TranslationPair; deckName: string; existingWords: string[]; busy: boolean; message: string;
+  pair: TranslationPair; deckName: string; existingWords: WordPair[]; busy: boolean; message: string;
   session: DraftSession;
   onDraftChange: (dirty: boolean) => void;
   save: (rows: ImportRow[], duplicates: number, saved: () => void, finish?: (message: string) => void, remaining?: DraftWord[]) => Promise<void>;
@@ -70,59 +62,35 @@ export default function GeneratedImport({ pair, deckName, existingWords, busy, m
   const valid = Number.isInteger(amount) && amount >= 1 && amount <= MAX_GENERATED_CARDS;
   function generate() {
     void operation.run(async (profile, signal) => {
-      let remaining = amount;
       let replace = composing;
-      let terms = currentResult?.terms ?? [];
-      let duplicates = 0;
-      const seen = new Set(existingWords.map(importWordKey));
-      if (!replace) {
-        for (const row of draft) seen.add(importWordKey(row.text));
-      }
-      for (const text of terms) seen.add(importWordKey(text));
       setRequested(amount);
       setRequestCount(Math.ceil(amount / size));
       setCompleted(0);
       setCopied('');
-      for (let offset = 0; offset < amount; offset += size) {
-        const count = Math.min(amount - offset, size);
-        const task = vocabularyTask(pair, plan, count, terms);
-        let output: unknown;
-        try {
-          output = await request(profile, task, signal);
-        } catch (error) {
-          if (!signal.aborted && error instanceof AiBatchError && count > 1) {
-            setRetrySize(Math.ceil(count / 2));
+      await generateVocabulary({
+        pair, plan, amount, size, signal, terms: currentResult?.terms ?? [],
+        existing: replace ? existingWords : existingWords.concat(draft),
+        send: task => request(profile, task, signal),
+        onRetrySize: setRetrySize,
+        onBatch(progress, rows, completed) {
+          setCompleted(completed);
+          if (replace && !rows.length) return setPending(progress);
+          setResult(progress);
+          if (!rows.length) return;
+          const entries = rows.map(item => ({
+            ...item, id: nextId.current++, selected: true, translatedBy: 'generation',
+          }));
+          if (replace) {
+            setPending(undefined);
+            setEditing(false);
+            setDraft(entries);
+            replace = false;
+          } else {
+            setDraft(current => current.concat(entries));
           }
-          throw error;
-        }
-        if (signal.aborted) return;
-        const batch = parseVocabulary(output, count, plan.examples, seen);
-        setCompleted(offset + count);
-        terms = recentSuggestions(terms, batch.terms);
-        duplicates += batch.duplicates;
-        remaining -= batch.rows.length;
-        const progress = { plan, terms, duplicates, missing: remaining };
-        if (replace && !batch.rows.length) {
-          setPending(progress);
-          continue;
-        }
-        setResult(progress);
-        if (!batch.rows.length) continue;
-        const entries = batch.rows.map(item => {
-          seen.add(importWordKey(item.text));
-          return { ...item, id: nextId.current++, selected: true, translatedBy: 'generation' };
-        });
-        if (replace) {
-          setPending(undefined);
-          setEditing(false);
-          setDraft(entries);
-          replace = false;
-        } else {
-          setDraft(current => current.concat(entries));
-        }
-      }
-      setRetrySize(undefined);
-      if (remaining === amount && !duplicates) operation.setError('No suggestions. Try another request.');
+        },
+      });
+      if (!signal.aborted) setRetrySize(undefined);
     });
   }
 
@@ -142,7 +110,7 @@ export default function GeneratedImport({ pair, deckName, existingWords, busy, m
 
   async function copy() {
     try {
-      const rows = prepareDraft(draft, new Set(existingWords.map(importWordKey)), pair.source).ready;
+      const rows = prepareDraft(draft, new ImportIndex(existingWords), pair.source).ready;
       if (!rows.length) return setCopied(t('Select at least one ready card.'));
       const clipboard = require('expo-clipboard') as typeof import('expo-clipboard');
       const value = Papa.unparse(rows.map(row => [row.text, row.translation, '', '']), { delimiter: '\t', header: false });
@@ -195,7 +163,7 @@ export default function GeneratedImport({ pair, deckName, existingWords, busy, m
     busy={busy} message={message} onChange={value => { setCopied(''); setDraft(value); }} onMore={ai ? () => showEditor(true) : undefined}
     sources={<View style={ui.group}>
       {!!plan.topic && <Text style={ui.note}>{plan.topic}</Text>}
-      {plan.examples && <Text style={ui.note}>{t('Only unique words are kept. Missing examples can be added later.')}</Text>}
+      {plan.examples && <Text style={ui.note}>{t('Missing examples can be added later.')}</Text>}
       {duplicateNote}
       {result && amount > 0 && send}
       <Button title={t('Copy TSV')} variant="text" disabled={busy} onPress={() => void copy()} />

@@ -1,3 +1,4 @@
+const { pairKey } = require('../src/vocabulary/import/import-row.ts');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { preparePhotoReview, checkCandidates, applySelection } = require('../src/vocabulary/import/photo/candidates.ts');
@@ -37,7 +38,8 @@ test('Korean columns require a crop while a separate translation column is safe'
 
 test('edits recheck duplicates, Korean text and selection order', () => {
   const rows = ['학교', 'ABC 수업', 'abc 수업', 'abc', '아침을 먹다'].map((text, id) => ({ id, text, source: text, selected: true }));
-  const existing = new Set(['학교']);
+  const existing = new Set([pairKey({ text: '학교', translation: 'school' })]);
+  rows[0].translation = 'school';
   const result = checkCandidates(rows, existing);
   assert.deepEqual(result.map(row => row.issue), ['deck', undefined, 'duplicate', 'language', undefined]);
   assert.deepEqual(result.filter(row => row.checked).map(row => row.id), [1, 4]);
@@ -57,16 +59,16 @@ test('deselecting an edited word does not automatically select its duplicate', (
 
 test('adding disjoint photo fragments preserves their order and existing translations', () => {
   const { appendWords, checkPhotoFragment } = require('../src/vocabulary/import/photo/draft.ts');
-  const existing = ['도서관'];
   const first = '아침을 먹다';
   const second = '학교에 가다';
   const draft = [{ ...appendWords([], [first], 0)[0], translation: 'have breakfast' }];
-  assert.equal(checkPhotoFragment(second, existing, draft), undefined);
+  assert.equal(checkPhotoFragment(second, draft), undefined);
   const updated = appendWords(draft, [second], 1);
   assert.deepEqual(updated.map(word => [word.text, word.translation]),
     [[first, 'have breakfast'], [second, '']]);
-  assert.equal(checkPhotoFragment(first.normalize('NFD'), existing, updated), 'draft');
-  assert.equal(checkPhotoFragment('도서관', existing, updated), 'deck');
-  assert.equal(checkPhotoFragment('page 1', existing, updated), 'language');
-  assert.equal(checkPhotoFragment('커피', existing, Array(5000).fill(draft[0])), 'limit');
+  assert.equal(checkPhotoFragment(first.normalize('NFD'), updated), undefined);
+  assert.equal(checkPhotoFragment('도서관', updated), undefined);
+  assert.equal(checkPhotoFragment(second, updated), 'draft');
+  assert.equal(checkPhotoFragment('page 1', updated), 'language');
+  assert.equal(checkPhotoFragment('커피', Array(5000).fill(draft[0])), 'limit');
 });

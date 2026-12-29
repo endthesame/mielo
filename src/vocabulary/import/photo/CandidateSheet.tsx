@@ -8,7 +8,7 @@ import Button from '../../../components/Button';
 import { LibraryIcon } from '../../../decks/library-controls';
 import { useTranslation } from '../../../i18n/use-translation';
 import { colors, fontSize, radius, spacing } from '../../../theme';
-import { importWordKey, MAX_IMPORT_ROWS } from '../import-row';
+import { importWordKey, pairKey, type WordPair, MAX_IMPORT_ROWS } from '../import-row';
 import { applySelection, checkCandidates, cleanPhrase, type Candidate, type PhotoReview } from './candidates';
 import WordField, { candidateIssues } from './WordField';
 import PhotoImportStep from './PhotoImportStep';
@@ -18,8 +18,8 @@ type CheckedCandidate = ReturnType<typeof checkCandidates<Candidate>>[number];
 
 type Props = {
   review: PhotoReview;
-  existingWords: string[];
-  draftWords: string[];
+  existingWords: WordPair[];
+  draftWords: WordPair[];
   pair: TranslationPair;
   onConfirm: (words: Candidate[]) => void;
   onChange: (rows: Candidate[]) => void;
@@ -36,8 +36,8 @@ export default function CandidateSheet({ pair, review, existingWords, draftWords
   const [fragment, setFragment] = useState('');
   const [manual, setManual] = useState('');
   const [sourceMessage, setSourceMessage] = useState('');
-  const existing = useMemo(() => new Set(existingWords.map(importWordKey)), [existingWords]);
-  const draft = useMemo(() => new Set(draftWords.map(importWordKey)), [draftWords]);
+  const existing = useMemo(() => new Set(existingWords.map(pairKey)), [existingWords]);
+  const draft = useMemo(() => new Set(draftWords.map(pairKey)), [draftWords]);
   const rows = checkCandidates(review.rows, existing, draft, pair.source);
   const selected = rows.filter(row => row.checked);
   const count = selected.length;
@@ -80,7 +80,9 @@ export default function CandidateSheet({ pair, review, existingWords, draftWords
             for (const candidate of result.rows) {
               const key = importWordKey(candidate.text);
               const index = byWord.get(key);
-              if (index !== undefined) {
+              const previous = index === undefined ? undefined : next[index].translation;
+              if (index !== undefined && (!candidate.translation || !previous ||
+                importWordKey(candidate.translation) === importWordKey(previous))) {
                 if (!next[index].translation) next[index] = {
                   ...next[index], translation: candidate.translation, uncertain: candidate.uncertain,
                   selected: next[index].selected && !candidate.uncertain,

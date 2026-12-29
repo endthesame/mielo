@@ -1,4 +1,4 @@
-import { importWordKey, MAX_IMPORT_ROWS } from '../import-row';
+import { importWordKey, pairKey, MAX_IMPORT_ROWS } from '../import-row';
 import type { TextObservation } from './ocr';
 
 export type Candidate = {
@@ -67,13 +67,13 @@ export function preparePhotoReview(observations: TextObservation[]): PhotoReview
   return { source, rows, ambiguous: false };
 }
 
-export function checkCandidates<T extends Pick<Candidate, 'text' | 'selected'>>(
+export function checkCandidates<T extends Pick<Candidate, 'text' | 'selected' | 'translation'>>(
   rows: T[], existing: Set<string>, draft?: Set<string>, language = 'ko',
 ) {
   const selected = new Set<string>();
   return rows.map(row => {
     const text = cleanPhrase(row.text);
-    const key = importWordKey(text);
+    const key = pairKey({ text, translation: row.translation ?? '' });
     let issue: 'empty' | 'language' | 'deck' | 'draft' | 'duplicate' | undefined;
     if (!/[\p{L}\p{N}]/u.test(text)) issue = 'empty';
     else if (['ko', 'kor'].includes(language) && !hangul.test(text)) issue = 'language';
@@ -87,7 +87,7 @@ export function checkCandidates<T extends Pick<Candidate, 'text' | 'selected'>>(
 }
 
 // Persist the visible selection so unchecking a word cannot select a hidden duplicate.
-export function applySelection<T extends Pick<Candidate, 'text' | 'selected'>>(
+export function applySelection<T extends Pick<Candidate, 'text' | 'selected' | 'translation'>>(
   rows: T[], existing: Set<string>, draft?: Set<string>, language = 'ko',
 ): T[] {
   const checked = checkCandidates(rows, existing, draft, language);

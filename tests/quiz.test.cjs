@@ -29,15 +29,17 @@ test('small decks adapt their option count and omit questions with no distractor
   assert.deepEqual(startQuizRound(prepareQuiz(synonyms), 'mixed'), []);
 });
 
-test('forward questions exclude other translations of the same word and known forms', () => {
+test('ambiguous spellings are omitted as prompts but retained in reverse', () => {
   const pool = prepareQuiz([
     card('1', 'fly', 'лететь'),
     card('2', ' Fly! ', 'муха'),
     card('3', 'flying', 'летящий', ['fly']),
     card('4', 'swim', 'плавать'),
   ]);
-  const question = startQuizRound(pool, 'word-to-translation').find(({ card }) => card.cardId === '1');
-  assert.deepEqual(question.options.map(({ key }) => key).sort(), ['лететь', 'плавать']);
+  const questions = startQuizRound(pool, 'word-to-translation');
+  assert.deepEqual(questions.map(q => q.card.cardId).sort(), ['3', '4']);
+  assert.equal(startQuizRound(pool, 'translation-to-word').length, 4);
+  assert.ok(startQuizRound(pool, 'mixed').every(q => !['1', '2'].includes(q.card.cardId) || q.direction === 'translation-to-word'));
 });
 
 test('reverse questions exclude synonyms and known alternative answers', () => {

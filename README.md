@@ -33,6 +33,8 @@ The key is stored in the iOS Keychain. AI requests send the selected content and
 
 ## Text import format
 
+File, photo and AI imports skip matching word–translation pairs within the deck. For another translation of the same word, choose **Add separately** to give it its own review history.
+
 Use one entry per row with no header. The columns are **word or phrase**, **translation**, **reading**, and **note**. The last two are optional. Choose a comma, semicolon, or tab as the delimiter. Quote fields that contain delimiters, line breaks, or quotes, and escape a quote inside a quoted field as `""`. The app accepts UTF-8 input up to 5 MiB and 5,000 entries.
 
 ```csv

@@ -2,7 +2,7 @@ import type { DraftWord } from './draft';
 
 export function editDraftWord(row: DraftWord, patch: { text: string } | { translation: string }): DraftWord {
   const translation = 'translation' in patch ? patch.translation : row.translatedBy ? '' : row.translation;
-  return { ...row, ...patch, ...(row.example ? { needsReview: true } : {}), translation, translatedBy: undefined, revision: (row.revision ?? 0) + 1 };
+  return { ...row, ...patch, separate: undefined, ...(row.example ? { needsReview: true } : {}), translation, translatedBy: undefined, revision: (row.revision ?? 0) + 1 };
 }
 
 export function canTranslateDraftWord(row: DraftWord & { checked: boolean }): boolean {

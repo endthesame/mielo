@@ -1,3 +1,4 @@
+const { pairKey } = require('../src/vocabulary/import/import-row.ts');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { AiBatchError, buildRequest, endpoint, readOutput } = require('../src/ai/providers.ts');
@@ -60,16 +61,16 @@ test('generation has separate schemas and preserves valid pairs without usable e
     { text: ' 집 ', translation: 'домой' },
     { text: '책', translation: 'книга', example: { sentence: '' } },
   ] };
-  const draft = parseVocabulary(output, 3, true, new Set(['물'])).rows;
-  assert.deepEqual(draft.map(row => row.text), ['집', '책']);
+  const draft = parseVocabulary(output, 3, true, new Set([pairKey(output.items[0])])).rows;
+  assert.deepEqual(draft.map(row => row.text), ['집', '집', '책']);
   assert.equal(draft[0].example.text, '집 앞에 있어요.');
-  assert.equal(draft[1].example, undefined);
+  assert.equal(draft[2].example, undefined);
   assert.equal(parseVocabulary(output, 1, false, new Set()).rows[0].example, undefined);
   assert.throws(() => parseVocabulary({status:'language_conflict', items:[]}, 1, false, new Set()));
 });
 
 test('follow-up requests exclude every valid suggestion, including duplicates, without sharing the deck', () => {
-  const existing = new Set(Array.from({ length: 1000 }, (_, i) => 'word' + i));
+  const existing = new Set(Array.from({ length: 1000 }, (_, i) => pairKey({ text: 'word' + i, translation: 'meaning' })));
   const items = Array.from({ length: 100 }, (_, i) => ({ text: 'word' + (930 + i), translation: 'meaning' }));
   const batch = parseVocabulary({ status: 'ok', items }, 100, false, existing);
   assert.equal(batch.rows.length, 30);
@@ -83,7 +84,7 @@ test('follow-up requests exclude every valid suggestion, including duplicates, w
 
 test('duplicate-only answers still produce a bounded, normalized exclusion list', () => {
   const items = ['Word', 'word', 'Ｗord'].map(text => ({ text, translation: 'meaning' }));
-  const batch = parseVocabulary({ status: 'ok', items }, 3, false, new Set(['word']));
+  const batch = parseVocabulary({ status: 'ok', items }, 3, false, new Set([pairKey(items[0])]));
   assert.equal(batch.rows.length, 0);
   assert.equal(batch.duplicates, 3);
   assert.deepEqual(recentSuggestions(['WORD'], batch.terms), ['Ｗord']);
@@ -112,4 +113,51 @@ test('outgoing image crop stays within the selected edges or fails closed', () =
     { originX: 41, originY: 150, width: 199, height: 300 });
   assert.throws(() => cropPixels(image, { x: .9, y: 0, width: .5, height: 1 }));
   assert.throws(() => cropPixels(image, { x: 0, y: 0, width: 0, height: 1 }));
+});
+
+test('a failed second batch keeps completed cards and only offers a smaller retry for batch errors', async () => {
+  const { generateVocabulary } = require('../src/ai/generate.ts');
+  const { AiError } = require('../src/ai/providers.ts');
+  for (const failure of [new AiBatchError('truncated'), new AiBatchError('timeout'),
+    new AiError('Check your API balance or try again later.', 30), new AiError('Could not read the AI response. Try again.')]) {
+    const sent = [], saved = [];
+    let retry;
+    await assert.rejects(generateVocabulary({
+      pair, plan: { examples: false }, size: 5, amount: 9, terms: [],
+      existing: [{ text: '눈', translation: 'глаз' }], signal: new AbortController().signal,
+      send: async task => {
+        sent.push(task.input);
+        if (sent.length === 2) throw failure;
+        return { status: 'ok', items: [{ text: '눈', translation: 'снег' }, { text: '눈', translation: 'ГЛАЗ' }] };
+      },
+      onRetrySize: size => { retry = size; },
+      onBatch: (progress, rows) => saved.push({ progress, rows }),
+    }), e => e === failure);
+    assert.deepEqual(sent.map(input => input.count), [5, 4]);
+    assert.deepEqual(sent[1].excludedTerms, ['눈']);
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].rows[0].translation, 'снег');
+    assert.equal(saved[0].progress.missing, 8);
+    assert.equal(saved[0].progress.duplicates, 1);
+    assert.equal(retry, failure instanceof AiBatchError ? 2 : undefined);
+  }
+});
+
+test('short responses never trigger an extra request and cancellation ignores late results', async () => {
+  const { generateVocabulary } = require('../src/ai/generate.ts');
+  for (const cancel of [true, false]) {
+    const controller = new AbortController();
+    const results = [];
+    let sent = 0;
+    await generateVocabulary({
+      pair, plan: { examples: false }, size: 3, amount: 9, terms: [], existing: [], signal: controller.signal,
+      send: async () => {
+        if (++sent === 2 && cancel) controller.abort();
+        return { status: 'ok', items: [{ text: '눈', translation: String(sent) }] };
+      },
+      onRetrySize: () => assert.fail(), onBatch: progress => results.push(progress.missing),
+    });
+    assert.equal(sent, cancel ? 2 : 3);
+    assert.deepEqual(results, cancel ? [8] : [8, 7, 6]);
+  }
 });

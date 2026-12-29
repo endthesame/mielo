@@ -11,8 +11,9 @@ import { Buffer } from 'buffer';
 import type { VocabularyRepository } from '../vocabulary';
 import { colors, spacing, radius, fontSize } from '../../theme';
 import Button from '../../components/Button';
-import { MAX_IMPORT_BYTES, parseImport, type ImportDelimiter, type ImportPreview } from './parse-import';
-import type { ImportRow } from './import-row';
+import { MAX_IMPORT_BYTES, parseImport, selectedImportRows, type ImportDelimiter, type ImportPreview } from './parse-import';
+import TranslationConflict from './TranslationConflict';
+import type { ImportRow, WordPair } from './import-row';
 import GeneratedImport from './GeneratedImport';
 import PhotoImport from './photo/PhotoImport';
 import TranslationDraft from './photo/TranslationDraft';
@@ -30,7 +31,7 @@ type Props = {
   deckId: string;
   deckName: string;
   onFinish: (message: string) => void;
-  existingWords: string[];
+  existingWords: WordPair[];
   repository: VocabularyRepository;
   onComplete: () => Promise<void>;
   onClose: () => void;
@@ -72,6 +73,9 @@ export default function ImportWords({ session, generated, targetLanguage, transl
   const [text, setText] = useState('');
   const [delimiter, setDelimiter] = useState<ImportDelimiter>(';');
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [page, setPage] = useState(0);
+  const [confirmed, setConfirmed] = useState(() => new Set<number>());
+  const selectedRows = useMemo(() => preview ? selectedImportRows(preview, confirmed) : [], [preview, confirmed]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => { onBusyChange(busy); }, [busy, onBusyChange]);
@@ -89,12 +93,12 @@ export default function ImportWords({ session, generated, targetLanguage, transl
   }, [targetLanguage, translationLanguage]);
 
   function addPhotoFragment(text: string) {
-    const issue = checkPhotoFragment(text, existingWords, draft);
+    const issue = checkPhotoFragment(text, draft);
     if (issue) return issue;
     setAddingPhoto(true);
     setPhotoMessage('');
     const id = nextDraftId.current++;
-    setDraft(current => checkPhotoFragment(text, existingWords, current) ? current : appendWords(current, [text], id));
+    setDraft(current => checkPhotoFragment(text, current) ? current : appendWords(current, [text], id));
   }
 
   function reviewPhoto(lines: TextObservation[] | PhotoReview) {
@@ -137,6 +141,7 @@ export default function ImportWords({ session, generated, targetLanguage, transl
     Keyboard.dismiss();
     try {
       const result = parseImport(text, delimiter, existingWords);
+      setPage(0); setConfirmed(new Set());
       setPreview(result); setMessage('');
     } catch (error) {
       setPreview(null);
@@ -178,7 +183,7 @@ export default function ImportWords({ session, generated, targetLanguage, transl
 
   function apply() {
     if (!preview || preview.errors.length) return;
-    return save(preview.rows, preview.duplicateCount, () => {
+    return save(selectedRows, preview.duplicateCount, () => {
       setPreview(null);
       setText('');
     }, !draft.length && !review ? onFinish : undefined);
@@ -224,7 +229,7 @@ export default function ImportWords({ session, generated, targetLanguage, transl
       {review && <Button title={t("Review photo words")} variant="secondary" onPress={() => setReviewOpen(true)} />}
     </>} />
     {reviewOpen && review && <CandidateSheet pair={{ source: targetLanguage, target: translationLanguage }} review={review} existingWords={existingWords}
-      draftWords={draft.map(row => row.text)}
+      draftWords={draft}
       onChange={rows => setReview({ ...review, rows })} onClose={() => setReviewOpen(false)}
       onConfirm={words => {
         const firstId = nextDraftId.current;
@@ -260,8 +265,23 @@ export default function ImportWords({ session, generated, targetLanguage, transl
     {message ? <Text style={styles.message} accessibilityLiveRegion="polite">{message}</Text> : null}
     {preview && <View>
       <Text style={styles.label} accessibilityRole="header">{t("Entries checked: {value}", { value: preview.totalRows })}</Text>
-      <Text>{t("To add: {added} · Duplicates: {duplicates} · Errors: {errors}", { added: preview.rows.length, duplicates: preview.duplicateCount, errors: preview.errors.length })}</Text>
-      <Text style={styles.hint}>{t("Words with duplicate spellings in this deck or import are skipped.")}</Text>
+      <Text>{t("To add: {added} · Duplicates: {duplicates} · Errors: {errors}", { added: selectedRows.length, duplicates: preview.duplicateCount, errors: preview.errors.length })}</Text>
+      {preview.conflicts.length > 0 && <>
+        <Text style={styles.label}>{t('Different translations ({count})', { count: preview.conflicts.length })}</Text>
+        {preview.conflicts.slice(page * 5, page * 5 + 5).map(({ row, previous }) =>
+          <TranslationConflict key={row.line} row={row} previous={previous} disabled={busy}
+            selected={confirmed.has(row.line)} onToggle={() => setConfirmed(current => {
+              const next = new Set(current);
+              if (!next.delete(row.line)) next.add(row.line);
+              return next;
+            })} />)}
+        {preview.conflicts.length > 5 && <View style={styles.delimiters}>
+          <Button variant="text" title={t('Back')} disabled={!page} onPress={() => setPage(page - 1)} />
+          <Text style={styles.hint}>{page + 1} / {Math.ceil(preview.conflicts.length / 5)}</Text>
+          <Button variant="text" title={t('Next')} disabled={(page + 1) * 5 >= preview.conflicts.length} onPress={() => setPage(page + 1)} />
+        </View>}
+      </>}
+      {!!preview.duplicateCount && <Text style={styles.hint}>{t('Identical word and translation pairs are skipped.')}</Text>}
       {preview.duplicates.slice(0, 5).map((duplicate) => <Text key={`duplicate-${duplicate.line}`} style={styles.hint}>{t("Duplicate, row {value}", { value: duplicate.line })}: {duplicate.text}</Text>)}
       {preview.duplicates.length > 5 && <Text style={styles.hint}>{t("Duplicates shown: 5 of {count}.", { count: preview.duplicates.length })}</Text>}
       {preview.errors.slice(0, 20).map((error, index) => <Text key={`${error.line}-${index}`} style={styles.error}>{t("Row {value}", { value: error.line })}: {error.message}</Text>)}
@@ -269,7 +289,7 @@ export default function ImportWords({ session, generated, targetLanguage, transl
       {preview.rows.slice(0, 5).map((row) => <Text key={row.line} style={styles.example}>{t("Row {value}", { value: row.line })}: {row.text} — {row.translation}{row.reading ? ` (${row.reading})` : ''}</Text>)}
       {preview.rows.length > 5 && <Text style={styles.hint}>{t("Entries shown: 5 of {count}.", { count: preview.rows.length })}</Text>}
       {preview.errors.length > 0 && <Text style={styles.error}>{t("Fix all errors and check the text again.")}</Text>}
-      {preview.errors.length === 0 && preview.rows.length > 0 && <Button title={busy ? t("Adding…") : t("Add to deck")} onPress={apply} busy={busy} style={styles.buttonSpacing} />}
+      {preview.errors.length === 0 && selectedRows.length > 0 && <Button title={busy ? t("Adding…") : t("Add to deck")} onPress={apply} busy={busy} style={styles.buttonSpacing} />}
     </View>}
     <Button title={t("Close import")} variant="text" onPress={onClose} disabled={busy} />
   </ScrollView>;

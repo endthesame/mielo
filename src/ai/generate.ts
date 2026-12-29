@@ -2,8 +2,8 @@ import { z } from 'zod';
 import type { TranslationPair } from '../translation/engine';
 import { exampleFormat, exampleInstruction, exampleResult } from './examples';
 import { content, task } from './tasks';
-import { AiError } from './providers';
-import { importWordKey } from '../vocabulary/import/import-row';
+import { AiError, AiBatchError, type Task } from './providers';
+import { importWordKey, pairKey, type WordPair } from '../vocabulary/import/import-row';
 
 export type Generation = {
   topic: string; count: number; level: string; selection: string; examples: boolean; hint: string;
@@ -59,7 +59,7 @@ export function parseVocabulary(output: unknown, count: number, examples: boolea
   for (const raw of result.data.items) {
     const item = pairResult.safeParse(raw).data;
     if (!item || !/[\p{L}\p{N}]/u.test(item.text)) continue;
-    const key = importWordKey(item.text);
+    const key = pairKey(item);
     terms.push(item.text);
     if (seen.has(key)) {
       duplicates++;
@@ -73,4 +73,52 @@ export function parseVocabulary(output: unknown, count: number, examples: boolea
     if (rows.length >= count) break;
   }
   return { rows, terms, duplicates };
+}
+
+export type GenerationResult = {
+  plan: Generation;
+  terms: string[];
+  missing: number;
+  duplicates: number;
+};
+
+type GenerationRun = {
+  pair: TranslationPair;
+  plan: Generation;
+  amount: number;
+  size: number;
+  terms: string[];
+  existing: readonly WordPair[];
+  signal: AbortSignal;
+  send: (task: Task) => Promise<unknown>;
+  onBatch: (progress: GenerationResult, rows: ReturnType<typeof parseVocabulary>['rows'], completed: number) => void;
+  onRetrySize: (size: number) => void;
+};
+
+// Run only the requests the user approved. Publish each completed batch before starting the next.
+export async function generateVocabulary(run: GenerationRun) {
+  const { pair, plan, amount, size, signal } = run;
+  const seen = new Set(run.existing.map(pairKey));
+  let terms = run.terms;
+  let missing = amount;
+  let duplicates = 0;
+  for (let offset = 0; offset < amount && !signal.aborted; offset += size) {
+    const count = Math.min(amount - offset, size);
+    let output: unknown;
+    try {
+      output = await run.send(vocabularyTask(pair, plan, count, terms));
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error instanceof AiBatchError && count > 1) run.onRetrySize(Math.ceil(count / 2));
+      throw error;
+    }
+    if (signal.aborted) return;
+    const batch = parseVocabulary(output, count, plan.examples, seen);
+    for (const row of batch.rows) seen.add(pairKey(row));
+    terms = recentSuggestions(terms, batch.terms);
+    duplicates += batch.duplicates;
+    missing -= batch.rows.length;
+    run.onBatch({ plan, terms, duplicates, missing }, batch.rows, offset + count);
+  }
+  if (!signal.aborted && missing === amount && !duplicates) throw new AiError('No suggestions. Try another request.');
 }

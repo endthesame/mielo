@@ -11,18 +11,19 @@ import { appleTranslation } from '../../../translation/apple-translation';
 import TranslationField from '../../../translation/TranslationField';
 import type { TranslationPair } from '../../../translation/engine';
 import { colors, fontSize, radius, spacing } from '../../../theme';
-import { importWordKey, MAX_IMPORT_ROWS } from '../import-row';
+import { ImportIndex, type WordPair, MAX_IMPORT_ROWS } from '../import-row';
 import { prepareDraft, type DraftWord } from './draft';
 import { candidateIssues } from './WordField';
 import { canTranslateDraftWord, editDraftWord } from './draft-translation';
 import { usePhotoTranslation } from './use-photo-translation';
+import TranslationConflict from '../TranslationConflict';
 import PhotoImportStep from './PhotoImportStep';
 import { photoImportStyle as layout } from './photo-import-style';
 
 type Props = {
   generated?: boolean;
   draft: DraftWord[];
-  existingWords: string[];
+  existingWords: WordPair[];
   sources: ReactNode;
   deckName: string;
   pair: TranslationPair;
@@ -37,10 +38,10 @@ type Props = {
 export default function TranslationDraft({ generated, draft, existingWords, sources, deckName, pair, busy, message, onChange, onMore, onBlur, onSave }: Props) {
   const t = useTranslation();
   const locale = useInterfaceLanguage();
-  const existing = useMemo(() => new Set(existingWords.map(importWordKey)), [existingWords]);
+  const existing = useMemo(() => new ImportIndex(existingWords), [existingWords]);
   const batch = useMemo(() => prepareDraft(draft, existing, pair.source), [draft, existing, pair.source]);
   const eligible = batch.rows.filter(canTranslateDraftWord);
-  const needsTranslation = !batch.ready.length && batch.rows.some(row => row.checked);
+  const needsTranslation = !batch.ready.length && eligible.length > 0;
   const translator = usePhotoTranslation(pair, onChange);
   const ai = useAiTranslation(pair, (originals, translated, operation) => onChange(current => {
     const checked = prepareDraft(current, existing, pair.source).rows.filter(canTranslateDraftWord);
@@ -102,7 +103,7 @@ export default function TranslationDraft({ generated, draft, existingWords, sour
           const number = index + 1;
           return <View style={styles.card}>
             <View style={styles.cardHeader}>
-              {generated && <Pressable style={styles.remove} accessibilityRole="checkbox" disabled={busy || !!item.issue}
+              {generated && !item.previous && <Pressable style={styles.remove} accessibilityRole="checkbox" disabled={busy || !!item.issue}
                 accessibilityLabel={t('Select card {number}', { number })} accessibilityState={{ checked: item.checked }}
                 onPress={() => onChange(current => current.map(row => row.id === item.id ? { ...row, selected: !row.selected } : row))}>
                 <SelectionMark checked={item.checked} />
@@ -139,6 +140,9 @@ export default function TranslationDraft({ generated, draft, existingWords, sour
                   run: () => ai.choose([item], translator.available ? () => void translator.start([item], target, item.id) : undefined),
                 } : undefined} />
             </View>
+            {item.previous && <TranslationConflict previous={item.previous} selected={!!item.separate}
+              disabled={busy} onToggle={() => onChange(current => current.map(row => row.id === item.id
+                ? { ...row, selected: true, separate: !row.separate } : row))} />}
             {item.example && <ExampleFields onBlur={onBlur} row={item} busy={busy} change={patch =>
               onChange(current => current.map(row => row.id === item.id ? { ...row, ...patch } : row))} />}
           </View>;

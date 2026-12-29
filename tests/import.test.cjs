@@ -1,8 +1,9 @@
+const { ImportIndex, pairKey } = require('../src/vocabulary/import/import-row.ts');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { DatabaseSync } = require('node:sqlite');
 const { readFileSync } = require('node:fs');
-const { parseImport, MAX_IMPORT_BYTES } = require('../src/vocabulary/import/parse-import.ts');
+const { parseImport, selectedImportRows, MAX_IMPORT_BYTES } = require('../src/vocabulary/import/parse-import.ts');
 const { insertImportBatch } = require('../src/database/import-batch.ts');
 
 function makeDb() {
@@ -33,9 +34,9 @@ test('generated rows carry their examples through edits, duplicate skipping and 
   const row = { id: 1, selected: true, text: 'hola', translation: 'привет',
     example: { text: '¡Hola, Juan!', translation: 'Привет, Хуан!' } };
   const edited = editDraftWord(row, { translation: 'здравствуй' });
-  assert.equal(prepareDraft([edited], new Set(), 'es').ready[0].example, undefined);
-  assert.equal(prepareDraft([row], new Set(), 'ko').ready.length, 0);
-  const rows = prepareDraft([row, { ...row, id: 2, text: 'adiós', example: undefined }], new Set(), 'es').ready;
+  assert.equal(prepareDraft([edited], new ImportIndex(), 'es').ready[0].example, undefined);
+  assert.equal(prepareDraft([row], new ImportIndex(), 'ko').ready.length, 0);
+  const rows = prepareDraft([row, { ...row, id: 2, text: 'adiós', example: undefined }], new ImportIndex(), 'es').ready;
   const db = makeDb();
   const nextId = ids();
   db.exec("UPDATE decks SET target_language='es'");
@@ -68,7 +69,7 @@ test('CSV с BOM, кавычками, разделителем и перенос
 });
 
 test('разделители, ошибки, пустые строки и дубликаты с нормализацией', () => {
-  const result = parseImport('ＣＡＴ,кот\ncat,кошка\n\nDOG,собака\nбез перевода,\nслишком,много,полей,ещё,одно', ',', ['dog']);
+  const result = parseImport('ＣＡＴ,кот\ncat,КОТ\n\nDOG,собака\nбез перевода,\nслишком,много,полей,ещё,одно', ',', [{ text: 'dog', translation: 'Собака' }]);
   assert.equal(result.totalRows, 5);
   assert.equal(result.rows.length, 1);
   assert.equal(result.duplicateCount, 2);
@@ -129,13 +130,12 @@ test('предельный пакет создаёт 5000 слов с карто
 test('photo import preserves drafts across pages, partial saves and transaction retries', async () => {
   const { appendWords, prepareDraft } = require('../src/vocabulary/import/photo/draft.ts');
   const { checkCandidates } = require('../src/vocabulary/import/photo/candidates.ts');
-  const { importWordKey } = require('../src/vocabulary/import/import-row.ts');
   const first = appendWords([], ['학교', '아침을 먹다', '사과'], 0);
   first[0].translation = ' школа ';
   first[1].translation = '   ';
   first[2].translation = 'яблоко';
   first[2].selected = false;
-  const keys = new Set(first.map(row => importWordKey(row.text)));
+  const keys = new Set(first.map(row => pairKey({ ...row, translation: '' })));
   const next = checkCandidates([
     { text: '학교', selected: true },
     { text: '도서관', selected: true },
@@ -146,12 +146,12 @@ test('photo import preserves drafts across pages, partial saves and transaction 
   assert.equal(draft.length, 4);
   assert.equal(draft[3].translation, '');
   draft[3].translation = 'библиотека';
-  const batch = prepareDraft(draft, new Set());
+  const batch = prepareDraft(draft, new ImportIndex());
   assert.deepEqual(batch.ready.map(row => [row.line, row.text, row.translation]), [
     [1, '학교', 'школа'], [4, '도서관', 'библиотека'],
   ]);
   assert.deepEqual(batch.remaining, first.slice(1));
-  assert.equal(prepareDraft(batch.remaining, new Set()).ready.length, 0);
+  assert.equal(prepareDraft(batch.remaining, new ImportIndex()).ready.length, 0);
 
   const db = makeDb();
   const generate = ids();
@@ -160,16 +160,16 @@ test('photo import preserves drafts across pages, partial saves and transaction 
     await assert.rejects(insertImportBatch(adapter(db, 2), 'd', batch.ready, generate, now));
     db.exec('ROLLBACK');
     assert.equal(db.prepare('SELECT count(*) AS n FROM learning_cards').get().n, 0);
-    assert.deepEqual(prepareDraft(draft, new Set()), batch);
+    assert.deepEqual(prepareDraft(draft, new ImportIndex()), batch);
     db.exec('BEGIN');
     assert.deepEqual(await insertImportBatch(adapter(db), 'd', batch.ready, generate, now), { added: 2, skipped: 0 });
     db.exec('COMMIT');
     assert.equal(db.prepare('SELECT count(*) AS n FROM review_states').get().n, 2);
-    assert.equal(prepareDraft(draft, new Set(['학교', '도서관'])).ready.length, 0);
+    assert.equal(prepareDraft(draft, new ImportIndex(batch.ready)).ready.length, 0);
     const continued = appendWords(batch.remaining, ['가방'], draft.length);
     assert.equal(new Set(continued.map(row => row.id)).size, 3);
     continued[0].translation = 'завтракать';
-    assert.equal(prepareDraft(continued, new Set()).ready[0].text, '아침을 먹다');
+    assert.equal(prepareDraft(continued, new ImportIndex()).ready[0].text, '아침을 먹다');
   } finally {
     db.close();
   }
@@ -191,7 +191,7 @@ test('card drafts survive partial import and rollback, and follow deck deletion'
     await writeDraft(tx, 'd', draft);
     assert.equal(await draftCount(tx, 'd'), 12);
     assert.equal(await draftCount(tx, 'other'), 0);
-    const { ready, remaining } = prepareDraft(rows, new Set(), 'ko');
+    const { ready, remaining } = prepareDraft(rows, new ImportIndex(), 'ko');
     assert.equal(ready.length, 7);
     db.exec('BEGIN');
     await insertImportBatch(tx, 'd', ready, ids(), now, pair);
@@ -210,4 +210,43 @@ test('card drafts survive partial import and rollback, and follow deck deletion'
     assert.equal(await readDraft(tx, 'd'), null);
     await assert.rejects(writeDraft(tx, 'd', draft));
   } finally { db.close(); }
+});
+
+test('different meanings require consent, keep metadata and receive independent FSRS states', async () => {
+  const csv = '눈;глаз\n눈;снег;нун;погода\n눈; СНЕГ ';
+  const preview = parseImport(csv, ';', []);
+  assert.equal(preview.rows.length, 1);
+  assert.equal(preview.duplicateCount, 1);
+  assert.equal(preview.conflicts.length, 1);
+  const [{ row, previous }] = preview.conflicts;
+  assert.equal(previous, 'глаз');
+  const db = makeDb();
+  const tx = adapter(db), next = ids();
+  try {
+    assert.deepEqual(await insertImportBatch(tx, 'd', [...preview.rows, row], next, now), { added: 1, skipped: 1 });
+    const read = () => db.prepare('SELECT text, translation FROM vocabulary_items').all();
+    assert.equal(parseImport(csv, ';', read()).conflicts[0].row.line, 2);
+    assert.deepEqual(selectedImportRows(preview, new Set()), preview.rows);
+    const [, approved] = selectedImportRows(preview, new Set([2]));
+    assert.equal(approved.separate, true);
+    assert.deepEqual(await insertImportBatch(tx, 'd', [approved, approved], next, now), { added: 1, skipped: 1 });
+    assert.equal(parseImport(csv, ';', read()).duplicateCount, 3);
+    assert.equal(db.prepare("SELECT meaning_note FROM vocabulary_items WHERE translation='снег'").get().meaning_note, 'погода');
+    assert.equal(db.prepare('SELECT count(DISTINCT card_id) AS n FROM review_states').get().n, 2);
+  } finally { db.close(); }
+});
+
+test('photo and generated drafts retain conflicts, invalidate consent on edits and skip only exact pairs', () => {
+  const { prepareDraft } = require('../src/vocabulary/import/photo/draft.ts');
+  const { editDraftWord } = require('../src/vocabulary/import/photo/draft-translation.ts');
+  const deck = new ImportIndex([{ text: 'FLY', translation: 'муха' }]);
+  const word = { id: 1, selected: true, text: 'fly', translation: 'летать' };
+  const draft = [word, { ...word, id: 2, translation: 'МУХА' }, { ...word, id: 3, text: 'swim' }];
+  const batch = prepareDraft(draft, deck, 'en');
+  assert.equal(batch.rows[0].previous, 'муха');
+  assert.deepEqual(batch.remaining, [word]);
+  assert.equal(batch.ready.length, 1);
+  const approved = { ...word, separate: true };
+  assert.equal(prepareDraft([approved], deck, 'en').ready[0].separate, true);
+  assert.equal(prepareDraft([editDraftWord(approved, { translation: 'лететь' })], deck, 'en').ready.length, 0);
 });

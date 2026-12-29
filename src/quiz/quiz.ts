@@ -31,6 +31,7 @@ function addKeys(index: Map<string, Set<string>>, key: string, values: readonly 
 function prepareLanguagePair(cards: readonly ReviewCard[], pool: QuizPool) {
   const translations = new Map<string, Choice>();
   const words = new Map<string, Choice>();
+  const meanings = new Map<string, Set<string>>();
   const translationsByWord = new Map<string, Set<string>>();
   const wordsByTranslation = new Map<string, Set<string>>();
   const pairs: { card: ReviewCard; word: Choice; translation: Choice }[] = [];
@@ -42,6 +43,7 @@ function prepareLanguagePair(cards: readonly ReviewCard[], pool: QuizPool) {
 
     const alternatives: string[] = JSON.parse(card.acceptedAnswers);
     const forms = [word.key, ...[card.reading, ...alternatives].map((form) => answerKey(form ?? '')).filter(Boolean)];
+    addKeys(meanings, word.key, [translation.key]);
     for (const form of forms) addKeys(translationsByWord, form, [translation.key]);
     addKeys(wordsByTranslation, translation.key, forms);
     words.set(word.key, word);
@@ -55,7 +57,7 @@ function prepareLanguagePair(cards: readonly ReviewCard[], pool: QuizPool) {
   const reverse = pool['translation-to-word'].questions;
   for (const { card, word, translation } of pairs) {
     const blockedTranslations = translationsByWord.get(word.key)!;
-    if (forwardOptions.some((option) => !blockedTranslations.has(option.key))) {
+    if (meanings.get(word.key)!.size === 1 && forwardOptions.some((option) => !blockedTranslations.has(option.key))) {
       forward.set(card.cardId, { card, prompt: word.label, answer: translation, blocked: blockedTranslations, options: forwardOptions });
     }
     const blockedWords = wordsByTranslation.get(translation.key)!;

@@ -1,7 +1,7 @@
 import { t } from '../i18n/messages';
 import type { SQLiteDatabase, SQLiteStatement } from 'expo-sqlite';
 import { initialReviewState } from '../review/scheduler';
-import { importWordKey, MAX_IMPORT_ROWS, type ImportRow } from '../vocabulary/import/import-row';
+import { ImportIndex, type WordPair, MAX_IMPORT_ROWS, type ImportRow } from '../vocabulary/import/import-row';
 
 // Called inside a transaction. Recheck the deck and duplicates immediately before writing.
 export async function insertImportBatch(tx: SQLiteDatabase, deckId: string, rows: ImportRow[], createId: () => string, now: Date, pair?: { source: string; target: string }): Promise<{ added: number; skipped: number }> {
@@ -9,8 +9,8 @@ export async function insertImportBatch(tx: SQLiteDatabase, deckId: string, rows
   const deck = await tx.getFirstAsync<{ id: string; source: string; target: string }>('SELECT id, target_language AS source, translation_language AS target FROM decks WHERE id = ? AND deleted_at IS NULL', deckId);
   if (!deck) throw new Error(t("Deck not found."));
   if (pair && (deck.source !== pair.source || deck.target !== pair.target)) throw new Error('Deck language changed');
-  const existing = await tx.getAllAsync<{ text: string }>('SELECT text FROM vocabulary_items WHERE deck_id = ? AND deleted_at IS NULL', deckId);
-  const seen = new Set(existing.map((item) => importWordKey(item.text)));
+  const existing = await tx.getAllAsync<WordPair>('SELECT text, translation FROM vocabulary_items WHERE deck_id = ? AND deleted_at IS NULL', deckId);
+  const seen = new ImportIndex(existing);
   const statements: SQLiteStatement[] = [];
   let added = 0, skipped = 0;
   try {
@@ -31,9 +31,8 @@ export async function insertImportBatch(tx: SQLiteDatabase, deckId: string, rows
     for (const row of rows) {
       const text = row.text.trim(), translation = row.translation.trim();
       if (!text || !translation) throw new Error(t("Row {line}: a word and translation are required.", { line: row.line }));
-      const key = importWordKey(text);
-      if (seen.has(key)) { skipped++; continue; }
-      seen.add(key);
+      const match = seen.add(row);
+      if (match.duplicate || (match.previous && !row.separate)) { skipped++; continue; }
       const wordId = createId(), cardId = createId();
       await wordStatement.executeAsync(wordId, deckId, text, translation, row.reading.trim() || null, row.meaningNote.trim() || null, '[]', timestamp, timestamp);
       await cardStatement.executeAsync(cardId, wordId, 'cue_to_speech', 'image_or_translation', 1, timestamp);

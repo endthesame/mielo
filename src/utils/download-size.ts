@@ -8,3 +8,7 @@ export function formatMegabytes(bytes: number) {
 export function downloadSizeLabel(bytes: number) {
   return t("Download size · {size}", { size: formatMegabytes(bytes) });
 }
+
+export function installedSizeLabel(bytes?: number | null) {
+  return bytes ? t('Installed') + ' · ' + formatMegabytes(bytes) : t('Installed');
+}

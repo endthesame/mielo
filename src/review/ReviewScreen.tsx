@@ -234,7 +234,7 @@ export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, ti
             targets={variants}
             parts={parts}
             hints={async () => pickSpeechHints(await repository.getSpeechVocabulary(deckIds, card.targetLanguage))}
-            onSettings={() => router.push('/settings')}
+            onSettings={() => router.push('/settings/voice')}
             onProgress={setConfirmed}
             onActivity={setVoiceActive}
             onResult={(grade, audio) => {
@@ -255,7 +255,7 @@ export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, ti
             <Button title={t("Show answer")} variant="text" onPress={() => showAnswer()} />
           </View>}
           {position === 0 && !voiceActive && (showHint
-            ? <Pressable accessibilityRole="button" onPress={() => router.push('/settings')} style={styles.limitHint}>
+            ? <Pressable accessibilityRole="button" onPress={() => router.push('/settings/study')} style={styles.limitHint}>
               <Text style={styles.swipeHint}>{t('Short rounds keep the rest of your cards in the deck.')}</Text>
               <Text style={styles.limitLink}>{t('New cards per day')}</Text>
             </Pressable>

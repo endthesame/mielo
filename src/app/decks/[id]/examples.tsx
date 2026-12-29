@@ -35,6 +35,6 @@ export default function DeckExamplesRoute() {
       : !deck || source === 'ai' || !supportsKoreanExamples(deck) ? <Text style={{ padding: spacing.screen }}>
       {loading ? t("Loading deck…") : error ? t("Couldn’t load the deck.") : t("Example suggestions are unavailable for this deck.")}
     </Text> : <SuggestionsScreen key={JSON.stringify([deck.id, deck.targetLanguage, deck.translationLanguage])}
-      deck={deck} onRemaining={ai ? () => router.setParams({ source: 'ai' }) : undefined} onBusyChange={setBusy} onOpenSettings={() => router.replace('/settings')} onClose={close} />}
+      deck={deck} onRemaining={ai ? () => router.setParams({ source: 'ai' }) : undefined} onBusyChange={setBusy} onOpenSettings={() => router.replace('/settings/downloads')} onClose={close} />}
   </>;
 }

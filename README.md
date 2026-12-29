@@ -4,18 +4,18 @@ Mielo is an iOS-first vocabulary app for building flashcard decks and practicing
 
 ## Features
 
-- **Study** with FSRS spaced repetition, repeatable flashcard practice, multiple choice, and fill-in-the-blank exercises. Practice one deck, several decks, or a folder together. Spaced rounds prioritize due cards and include up to 20 cards. The daily allowance defaults to 10 new cards across all decks. Adjust it in Settings or choose a one-off session from the study menu.
+- **Study** with FSRS spaced repetition, repeatable flashcard practice, multiple choice, and fill-in-the-blank exercises. Practice one deck, several decks, or a folder together. Spaced rounds prioritize due cards and include up to 20 cards. The daily allowance defaults to 10 new cards across all decks. Adjust it in **Settings → Learning** or choose a one-off session from the study menu.
 - **Answer** by typing, speaking, or swiping to assess your recall. Mielo uses Apple’s on-device speech recognizer and offers an optional multilingual Whisper model. Pronunciation playback uses system voices.
 - **Build decks** by adding cards individually or importing CSV, TSV, or TXT from a file or pasted text. Cards can include readings, notes, alternative answers, images, and example sentences.
 - **Import Korean words from photos** with on-device Apple Vision OCR. Crop the page, tap recognized words to build a phrase, or select entries from the recognized text. Combine multiple photos and save the cards that are ready.
 - **Fill in translations** with on-device machine translation powered by Apple’s Translation framework. On a physical iPhone running iOS 18 or later, translate a word while adding a card or fill empty fields in a photo draft individually or in bulk. Review and edit the results before saving. iOS manages language downloads, and supported pairs work offline once their language packs are installed.
 - **Find Korean examples** using exact matches in a downloadable SQLite corpus. An optional Kiwi pass finds dictionary forms. Supported translation languages for the corpus are English and Russian. [Sentence dataset](https://huggingface.co/datasets/endthesame/korean-learning-sentences) · [Kiwi native module](https://github.com/endthesame/kiwi-nlp-expo)
 
-The interface supports English, Russian, and Korean. The default translation language for new decks follows the device and can be changed in Settings. Each deck has its own translation language.
+The interface supports English, Russian, and Korean. The default translation language for new decks follows the device and can be changed in **Settings → Learning**. Each deck has its own translation language.
 
 ## Optional AI tools
 
-In **Settings → AI**, choose Gemini, Claude, or an OpenAI-compatible Chat Completions endpoint. Enter your model and personal API key, then test the connection. For custom endpoints, use an HTTPS base URL including the version prefix (for example, `https://example.org/v1`). Enable JSON Schema and image input only if the model supports them.
+In **Settings → Artificial intelligence**, choose Gemini, Claude, or an OpenAI-compatible Chat Completions endpoint. Enter your model and personal API key, then test the connection. For custom endpoints, use an HTTPS base URL including the version prefix (for example, `https://example.org/v1`). Enable JSON Schema and image input only if the model supports them.
 
 Use **+ → Create from prompt** to draft up to 100 cards with optional examples. You can also translate empty fields, suggest examples for existing words, or extract vocabulary from selected OCR text or an image. Review the drafts before saving. TSV copies include words and translations only.
 

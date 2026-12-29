@@ -53,7 +53,7 @@ export default function RoundControls({ queue, onStart, onRetry, onDone, reviews
   const reviews = planRound(counts, budget, 'reviews').size;
   const extra = planRound(counts, budget, 'extra').size;
   const exhausted = budget && !round.available && counts.fresh > 0;
-  const changeLimit = () => router.push('/settings');
+  const changeLimit = () => router.push('/settings/study');
   const extraLabel = extra === 1 ? t('One more new card') : t('{count} more new cards', { count: extra });
   const allLabel = t('All available · {count}', { count: all.toLocaleString(locale) });
   function launchAll() {

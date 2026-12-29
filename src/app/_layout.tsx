@@ -47,7 +47,12 @@ export default function RootLayout() {
     <Stack.Screen name="folders/[id]/index" options={{ title: t("Folder") }} />
     <Stack.Screen name="study/[id]/index" options={{ title: t("Study together") }} />
     <Stack.Screen name="study/[id]/session" options={{ title: t("Study together") }} />
-    <Stack.Screen name="settings" options={{ title: t("Settings") }} />
+    <Stack.Screen name="settings/index" options={{ title: t("Settings") }} />
+    <Stack.Screen name="settings/general" options={{ title: t("General") }} />
+    <Stack.Screen name="settings/study" options={{ title: t("Learning") }} />
+    <Stack.Screen name="settings/voice" options={{ title: t("Voice and pronunciation") }} />
+    <Stack.Screen name="settings/ai" options={{ title: t("Artificial intelligence") }} />
+    <Stack.Screen name="settings/downloads" options={{ title: t("Downloads") }} />
     <Stack.Screen name="debug/ocr" options={{ title: t("Test Korean OCR") }} />
     <Stack.Screen name="debug/speech" options={{ title: t("Debug") }} />
     <Stack.Screen name="debug/translation" options={{ title: t("Test Apple Translation") }} />

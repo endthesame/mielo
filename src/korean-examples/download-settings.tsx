@@ -1,9 +1,9 @@
 import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import SettingsAction from '../settings/SettingsAction';
-import { colors, fontSize, radius, spacing } from '../theme';
-import { downloadSizeLabel } from '../utils/download-size';
+import { settingsStyles as styles } from '../settings/settings-styles';
+import { downloadSizeLabel, installedSizeLabel } from '../utils/download-size';
 import { deleteCorpus, remoteCorpus, getCorpusInfo } from './corpus';
 import { deleteKiwiModel, getKiwiModelInfo, kiwiDownloadSize } from './kiwi-model';
 
@@ -58,15 +58,15 @@ export default function KoreanDownloadSettings({ disabled, onBusyChange }: { dis
     <View style={styles.card}>
       <Text style={styles.label}>{t("Example data")}</Text>
       <Text style={styles.caption}>{corpusError ? t("Couldn’t open the downloaded data.") : corpus === undefined ? t("Checking…")
-        : remoteCorpus ? downloadSizeLabel(remoteCorpus.size) : corpus ? t("Installed") : t("Downloads are currently unavailable.")}</Text>
+        : corpus ? installedSizeLabel(remoteCorpus?.size) : remoteCorpus ? downloadSizeLabel(remoteCorpus.size) : t("Downloads are currently unavailable.")}</Text>
       {corpus === null && remoteCorpus && <Text style={styles.caption}>{t("Downloaded the first time you find examples for a deck.")}</Text>}
       {(corpus || corpusError) && <SettingsAction title={t("Delete data")} variant="destructive" disabled={disabled}
         onPress={() => confirmDelete('corpus')} />}
     </View>
     <View style={styles.card}>
       <Text style={styles.label}>{t("Kiwi · Dictionary form search")}</Text>
-      <Text style={styles.caption}>{kiwiDownloadSize ? downloadSizeLabel(kiwiDownloadSize)
-        : model ? t("Installed") : t("Model download is unavailable in this build.")}</Text>
+      <Text style={styles.caption}>{model?.complete ? installedSizeLabel(kiwiDownloadSize)
+        : kiwiDownloadSize ? downloadSizeLabel(kiwiDownloadSize) : t("Model download is unavailable in this build.")}</Text>
       {model && !model.complete &&
         <Text style={styles.error}>{t("The model is incomplete. Download it again.")}</Text>}
       {model === null && kiwiDownloadSize && <Text style={styles.caption}>{t("The Kiwi model downloads when you first search by dictionary form.")}</Text>}
@@ -76,12 +76,3 @@ export default function KoreanDownloadSettings({ disabled, onBusyChange }: { dis
     {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
   </View>;
 }
-
-const styles = StyleSheet.create({
-  section: { gap: spacing.xs },
-  heading: { color: colors.text, fontSize: 18, letterSpacing: -0.3, fontWeight: '700' },
-  card: { padding: spacing.md, borderRadius: radius.button, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, gap: spacing.xs },
-  label: { color: colors.text, fontSize: fontSize.body, fontWeight: '700' },
-  caption: { color: colors.muted, fontSize: fontSize.caption },
-  error: { color: colors.danger, fontSize: fontSize.caption },
-});

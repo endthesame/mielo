@@ -63,8 +63,8 @@ export function Customize({ hint, onChange, children }: { hint: string; onChange
   </>;
 }
 
-export function Send({ operation, count, onSend, title, disabled }: {
-  operation: ReturnType<typeof useOperation>; count: number; onSend: () => void; title?: string; disabled?: boolean;
+export function Send({ operation, count, onSend, title, disabled, secondary }: {
+  operation: ReturnType<typeof useOperation>; count: number; onSend: () => void; title?: string; disabled?: boolean; secondary?: boolean;
 }) {
   const t = useTranslation();
   const { profile, busy, error, stop } = operation;
@@ -74,7 +74,7 @@ export function Send({ operation, count, onSend, title, disabled }: {
     {error && <Text accessibilityRole="alert" style={ui.error}>{t(error)}{operation.delay ? ' ' + t('Retry in {seconds} s.', { seconds: operation.delay }) : ''}</Text>}
     {busy && <Text style={ui.note} accessibilityLiveRegion="polite">{t('Sending…')}</Text>}
     {busy ? <Button title={t('Stop')} variant="secondary" onPress={stop} /> :
-      <Button title={title ?? t('Send to {name}', { name: recipient(profile) })} disabled={disabled || !count} onPress={onSend} />}
+      <Button variant={secondary ? 'secondary' : 'primary'} title={title ?? t('Send to {name}', { name: recipient(profile) })} disabled={disabled || !count} onPress={onSend} />}
   </View>;
 }
 

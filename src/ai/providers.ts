@@ -17,6 +17,14 @@ export class AiError extends Error {
   constructor(readonly label: Message, readonly retryAfter?: number) { super(label); }
 }
 
+export class AiBatchError extends AiError {
+  constructor(reason: 'timeout' | 'truncated') {
+    super(reason === 'timeout'
+      ? 'The AI request timed out. Check your connection or try a smaller request.'
+      : 'The AI response was cut short. Try a smaller request.');
+  }
+}
+
 export function endpoint(config: Settings) {
   if (config.provider === 'gemini') return 'https://generativelanguage.googleapis.com/v1beta/interactions';
   if (config.provider === 'claude') return 'https://api.anthropic.com/v1/messages';
@@ -93,7 +101,14 @@ const gemini = z.object({ status: z.literal('completed'), steps: z.array(z.objec
 const claude = z.object({ stop_reason: z.literal('end_turn'), content: blocks });
 const chat = z.object({ choices: z.array(z.object({ finish_reason: z.literal('stop'), message: z.object({ content: z.string(), refusal: z.nullish(z.never()) }) })) });
 
+const truncated = {
+  custom: z.object({ choices: z.tuple([z.object({ finish_reason: z.literal('length') })]).rest(z.unknown()) }),
+  claude: z.object({ stop_reason: z.literal('max_tokens') }),
+  gemini: z.object({ status: z.literal('incomplete') }),
+};
+
 export function readOutput(config: Settings, response: unknown): unknown {
+  if (truncated[config.provider].safeParse(response).success) throw new AiBatchError('truncated');
   try {
     let output: string;
     if (config.provider === 'custom') output = chat.parse(response).choices[0].message.content;

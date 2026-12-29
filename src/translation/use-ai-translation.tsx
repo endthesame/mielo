@@ -23,6 +23,7 @@ export function useAiTranslation(pair: TranslationPair, apply: Apply, undo: (ope
   const [hint, setHint] = useState('');
   const [quickId, setQuickId] = useState<number>();
   const [limited, setLimited] = useState(false);
+  const [batchId, setBatchId] = useState('');
   const [processed, setProcessed] = useState(0);
   const [last, setLast] = useState<string>();
   const [partial, setPartial] = useState(false);
@@ -35,6 +36,7 @@ export function useAiTranslation(pair: TranslationPair, apply: Apply, undo: (ope
       setLimited(items.length > 100);
       setTarget(pair.target);
       setRows(items.slice(0, 100));
+      setBatchId(randomUUID());
       setProcessed(0);
       setHint('');
       operation.setError(undefined);
@@ -66,9 +68,10 @@ export function useAiTranslation(pair: TranslationPair, apply: Apply, undo: (ope
     const entries = quick ?? rows;
     void operation.run(async (config, signal) => {
       setQuickId(quick?.[0].id);
-      const id = randomUUID();
-      let skipped = false;
-      setPartial(false);
+      // Resuming a stopped batch must keep all fills under one undo action.
+      const id = quick ? randomUUID() : batchId;
+      let skipped = !quick && processed > 0 && partial;
+      setPartial(skipped);
       for (let offset = quick ? 0 : processed; offset < entries.length; offset += 20) {
         const batch = entries.slice(offset, offset + 20);
         const items = batch.map(row => ({ id: String(row.id), text: row.text.trim() }));

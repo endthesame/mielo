@@ -19,6 +19,8 @@ In **Settings → AI**, choose Gemini, Claude, or an OpenAI-compatible Chat Comp
 
 Use **+ → Create from prompt** to draft up to 100 cards with optional examples. You can also translate empty fields, suggest examples for existing words, or extract vocabulary from selected OCR text or an image. Review the drafts before saving. TSV copies include words and translations only.
 
+Mielo checks generated words against your deck locally. Later batches and manual retries include recent terms suggested by the model, including skipped duplicates. You can save the available cards or request the missing ones. Additional requests beyond the displayed batch count require your confirmation.
+
 To override the number of cards per generation request, set these values in `.env.local` and restart Metro or rebuild. Both accept whole numbers from 1 to 100. The defaults are shown below.
 
 ```dotenv

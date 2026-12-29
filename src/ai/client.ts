@@ -1,7 +1,7 @@
 import { fetch } from 'expo/fetch';
 import { Buffer } from 'buffer';
 import { getKey, isCurrent, type Profile } from './connection';
-import { AiError, buildRequest, endpoint, readOutput, type Settings, type Task } from './providers';
+import { AiBatchError, AiError, buildRequest, endpoint, readOutput, type Settings, type Task } from './providers';
 
 async function readBody(response: Awaited<ReturnType<typeof fetch>>) {
   const reader = response.body?.getReader();
@@ -14,7 +14,7 @@ async function readBody(response: Awaited<ReturnType<typeof fetch>>) {
     size += value.byteLength;
     if (size > 256 * 1024) {
       await reader.cancel();
-      throw new AiError('Select less text and try again.');
+      throw new AiBatchError('truncated');
     }
     chunks.push(value);
   }
@@ -27,7 +27,11 @@ export async function send(config: Settings, key: string, task: Task, signal: Ab
   const cancel = () => controller.abort();
   if (signal.aborted) throw new Error('Cancelled');
   signal.addEventListener('abort', cancel);
-  const timer = setTimeout(cancel, task.image ? 60000 : 30000);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    cancel();
+  }, task.image ? 60000 : 30000);
   try {
     const response = await fetch(endpoint(config), {
       method: 'POST', ...buildRequest(config, key, task), redirect: 'error', credentials: 'omit', signal: controller.signal,
@@ -45,6 +49,11 @@ export async function send(config: Settings, key: string, task: Task, signal: Ab
       throw new AiError('AI is unavailable. Try again later.');
     }
     return readOutput(config, await readBody(response));
+  } catch (error) {
+    if (timedOut && !signal.aborted) {
+      throw new AiBatchError('timeout');
+    }
+    throw error;
   } finally {
     clearTimeout(timer);
     signal.removeEventListener('abort', cancel);

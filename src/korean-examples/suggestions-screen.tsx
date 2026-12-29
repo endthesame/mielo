@@ -53,7 +53,8 @@ export default function SuggestionsScreen({ onRemaining, deck, onBusyChange, onC
     setStatus(t("Preparing search…"));
     if (withKiwi) {
       try {
-        await prepareKiwiModel(setStatus);
+        await prepareKiwiModel(percent => setStatus(percent === null ? t("Installing Kiwi model…")
+          : percent ? t("Downloading Kiwi model… {percent}%", { percent }) : t("Downloading Kiwi model…")));
       } catch (reason) {
         setError(asDownloadError(reason).message);
         return;
@@ -70,7 +71,6 @@ export default function SuggestionsScreen({ onRemaining, deck, onBusyChange, onC
 
   function downloadAndSearch() {
     void run(t("Downloading data…"), t("Couldn’t find examples. Try again."), async () => {
-      setDownloadPercent(0);
       try {
         await installCorpus((percent) => {
           setDownloadPercent(percent);

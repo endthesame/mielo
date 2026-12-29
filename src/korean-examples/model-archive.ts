@@ -28,7 +28,7 @@ export const modelManifests = {
 
 export type ModelVersion = keyof typeof modelManifests;
 
-export async function extractModel(archive: File, destination: Directory, version: ModelVersion) {
+export async function extractModel(archive: File, destination: Directory, version: ModelVersion, signal?: AbortSignal) {
   const modelFiles = modelManifests[version];
   const block = new Uint8Array(512);
   const seen = new Set<string>();
@@ -88,6 +88,7 @@ export async function extractModel(archive: File, destination: Directory, versio
     let length = 0;
     while (length < archiveSize) {
       const chunk = await input.readBytes(256 * 1024);
+      signal?.throwIfAborted();
       if (!chunk.length) throw new DownloadError('damaged');
       length += chunk.length;
       unzip.push(chunk, length === archiveSize);

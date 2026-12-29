@@ -73,7 +73,7 @@ EXPO_PUBLIC_KOREAN_CORPUS_SIZE=31551488
 EXPO_PUBLIC_KOREAN_CORPUS_SHA256=861435f55365863f2e2efa159488c0a6333f9d544794e67b6dfd6637c0e05a89
 ```
 
-The core package downloads ConG 0.26.0 on demand. Existing 0.25.0 installations remain usable. To upgrade, delete the Kiwi model in Settings and run dictionary form search again.
+Download the Korean corpus and optional Kiwi ConG 0.26.0 model in **Settings → Downloads** or during example search. Existing ConG 0.25.0 installations remain usable. To switch versions, delete and download the model again in Settings.
 
 ### TinyASR pilot (iOS)
 

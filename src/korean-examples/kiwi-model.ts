@@ -1,6 +1,5 @@
-import { downloadFile } from '../downloads/file';
+import { downloadVerifiedFile, type DownloadProgress } from './download';
 import { DownloadError } from '../downloads/errors';
-import { t } from '../i18n/messages';
 import { Directory, File, Paths } from 'expo-file-system';
 import { Kiwi } from 'kiwi-nlp-expo';
 import { extractModel, modelManifests, type ModelVersion } from './model-archive';
@@ -32,14 +31,14 @@ export function hasKiwiModel() {
   return getKiwiModelInfo()?.complete ?? false;
 }
 
-export function prepareKiwiModel(onStatus: (status: string) => void) {
+export function prepareKiwiModel(onProgress: DownloadProgress, signal?: AbortSignal) {
   if (hasKiwiModel()) return Promise.resolve();
   if (download) return download;
-  download = installModel(onStatus).finally(() => { download = undefined; });
+  download = installModel(onProgress, signal).finally(() => { download = undefined; });
   return download;
 }
 
-async function installModel(onStatus: (status: string) => void) {
+async function installModel(onProgress: DownloadProgress, signal?: AbortSignal) {
   if (!archiveUrl || !kiwiDownloadSize) throw new DownloadError('unavailable');
   const root = modelRoot();
   const installed = modelDirectory(downloadVersion);
@@ -48,17 +47,12 @@ async function installModel(onStatus: (status: string) => void) {
   try {
     if (archive.exists) archive.delete();
     if (staged.exists) staged.delete();
-    onStatus(t("Downloading Kiwi model…"));
-    await downloadFile(archiveUrl, archive, {
-      requiredSpace: kiwiModelSize + Object.values(modelManifests[downloadVersion]).reduce((sum, size) => sum + size, 0),
-      onProgress: ({ bytesWritten }) => onStatus(t("Downloading Kiwi model… {percent}%", { percent: Math.min(100, Math.round(bytesWritten / kiwiModelSize * 100)) })),
-    });
-    if (archive.size !== kiwiModelSize || await archive.digest('SHA-256') !== archiveHash) {
-      throw new DownloadError('damaged');
-    }
-    onStatus(t("Installing Kiwi model…"));
+    const unpackedSize = Object.values(modelManifests[downloadVersion]).reduce((sum, size) => sum + size, 0);
+    await downloadVerifiedFile({ url: archiveUrl, size: kiwiDownloadSize, sha256: archiveHash },
+      archive, onProgress, signal, unpackedSize);
     staged.create({ intermediates: true });
-    await extractModel(archive, staged, downloadVersion);
+    await extractModel(archive, staged, downloadVersion, signal);
+    signal?.throwIfAborted();
     await removeInstalledModels();
     staged.move(installed);
   } finally {

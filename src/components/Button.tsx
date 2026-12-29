@@ -4,6 +4,7 @@ import { colors, fontSize, radius, spacing } from '../theme';
 
 type Props = {
   title: string;
+  accessibilityLabel?: string;
   onPress: () => void;
   variant?: 'primary' | 'secondary' | 'text' | 'destructive';
   align?: 'center' | 'start';
@@ -14,7 +15,7 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-export default function Button({ title, onPress, variant = 'primary', align = 'center', disabled = false, busy = false, expanded, badge, style }: Props) {
+export default function Button({ title, accessibilityLabel, onPress, variant = 'primary', align = 'center', disabled = false, busy = false, expanded, badge, style }: Props) {
   const { fontScale } = useWindowDimensions();
   const stackBadge = fontScale >= 1.8;
   const inactive = disabled || busy;
@@ -31,7 +32,7 @@ export default function Button({ title, onPress, variant = 'primary', align = 'c
     {label}
     <Text style={styles.badge}>{badge.text}</Text>
   </View> : label;
-  return <Pressable accessibilityRole="button" accessibilityLabel={badge?.accessibilityLabel} accessibilityState={{ disabled: inactive, busy, expanded }}
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? badge?.accessibilityLabel} accessibilityState={{ disabled: inactive, busy, expanded }}
     disabled={inactive} onPress={onPress} onPressIn={() => moveFace(0.98)} onPressOut={() => moveFace(1)}
     style={({ pressed }) => [primary ? styles.primary : styles.base, !primary && styles[variant],
       !primary && align === 'start' && styles.start, variant === 'text' && styles.textInset, style, inactive && styles.disabled, pressed && !primary && styles.pressed]}>

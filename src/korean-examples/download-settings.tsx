@@ -1,78 +1,148 @@
-import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { asDownloadError } from '../downloads/errors';
+import { useTranslation } from '../i18n/use-translation';
 import SettingsAction from '../settings/SettingsAction';
+import type { SettingsProps } from '../settings/SettingsPage';
 import { settingsStyles as styles } from '../settings/settings-styles';
+import { colors, spacing } from '../theme';
 import { downloadSizeLabel, installedSizeLabel } from '../utils/download-size';
-import { deleteCorpus, remoteCorpus, getCorpusInfo } from './corpus';
-import { deleteKiwiModel, getKiwiModelInfo, kiwiDownloadSize } from './kiwi-model';
+import { deleteCorpus, remoteCorpus, getCorpusInfo, installCorpus } from './corpus';
+import { deleteKiwiModel, getKiwiModelInfo, kiwiDownloadSize, prepareKiwiModel } from './kiwi-model';
 
-export default function KoreanDownloadSettings({ disabled, onBusyChange }: { disabled: boolean; onBusyChange: (busy: boolean) => void }) {
+type Props = SettingsProps & { disabled: boolean };
+type Resource = 'corpus' | 'kiwi';
+type Installation = 'checking' | 'missing' | 'broken' | { size: number | null };
+type Operation = 'delete' | 'cancel' | 'verify' | number;
+
+async function inspect(resource: Resource): Promise<Installation> {
+  if (resource === 'corpus') {
+    return await getCorpusInfo() ? { size: remoteCorpus?.size ?? null } : 'missing';
+  }
+  const model = getKiwiModelInfo();
+  if (!model) return 'missing';
+  return model.complete ? { size: model.downloadSize } : 'broken';
+}
+
+export default function KoreanDownloadSettings(props: Props) {
   const t = useTranslation();
-  const [corpus, setCorpus] = useState<Awaited<ReturnType<typeof getCorpusInfo>>>();
-  const [corpusError, setCorpusError] = useState(false);
-  const [model, setModel] = useState(getKiwiModelInfo);
+  return <View style={styles.section}>
+    <Text style={styles.heading} accessibilityRole="header">{t('Korean examples')}</Text>
+    <View style={[styles.card, local.group]}>
+      <DownloadRow resource="corpus" {...props} />
+      <DownloadRow resource="kiwi" {...props} />
+    </View>
+  </View>;
+}
+
+function DownloadRow({ resource, disabled, onBusyChange }: Props & { resource: Resource }) {
+  const t = useTranslation();
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 360 || fontScale > 1.3;
+  const corpus = resource === 'corpus';
+  const name = corpus ? t('Example data') : t('Kiwi · Dictionary form search');
+  const bytes = corpus ? remoteCorpus?.size : kiwiDownloadSize;
+  const [installation, setInstallation] = useState<Installation>('checking');
+  const [operation, setOperation] = useState<Operation>();
   const [error, setError] = useState('');
-  const pending = useRef(false);
+  const pending = useRef<AbortController | null>(null);
 
   useEffect(() => {
     let active = true;
-    void getCorpusInfo().then((info) => { if (active) setCorpus(info); }).catch((reason) => {
-      console.error(reason);
-      if (active) setCorpusError(true);
+    void inspect(resource).catch(() => 'broken' as const).then(result => {
+      if (active) setInstallation(result);
     });
-    return () => { active = false; };
-  }, []);
+    return () => { active = false; pending.current?.abort(); };
+  }, [resource]);
 
-  function run(action: () => Promise<void>, errorMessage: string) {
-    if (pending.current) return;
-    pending.current = true;
+  async function run(action: 'download' | 'delete') {
+    if (pending.current || disabled) return;
+    const task = new AbortController();
+    pending.current = task;
     onBusyChange(true);
     setError('');
-    void action().catch((reason) => {
-      console.error(reason);
-      setError(errorMessage);
-    }).finally(() => { pending.current = false; onBusyChange(false); });
+    try {
+      if (action === 'delete') {
+        setOperation('delete');
+        if (corpus) deleteCorpus();
+        else await deleteKiwiModel();
+        setInstallation('missing');
+      } else {
+        const install = corpus ? installCorpus : prepareKiwiModel;
+        setOperation(0);
+        await install(percent => {
+          if (!task.signal.aborted) setOperation(percent ?? 'verify');
+        }, task.signal);
+        setInstallation({ size: bytes ?? null });
+      }
+    } catch (reason) {
+      if (!task.signal.aborted) {
+        setError(action === 'delete' ? t('Couldn’t delete the download.') : asDownloadError(reason).message);
+      }
+    } finally {
+      pending.current = null;
+      setOperation(undefined);
+      onBusyChange(false);
+    }
   }
 
-  function confirmDelete(type: 'corpus' | 'kiwi') {
-    const isCorpus = type === 'corpus';
-    Alert.alert(isCorpus ? t("Delete example data?") : t("Delete the Kiwi model?"),
-      isCorpus ? t("Saved examples will stay in your decks.") : t("You can download the model again to search by dictionary form."), [
-        { text: t("Cancel"), style: 'cancel' },
-        { text: t("Delete"), style: 'destructive', onPress: () => run(async () => {
-          if (isCorpus) {
-            deleteCorpus();
-            setCorpus(null);
-            setCorpusError(false);
-          } else {
-            await deleteKiwiModel();
-            setModel(null);
-          }
-        }, t("Couldn’t delete the download.")) },
+  function confirmDelete() {
+    Alert.alert(corpus ? t('Delete example data?') : t('Delete the Kiwi model?'),
+      corpus ? t('Saved examples will stay in your decks.') : t('You can download the model again to search by dictionary form.'), [
+        { text: t('Cancel'), style: 'cancel' },
+        { text: t('Delete'), style: 'destructive', onPress: () => void run('delete') },
       ]);
   }
 
-  return <View style={styles.section}>
-    <Text style={styles.heading} accessibilityRole="header" maxFontSizeMultiplier={2}>{t("Korean examples")}</Text>
-    <View style={styles.card}>
-      <Text style={styles.label}>{t("Example data")}</Text>
-      <Text style={styles.caption}>{corpusError ? t("Couldn’t open the downloaded data.") : corpus === undefined ? t("Checking…")
-        : corpus ? installedSizeLabel(remoteCorpus?.size) : remoteCorpus ? downloadSizeLabel(remoteCorpus.size) : t("Downloads are currently unavailable.")}</Text>
-      {corpus === null && remoteCorpus && <Text style={styles.caption}>{t("Downloaded the first time you find examples for a deck.")}</Text>}
-      {(corpus || corpusError) && <SettingsAction title={t("Delete data")} variant="destructive" disabled={disabled}
-        onPress={() => confirmDelete('corpus')} />}
+  function caption() {
+    if (typeof operation === 'number') return t('Downloading data… {value}', { value: operation }) + '%';
+    if (operation === 'verify') return corpus ? t('Checking downloaded data…') : t('Installing Kiwi model…');
+    if (operation === 'cancel') return t('Cancelling…');
+    if (operation === 'delete') return t('Refreshing downloads…');
+    if (installation === 'checking') return t('Checking…');
+    if (installation === 'broken') return corpus ? t('Couldn’t open the downloaded data.') : t('The model is incomplete. Download it again.');
+    if (installation === 'missing') return bytes ? downloadSizeLabel(bytes) : t('Downloads are currently unavailable.');
+    return installedSizeLabel(installation.size);
+  }
+
+  function action() {
+    const label = (title: string) => ({ title, accessibilityLabel: title + ', ' + name });
+    if (typeof operation === 'number' || operation === 'verify') {
+      return <SettingsAction {...label(t('Cancel'))} onPress={() => {
+        setOperation('cancel');
+        pending.current?.abort();
+      }} />;
+    }
+    if (operation || installation === 'checking') return null;
+    if (installation === 'missing') return bytes ? <SettingsAction {...label(error ? t('Try again') : t('Download'))}
+      disabled={disabled} onPress={() => void run('download')} /> : null;
+    return <SettingsAction {...label(t('Delete'))} variant="destructive" disabled={disabled} onPress={confirmDelete} />;
+  }
+
+  return <View style={[local.item, !corpus && local.divider]}>
+    <View style={!stacked && local.row}>
+      <View style={[local.details, !stacked && local.flex]}>
+        <Text style={[styles.label, local.title]}>{name}</Text>
+        <Text style={installation === 'broken' && operation === undefined ? styles.error : styles.caption}>{caption()}</Text>
+        {typeof operation === 'number' && <View style={local.track} accessibilityRole="progressbar"
+          accessibilityLabel={name} accessibilityValue={{ min: 0, max: 100, now: operation }}>
+          <View style={[local.fill, { width: `${operation}%` }]} />
+        </View>}
+      </View>
+      {action()}
     </View>
-    <View style={styles.card}>
-      <Text style={styles.label}>{t("Kiwi · Dictionary form search")}</Text>
-      <Text style={styles.caption}>{model?.complete ? installedSizeLabel(model.downloadSize)
-        : kiwiDownloadSize ? downloadSizeLabel(kiwiDownloadSize) : t("Model download is unavailable in this build.")}</Text>
-      {model && !model.complete &&
-        <Text style={styles.error}>{t("The model is incomplete. Download it again.")}</Text>}
-      {model === null && kiwiDownloadSize && <Text style={styles.caption}>{t("The Kiwi model downloads when you first search by dictionary form.")}</Text>}
-      {model !== null && <SettingsAction title={t("Delete Kiwi model")} variant="destructive" disabled={disabled} onPress={() => confirmDelete('kiwi')} />}
-    </View>
-    {disabled && pending.current && <Text style={styles.caption} accessibilityLiveRegion="polite">{t("Refreshing downloads…")}</Text>}
-    {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
+    {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
   </View>;
 }
+
+const local = StyleSheet.create({
+  group: { paddingVertical: 0, gap: 0 },
+  item: { paddingVertical: spacing.sm, gap: spacing.xs },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  details: { gap: spacing.xxs },
+  flex: { flex: 1 },
+  title: { fontWeight: '600' },
+  track: { height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: colors.progressTrack },
+  fill: { height: '100%', backgroundColor: colors.primary },
+});

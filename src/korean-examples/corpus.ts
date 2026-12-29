@@ -1,4 +1,4 @@
-import { downloadFile } from '../downloads/file';
+import { downloadVerifiedFile, type DownloadProgress } from './download';
 import { DownloadError } from '../downloads/errors';
 import { Directory, File, Paths } from 'expo-file-system';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
@@ -8,9 +8,9 @@ const installedCorpus = () => new File(corpusDirectory(), 'corpus.sqlite');
 const revisionPattern = /^[a-zA-Z0-9._-]{1,100}$/u;
 const maxSize = 256 * 1024 * 1024;
 const url = process.env.EXPO_PUBLIC_KOREAN_CORPUS_URL;
-const sha256 = process.env.EXPO_PUBLIC_KOREAN_CORPUS_SHA256;
+const sha256 = process.env.EXPO_PUBLIC_KOREAN_CORPUS_SHA256 ?? '';
 const size = Number(process.env.EXPO_PUBLIC_KOREAN_CORPUS_SIZE);
-export const remoteCorpus = url?.startsWith('https://') && /^[a-f0-9]{64}$/u.test(sha256 ?? '') &&
+export const remoteCorpus = url?.startsWith('https://') && /^[a-f0-9]{64}$/u.test(sha256) &&
   Number.isSafeInteger(size) && size > 0 && size <= maxSize ? { url, sha256, size } : null;
 
 let installing = false;
@@ -48,7 +48,7 @@ export function getCorpusInfo() {
   return withCorpus(async (_, revision) => ({ revision }));
 }
 
-export async function installCorpus(onProgress: (percent: number | null) => void) {
+export async function installCorpus(onProgress: DownloadProgress, signal?: AbortSignal) {
   if (!remoteCorpus) throw new DownloadError('unavailable');
   if (installing || readers) throw new Error('Corpus is in use');
   const directory = corpusDirectory();
@@ -59,21 +59,7 @@ export async function installCorpus(onProgress: (percent: number | null) => void
   try {
     directory.create({ idempotent: true, intermediates: true });
     if (staged.exists) staged.delete();
-    let percent = 0;
-    await downloadFile(remoteCorpus.url, staged, {
-      requiredSpace: remoteCorpus.size,
-      onProgress: ({ bytesWritten }) => {
-        // The size in the build config also works when the response has no Content-Length.
-        const next = Math.min(100, Math.floor(bytesWritten / remoteCorpus.size * 100));
-        if (next <= percent) return;
-        percent = next;
-        onProgress(percent);
-      },
-    });
-    onProgress(null);
-    if (staged.size !== remoteCorpus.size || await staged.digest('SHA-256') !== remoteCorpus.sha256) {
-      throw new DownloadError('damaged');
-    }
+    await downloadVerifiedFile(remoteCorpus, staged, onProgress, signal);
     await readCorpus(staged, async (db) => {
       const row = await db.getFirstAsync<{ quick_check: string }>('PRAGMA quick_check(1)');
       if (row?.quick_check !== 'ok') throw new DownloadError('damaged');
@@ -85,6 +71,7 @@ export async function installCorpus(onProgress: (percent: number | null) => void
       await db.getFirstAsync('SELECT term, sentence_id FROM surface_index LIMIT 1');
       await db.getFirstAsync('SELECT term, sentence_id FROM lemma_index LIMIT 1');
     });
+    signal?.throwIfAborted();
     staged.move(installed);
   } finally {
     const leftover = new File(directory, 'corpus-staging.sqlite');

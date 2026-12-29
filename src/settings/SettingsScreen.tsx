@@ -5,6 +5,7 @@ import { useConnection } from '../ai/connection';
 import { recipient } from '../ai/providers';
 import { LibraryIcon } from '../decks/library-controls';
 import { useTranslation } from '../i18n/use-translation';
+import { availableEngines } from '../speech';
 import { colors, fontSize, radius, spacing } from '../theme';
 import { settingsStyles } from './settings-styles';
 
@@ -39,18 +40,18 @@ export default function SettingsScreen() {
         onPress={() => router.push('/settings/general')} />
       <Category icon="rectangle.stack" title={t('Learning')} detail={t('Daily limit and translation language')}
         onPress={() => router.push('/settings/study')} />
-      <Category icon="mic" title={t('Voice and pronunciation')} detail={t('Voice answers and recognition')}
-        onPress={() => router.push('/settings/voice')} />
+      {availableEngines.length > 0 && <Category icon="mic" title={t('Voice and pronunciation')} detail={t('Voice answers and recognition')}
+        onPress={() => router.push('/settings/voice')} />}
       <Category icon="sparkles" title={t('Artificial intelligence')} detail={aiStatus}
-        disabled={profile === undefined} onPress={() => router.push('/settings/ai')} />
-      <Category icon="arrow.down.circle" title={t('Downloads')} last
-        detail={process.env.EXPO_OS === 'ios' ? t('Models and Korean examples') : t('Whisper model')}
-        onPress={() => router.push('/settings/downloads')} />
+        last={process.env.EXPO_OS !== 'ios'} disabled={profile === undefined} onPress={() => router.push('/settings/ai')} />
+      {process.env.EXPO_OS === 'ios' && <Category icon="arrow.down.circle" title={t('Downloads')} last
+        detail={t('Models and Korean examples')}
+        onPress={() => router.push('/settings/downloads')} />}
     </View>
     {__DEV__ && <View style={settingsStyles.section}>
       <Text style={settingsStyles.heading} accessibilityRole="header">{t('Debug')}</Text>
       <View style={styles.group}>
-        <Category icon="waveform" title={t('Test speech recognition')} onPress={() => router.push('/debug/speech')} />
+        {availableEngines.length > 0 && <Category icon="waveform" title={t('Test speech recognition')} onPress={() => router.push('/debug/speech')} />}
         <Category icon="text.viewfinder" title={t('Test Korean OCR')} onPress={() => router.push('/debug/ocr')} last={process.env.EXPO_OS !== 'ios'} />
         {process.env.EXPO_OS === 'ios' && <Category icon="globe" title={t('Test Apple Translation')}
           last onPress={() => router.push('/debug/translation')} />}

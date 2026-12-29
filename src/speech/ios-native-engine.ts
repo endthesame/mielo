@@ -18,6 +18,7 @@ declare class NativeSpeech extends NativeModule<Events> {
 }
 
 const native = requireOptionalNativeModule<NativeSpeech>('MieloSpeech');
+export const appleSpeechAvailable = !!native;
 
 async function begin(request: SpeechRequest, uri: string | null, onText?: (text: string) => void) {
   if (!native) throw new Error(t("Apple speech recognition is unavailable for this language."));
@@ -34,7 +35,7 @@ async function begin(request: SpeechRequest, uri: string | null, onText?: (text:
   const subscription = module.addListener('recognition', (event) => {
     if (event.id !== id) return;
     if (event.failed) {
-      reject(new Error(t("Apple speech recognition couldn’t finish. Try Whisper or type your answer.")));
+      reject(new Error(t("Apple speech recognition couldn’t finish. Try again or type your answer.")));
       return;
     }
     if (event.final) resolve({ candidates: event.candidates.filter((candidate) => candidate.trim()) });

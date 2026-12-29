@@ -252,3 +252,30 @@ test('study snapshot limits large imports and prioritizes learning, relearning, 
     assert.match(db.prepare('EXPLAIN QUERY PLAN ' + startedTodaySql).all('a','b').map(row => row.detail).join(' '), /review_logs_time_idx/);
   } finally { db.close(); }
 });
+
+const { migrateLegacySpeech } = require('../src/database/legacy-speech.ts');
+
+test('legacy speech cleanup retries partial deletion and preserves a new engine selection', async () => {
+  const db = migratedThrough(migrations.length);
+  const storage = {
+    getFirstAsync: (sql, ...args) => db.prepare(sql).get(...args),
+    runAsync: (sql, ...args) => db.prepare(sql).run(...args),
+  };
+  const files = new Set(['document/ggml-tiny.bin', 'cache/ggml-tiny-download.bin', 'document/other.bin']);
+  const remove = (location, name) => files.delete(location + '/' + name);
+  try {
+    db.exec("INSERT INTO settings VALUES ('speech_engine', 'whisper'), ('voice_enabled', 'false')");
+    await assert.rejects(migrateLegacySpeech(storage, (location, name) => {
+      if (location === 'cache') throw new Error('busy');
+      remove(location, name);
+    }), /busy/);
+    assert.equal(db.prepare("SELECT value FROM settings WHERE key = 'speech_engine'").get(), undefined);
+    assert.equal(files.size, 2);
+    db.exec("INSERT INTO settings VALUES ('speech_engine', 'tinyasr')");
+    await migrateLegacySpeech(storage, remove);
+    assert.deepEqual([...files], ['document/other.bin']);
+    assert.equal(db.prepare("SELECT value FROM settings WHERE key = 'speech_engine'").get().value, 'tinyasr');
+    assert.equal(db.prepare("SELECT value FROM settings WHERE key = 'voice_enabled'").get().value, 'false');
+    await migrateLegacySpeech(storage, assert.fail);
+  } finally { db.close(); }
+});

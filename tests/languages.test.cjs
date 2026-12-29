@@ -1,7 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { languages, languageName, normalizeLanguageCode } = require('../src/languages/languages.ts');
-const { whisperTinyMultilingual } = require('../src/speech/whisper-models.ts');
 const { appleLanguage } = require('../src/translation/apple-language.ts');
 const { resolveTranslationLanguage } = require('../src/languages/translation-preference.ts');
 const { wordTranslationResult } = require('../src/translation/word-translation.ts');
@@ -15,12 +14,6 @@ test('языки приложения не ограничиваются моде
   assert.equal(normalizeLanguageCode(' SCO '), 'sco');
   assert.equal(normalizeLanguageCode('no!'), null);
   assert.equal(normalizeLanguageCode('abcd'), null);
-});
-
-test('мультиязычная модель Whisper публикует поддерживаемые коды', () => {
-  const supported = whisperTinyMultilingual.supportedLanguages;
-  for (const language of ['ko', 'en', 'jv']) assert.ok(supported.includes(language));
-  for (const language of ['eo', 'yue']) assert.ok(!supported.includes(language));
 });
 
 test('Apple Translation accepts stored language aliases and preserves script and region', () => {

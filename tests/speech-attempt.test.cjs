@@ -97,12 +97,6 @@ test('the grader handles agreed language normalizations without changing written
   assert.equal(gradeSpeech([''], ['test'], 'en').verdict, 'miss');
 });
 
-test('Whisper sound markers are ignored without blocking valid transcriptions', () => {
-  const { cleanWhisperTranscript } = require('../src/speech/whisper-transcript.ts');
-  assert.equal(cleanWhisperTranscript('[BLANK_AUDIO]'), '');
-  assert.equal(cleanWhisperTranscript('[MUSIC]\nThank you for watching.'), 'Thank you for watching.');
-});
-
 test('word detection finds out-of-order words without matching prefixes', () => {
   const { speechParts } = require('../src/speech/speech-language.ts');
   const { heardPartIndexes } = require('../src/speech/phrase-progress.ts');

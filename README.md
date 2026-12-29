@@ -5,7 +5,7 @@ Mielo is an iOS-first vocabulary app for building flashcard decks and practicing
 ## Features
 
 - **Study** with FSRS spaced repetition, repeatable flashcard practice, multiple choice, and fill-in-the-blank exercises. Practice one deck, several decks, or a folder together. Spaced rounds prioritize due cards and include up to 20 cards. The daily allowance defaults to 10 new cards across all decks. Adjust it in **Settings → Learning** or choose a one-off session from the study menu.
-- **Answer** by typing, speaking, or swiping to assess your recall. Mielo uses Apple’s on-device speech recognizer and offers optional Whisper and TinyASR models. TinyASR supports 12 languages on iOS. Pronunciation playback uses system voices.
+- **Answer** by typing, speaking, or swiping to assess your recall. Mielo uses Apple’s on-device speech recognizer by default on iOS and offers TinyASR as an optional offline engine. TinyASR supports 12 languages on iOS. Pronunciation playback uses system voices.
 - **Build decks** by entering one or more cards or importing CSV, TSV, or TXT from a file or pasted text. Cards can include readings, notes, alternative answers, images, and example sentences.
 - **Import Korean words from photos** with on-device Apple Vision OCR. Crop the page, tap recognized words to build a phrase, or select entries from the recognized text. Combine multiple photos and save the cards that are ready.
 - **Resume unfinished cards** from **+ → Continue draft**. Each deck keeps one local draft shared by manual entry, photo import, and AI generation. Starting a new batch replaces it once there is content. Saving ready cards keeps the rest in the draft.
@@ -62,12 +62,9 @@ After installing the development build, use `npm start` for JavaScript and TypeS
 
 ### Optional downloads
 
-To enable Whisper and Korean example lookup in a local build, add the following settings to `.env.local`. Each artifact is checked against its expected size in bytes and SHA-256 before installation. Restart Metro after editing the file. For a Release build, rebuild to apply changes.
+To enable Korean example lookup in a local build, add the following settings to `.env.local`. Each artifact is checked against its expected size in bytes and SHA-256 before installation. Restart Metro after editing the file. For a Release build, rebuild to apply changes.
 
 ```dotenv
-EXPO_PUBLIC_WHISPER_MODEL_URL=https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.bin
-EXPO_PUBLIC_WHISPER_MODEL_SIZE=77691713
-EXPO_PUBLIC_WHISPER_MODEL_SHA256=be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21
 EXPO_PUBLIC_KIWI_MODEL_URL=https://github.com/endthesame/kiwi-nlp-expo/releases/download/v0.1.1/kiwi_model_v0.25.0_base.tgz
 EXPO_PUBLIC_KIWI_MODEL_SIZE=87967198
 EXPO_PUBLIC_KIWI_MODEL_SHA256=2b32096ce9f48da6aaaf486db01ff46834e7e3dcb92f507879d35e3d2180a2dc

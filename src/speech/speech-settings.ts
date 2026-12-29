@@ -1,5 +1,4 @@
-import { Platform } from 'react-native';
-import { tinyAvailable } from './tinyasr/engine';
+import { availableEngines, isAvailableEngine } from './index';
 import { getDatabase } from '../database/database';
 import type { SpeechEngineId } from './speech-engine';
 
@@ -7,7 +6,7 @@ export type SpeechSettings = { engine: SpeechEngineId; autoStop: boolean; useHin
 const keys = { engine: 'speech_engine', autoStop: 'speech_autostop_enabled', useHints: 'speech_context_hints' } as const;
 
 export const defaultSpeechSettings: SpeechSettings = {
-  engine: Platform.OS === 'ios' ? 'ios_native' : 'whisper',
+  engine: availableEngines[0] ?? 'ios_native',
   autoStop: true,
   useHints: true,
 };
@@ -20,7 +19,7 @@ export async function readSpeechSettings(): Promise<SpeechSettings> {
   const values = new Map(rows.map(({ key, value }) => [key, value]));
   const engine = values.get(keys.engine);
   return {
-    engine: Platform.OS !== 'ios' || engine === 'whisper' ? 'whisper' : engine === 'tinyasr' && tinyAvailable ? 'tinyasr' : 'ios_native',
+    engine: isAvailableEngine(engine) ? engine : defaultSpeechSettings.engine,
     autoStop: values.get(keys.autoStop) !== 'false',
     useHints: values.get(keys.useHints) !== 'false',
   };

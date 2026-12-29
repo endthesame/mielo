@@ -6,7 +6,7 @@ import { useEffect, useMemo, useReducer, useRef, useState, type ComponentRef } f
 import { AppState, AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Grade } from 'ts-fsrs';
 import type { SpacedRound, ReviewCard, ReviewMode, ReviewRepository } from './review';
-import { speechEngines } from '../speech';
+import { availableEngines, speechEngines } from '../speech';
 import VoiceAnswer from './VoiceAnswer';
 import { matchesAnswer } from './evaluate-answer';
 import { matchLiveAnswer } from './live-match';
@@ -238,7 +238,7 @@ export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, ti
         onReveal={() => showAnswer()} onRecall={selfAssess} />
       {!flow.revealed ? <>
         <View style={styles.entry}>
-          {focused && voiceEnabled ? <VoiceAnswer key={card.cardId} language={card.targetLanguage}
+          {focused && voiceEnabled && availableEngines.length > 0 ? <VoiceAnswer key={card.cardId} language={card.targetLanguage}
             phrase={parts.length > 1 || Array.from(card.text).length > 15}
             settings={speechSettings}
             targets={variants}

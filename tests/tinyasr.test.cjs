@@ -74,8 +74,8 @@ test('stream serializes owned chunks, replaces previews, drains once and never r
   pcm.fill(0);
   await tick();
   assert.deepEqual(updates.map(u => [u.text, u.confirmedText]), [['go one', 'go'], ['go two', 'go']]);
-  const final = stream.finish(pcm.buffer);
-  assert.equal(final, stream.finish(pcm.buffer));
+  const final = stream.finish();
+  assert.equal(final, stream.finish());
   assert.deepEqual(await final, { candidates: ['go go'] });
   await Promise.all([stream.close(), stream.close()]);
   assert.deepEqual(calls, [[32000, 7], [2, 7], 'finish', 'close', 'release']);

@@ -1,26 +1,22 @@
 import { t } from '../i18n/messages';
-import { iosNativeEngine } from './ios-native-engine';
-import type { SpeechEngineId } from './speech-engine';
-import { tinyEngine } from './tinyasr/engine';
-import { whisperEngine } from './whisper-engine';
+import { appleSpeechAvailable, iosNativeEngine } from './ios-native-engine';
+import type { SpeechEngine, SpeechEngineId } from './speech-engine';
+import { tinyAvailable, tinyEngine } from './tinyasr/engine';
 
-export const speechEngines = {
+export const speechEngines: Record<SpeechEngineId, SpeechEngine> = {
   ios_native: iosNativeEngine,
-  whisper: whisperEngine,
   tinyasr: tinyEngine,
 };
 
-export async function resolveSpeechEngine(id: SpeechEngineId, language: string) {
-  const engine = speechEngines[id];
-  const availability = await engine.checkAvailability(language);
-  if (id === 'ios_native' && availability !== 'ready' &&
-      await whisperEngine.checkAvailability(language) === 'ready') {
-    return { engine: whisperEngine, availability: 'ready' as const };
-  }
-  return { engine, availability };
+export const availableEngines: readonly SpeechEngineId[] = [
+  ...(appleSpeechAvailable ? ['ios_native' as const] : []),
+  ...(tinyAvailable ? ['tinyasr' as const] : []),
+];
+
+export function isAvailableEngine(value: unknown): value is SpeechEngineId {
+  return availableEngines.some(id => id === value);
 }
 
-export function missingModelMessage(id: SpeechEngineId) {
-  return id === 'tinyasr' ? t('Check the TinyASR pack in Downloads.')
-    : t('Download the Whisper model in Mielo settings to use voice answers.');
+export function engineLabel(id: SpeechEngineId) {
+  return id === 'ios_native' ? t('Apple (offline)') : 'TinyASR';
 }

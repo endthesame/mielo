@@ -8,7 +8,7 @@ import { AudioAttempt } from '../speech/audio-attempt';
 import type { SpeechGrade } from '../speech/grader';
 import { SpokenAnswerAttempt } from '../speech/spoken-answer-attempt';
 import type { SpeechPart } from '../speech/speech-language';
-import { missingModelMessage, resolveSpeechEngine, speechEngines } from '../speech';
+import { speechEngines } from '../speech';
 import { t as message } from '../i18n/messages';
 import { languageName } from '../languages/languages';
 import { downloadSizeLabel } from '../utils/download-size';
@@ -149,7 +149,7 @@ export default function VoiceAnswer({ children, language, phrase, hints, setting
       if (active.current !== current) return;
       const audio = current.audio.pcm();
       const grade = liveGrade ?? (current.audio.hasSpeech
-        ? current.answer.finish((await current.session.finish(audio)).candidates) : null);
+        ? current.answer.finish((await current.session.finish()).candidates) : null);
       if (!liveGrade) await closeSession(current);
       if (active.current !== current) return;
       active.current = null;
@@ -172,7 +172,7 @@ export default function VoiceAnswer({ children, language, phrase, hints, setting
     try {
       if (installable === 'system') {
         setStatus(t("Downloading the Apple language pack…"));
-        await speechEngines.ios_native.installLanguage?.(language);
+        await speechEngines[settings.engine].installLanguage?.(language);
       } else {
         setStatus(t('Checking model…'));
         await installable.install(value => {
@@ -216,7 +216,8 @@ export default function VoiceAnswer({ children, language, phrase, hints, setting
     try {
       await audioCleanup;
       if (active.current !== current) return;
-      const { engine, availability } = await resolveSpeechEngine(settings.engine, language);
+      const engine = speechEngines[settings.engine];
+      const availability = await engine.checkAvailability(language);
       if (active.current !== current) return;
       if (availability === 'system_download') {
         setInstallable('system');
@@ -233,8 +234,8 @@ export default function VoiceAnswer({ children, language, phrase, hints, setting
         }
       }
       if (availability !== 'ready') throw new Error(availability === 'download'
-        ? missingModelMessage(settings.engine)
-        : t("Offline recognition is unavailable for this language. Try Whisper or type your answer."));
+        ? t('Check the TinyASR pack in Downloads.')
+        : t("Offline recognition is unavailable for this language. You can type your answer instead."));
       const permission = await requestRecordingPermissionsAsync();
       if (active.current !== current) return;
       if (!permission.granted) throw new Error(t("Microphone access is unavailable. You can type your answer instead."));
@@ -243,7 +244,7 @@ export default function VoiceAnswer({ children, language, phrase, hints, setting
         return [];
       }) : [];
       if (active.current !== current) return;
-      const session = await engine.startLive({ language, hints: vocabulary, signal: current.cancellation.signal, trackPhrase: current.answer.tracksWords },
+      const session = await engine.startLive({ language, hints: vocabulary, signal: current.cancellation.signal },
         (update) => {
           if (active.current !== current || current.ending) return;
           if (!current.audio.hasSpeech) return;

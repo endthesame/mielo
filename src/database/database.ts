@@ -1,3 +1,4 @@
+import { migrateLegacySpeech } from './legacy-speech';
 import { t } from '../i18n/messages';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import { Directory, File, Paths } from 'expo-file-system';
@@ -217,6 +218,14 @@ export function getDatabase(): Promise<SQLiteDatabase> {
       const db = await openDatabaseAsync('mielo.db');
       try {
         await migrate(db);
+        try {
+          await migrateLegacySpeech(db, (location, name) => {
+            const file = new File(Paths[location], name);
+            if (file.exists) file.delete();
+          });
+        } catch (error) {
+          console.warn('Could not clean up legacy speech files. Will retry on next launch.', error);
+        }
         try { await removeUnreferencedImages(db); }
         catch (error) { console.warn('Не удалось очистить неиспользуемые изображения:', error); }
         return db;

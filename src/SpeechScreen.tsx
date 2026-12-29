@@ -12,8 +12,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { tinyLanguages } from './speech/tinyasr/models';
-import { tinyAvailable } from './speech/tinyasr/engine';
-import { missingModelMessage, speechEngines } from './speech';
+import { availableEngines, engineLabel, isAvailableEngine, speechEngines } from './speech';
 import { defaultSpeechSettings } from './speech/speech-settings';
 import type { SpeechEngineId } from './speech/speech-engine';
 import { gradeSpeech } from './speech/grader';
@@ -125,11 +124,11 @@ export default function SpeechScreen() {
       if (controller.signal.aborted) return;
       setNeedsDownload(availability === 'download');
       if (availability === 'download') {
-        setMessage(missingModelMessage(engine));
+        setMessage(t('Check the TinyASR pack in Downloads.'));
         return;
       }
       if (availability === 'unsupported' || availability === 'unavailable') {
-        setMessage(t("Offline recognition is unavailable for this language. Try Whisper or type your answer."));
+        setMessage(t("Offline recognition is unavailable for this language. You can type your answer instead."));
         return;
       }
       if (availability === 'system_download') {
@@ -185,10 +184,8 @@ export default function SpeechScreen() {
       <Text style={styles.title} accessibilityRole="header">{t("Test voice recording")}</Text>
       <Host matchContents={{ vertical: true }} style={styles.control} colorScheme="light">
         <Picker selectedValue={engine} enabled={!isBusy && !isRecording} accessibilityLabel={t("Recognition engine")}
-          onValueChange={(value) => { if (value === 'ios_native' || value === 'whisper' || value === 'tinyasr') setEngine(value); }}>
-          {process.env.EXPO_OS === 'ios' && <Picker.Item value="ios_native" label={t("Apple (offline)")} />}
-          <Picker.Item value="whisper" label="Whisper" />
-          {tinyAvailable && <Picker.Item value="tinyasr" label="TinyASR" />}
+          onValueChange={(value) => { if (isAvailableEngine(value)) { setEngine(value); setNeedsDownload(false); } }}>
+          {availableEngines.map(id => <Picker.Item key={id} value={id} label={engineLabel(id)} />)}
         </Picker>
       </Host>
       <Host matchContents={{ vertical: true }} style={styles.control} colorScheme="light">

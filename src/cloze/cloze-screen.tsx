@@ -82,7 +82,7 @@ export default function ClozeScreen({ loadQuestions, onBack, grouped }: Props) {
     content = <>
       <View style={styles.panel}>
         <Text style={styles.heading} accessibilityRole="header">{t("No exercises available yet")}</Text>
-        <Text style={styles.hint}>{t("You need a sentence with a blank and at least two distinct answers. Add an example or mark a blank under Materials for a word.")}</Text>
+        <Text style={styles.hint}>{t("You need a sentence with a blank and at least two distinct answers. Open the card editor to add an example or mark a blank.")}</Text>
       </View>
       <Button title={grouped ? t("Back to study") : t("Back to deck")} onPress={onBack} />
     </>;

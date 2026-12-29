@@ -284,3 +284,57 @@ test('legacy speech cleanup retries partial deletion and preserves a new engine 
     await migrateLegacySpeech(storage, assert.fail);
   } finally { db.close(); }
 });
+
+test('card materials commit together, preserving corpus annotations and rolling back failed replacements', async () => {
+  const { writeMaterials, readImage } = require('../src/database/card-materials.ts');
+  const db = migratedThrough(migrations.length);
+  const tx = {
+    runAsync: async (sql, ...args) => db.prepare(sql).run(...args),
+    getFirstAsync: async (sql, ...args) => db.prepare(sql).get(...args) ?? null,
+  };
+  try {
+    db.exec(`INSERT INTO decks(id,name,target_language,translation_language,created_at,updated_at)
+      VALUES ('d','deck','ko','ru','now','now');
+      INSERT INTO vocabulary_items(id,deck_id,text,translation,created_at,updated_at)
+      VALUES ('w','d','집','дом','now','now');
+      INSERT INTO examples(id,vocabulary_id,text,source_type,gap_start,gap_end,gap_grammar,highlight_start,highlight_end)
+      VALUES ('e','w','우리 집','korean-corpus',3,4,'NNG',3,4);`);
+    const image = { name: 'a.jpg', mimeType: 'image/jpeg' };
+    const manual = { id: 'm', text: '집에 가요.', translation: null, gap: null };
+    await writeMaterials(tx, 'w', { image, examples: [manual,
+      { id: 'e', text: '우리 집', translation: 'Наш дом', gap: { start: 3, end: 4 } }] });
+    const row = () => db.prepare("SELECT * FROM examples WHERE id='e'").get();
+    assert.equal(row().gap_grammar, 'NNG');
+    assert.equal(row().highlight_start, 3);
+    assert.equal(row().source_type, 'korean-corpus');
+    db.exec('BEGIN');
+    assert.deepEqual(await writeMaterials(tx, 'w', { image: { name: 'b.jpg' }, removedExampleIds: ['e'] }), ['a.jpg']);
+    await assert.rejects(writeMaterials(tx, 'w', { examples: [{ ...manual, text: '' }] }));
+    db.exec('ROLLBACK');
+    assert.deepEqual(await readImage(tx, 'w'), image);
+    assert.equal(row().translation, 'Наш дом');
+    assert.equal(db.prepare('SELECT count(*) n FROM dismissed_corpus_examples').get().n, 0);
+    await writeMaterials(tx, 'w', { examples: [{ ...manual, id: 'e', text: '우리 집입니다.' }] });
+    assert.equal(row().highlight_start, null);
+    assert.equal(row().gap_grammar, null);
+    assert.deepEqual(await writeMaterials(tx, 'w', { removedExampleIds: ['e'], image: null }), ['a.jpg']);
+    assert.equal(await readImage(tx, 'w'), null);
+    assert.equal(db.prepare('SELECT normalized_text FROM dismissed_corpus_examples').get().normalized_text, '우리 집입니다.');
+    assert.equal(db.prepare('SELECT count(*) n FROM examples').get().n, 1);
+  } finally { db.close(); }
+});
+
+test('startup image cleanup protects staged files referenced by manual drafts', async () => {
+  const db = migratedThrough(migrations.length);
+  try {
+    db.exec(`INSERT INTO decks(id,name,target_language,translation_language,created_at,updated_at)
+      VALUES ('d','deck','ko','ru','now','now')`);
+    const draft = { source: 'manual', rows: [{ image: { name: 'draft.jpg' } }, { image: null }] };
+    db.prepare("INSERT INTO vocabulary_drafts VALUES ('d',1,2,?)").run(JSON.stringify(draft));
+    const { referencedImageNames } = require('../src/database/card-materials.ts');
+    const tx = { getAllAsync: async sql => db.prepare(sql).all() };
+    assert.deepEqual(await referencedImageNames(tx), new Set(['draft.jpg']));
+    db.exec('DELETE FROM vocabulary_drafts');
+    assert.deepEqual(await referencedImageNames(tx), new Set());
+  } finally { db.close(); }
+});

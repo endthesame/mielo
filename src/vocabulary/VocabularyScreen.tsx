@@ -14,8 +14,6 @@ import { LibraryIcon, LibraryMenu } from '../decks/library-controls';
 import ModeRow from '../study/mode-row';
 import type { Deck, DeckRepository } from '../decks/deck';
 import type { UpdateVocabularyItem, VocabularyItem, VocabularyRepository } from './vocabulary';
-import Examples, { type ExampleDraft } from './Examples';
-import WordImage from '../media/WordImage';
 import ImportWords from './import/ImportWords';
 import { colors, spacing, radius, fontSize } from '../theme';
 import WordEditor from './WordEditor';
@@ -33,10 +31,7 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
   const [items, setItems] = useState<VocabularyItem[]>([]);
   const [query, setQuery] = useState('');
   const listRef = useRef<FlatList<VocabularyItem>>(null);
-  const [drafts, setDrafts] = useState<Record<string, ExampleDraft>>({});
-  const [exampleRevisions, setExampleRevisions] = useState<Record<string, number>>({});
   const [editor, setEditor] = useState<VocabularyItem | 'new' | null>(null);
-  const [examplesFor, setExamplesFor] = useState<string | null>(null);
   const ai = useAi();
   const cards = useCardDraft(deck, repository);
   const [generate, setGenerate] = useState(false);
@@ -175,8 +170,6 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
         try {
           await repository.remove(item.id);
           setItems((current) => current.filter((word) => word.id !== item.id));
-          setDrafts((current) => { const next = { ...current }; delete next[item.id]; return next; });
-          setExamplesFor((current) => current === item.id ? null : current);
           setError(null);
         } catch (err) {
           console.error('Failed to remove vocabulary:', err);
@@ -264,24 +257,28 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
       </> : showWords && items.length > 0 ? <Text style={styles.hint}>{t("No matches.")}</Text> : undefined}
       renderItem={({ item }) => (
         <View style={styles.word} key={item.id}>
-          <Text style={styles.wordText}>{item.text}</Text>
-          <Text style={styles.translation}>{item.translation}</Text>
+          <View style={styles.wordLine}>
+            <View style={styles.wordContent}>
+              <Text style={styles.wordText}>{item.text}</Text>
+              <Text style={styles.translation}>{item.translation}</Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${t('Edit')} · ${item.text}`}
+              disabled={saving} onPress={() => edit(item)}
+              style={({ pressed }) => [styles.wordAction, (pressed || saving) && styles.dimmedAction]}>
+              <LibraryIcon name="pencil" size={18} />
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${t('Delete')} · ${item.text}`}
+              disabled={saving} onPress={() => confirmRemove(item)}
+              style={({ pressed }) => [styles.wordAction, (pressed || saving) && styles.dimmedAction]}>
+              <LibraryIcon name="trash" size={17} color={colors.danger} />
+            </Pressable>
+          </View>
           {item.reading && <Text style={styles.hint}>{item.reading}</Text>}
           {item.meaningNote && <Text style={styles.hint}>{item.meaningNote}</Text>}
-          <View style={styles.actions}>
-            <Pressable style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={() => edit(item)} disabled={saving}><Text style={styles.action}>{t("Edit")}</Text></Pressable>
-            <Pressable style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" onPress={() => confirmRemove(item)} disabled={saving}><Text style={[styles.action, styles.errorAction]}>{t("Delete")}</Text></Pressable>
-            <Pressable style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, minHeight: 44, justifyContent: 'center' })} accessibilityRole="button" accessibilityState={{ expanded: examplesFor === item.id }} onPress={() => setExamplesFor(examplesFor === item.id ? null : item.id)}><Text style={styles.action}>{examplesFor === item.id ? t("Hide materials") : t("Materials")}</Text></Pressable>
-          </View>
-          {examplesFor === item.id && <><WordImage wordId={item.id} revision={exampleRevisions[item.id] ?? 0} onChanged={() => setExampleRevisions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 }))} /><Examples meaning={item.translation} target={deck.translationLanguage} wordId={item.id} word={item.text} language={deck.targetLanguage} revision={exampleRevisions[item.id] ?? 0} onChanged={() => setExampleRevisions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 }))} draft={drafts[item.id] ?? { text: '', translation: '' }} onDraftChange={(draft) => setDrafts((current) => ({ ...current, [item.id]: draft }))} onSaved={(saved) => { setExampleRevisions((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 })); setDrafts((current) => {
-            const draft = current[item.id];
-            if (!draft || draft.text !== saved.text || draft.translation !== saved.translation) return current;
-            const next = { ...current }; delete next[item.id]; return next;
-          }); }} /></>}
         </View>
       )} />
     </View>
-    {editor && <WordEditor deck={deck} original={editor === 'new' ? undefined : editor}
+    {editor && <WordEditor deck={deck} loadMaterials={repository.materials} original={editor === 'new' ? undefined : editor}
       session={cards.session} saving={saving || cards.busy} error={error} onSave={saveWords}
       onClose={() => {
         if (editor === 'new') void cards.close(() => setEditor(null));
@@ -317,8 +314,11 @@ const styles = StyleSheet.create({
   label: { color: colors.text, fontSize: fontSize.heading, fontWeight: '700', marginBottom: 4, marginTop: 20 },
   input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.input, minHeight: 48, padding: spacing.sm, marginBottom: spacing.md, fontSize: fontSize.body, color: colors.text },
   error: { color: colors.danger, marginBottom: 12 },
-  errorAction: { color: colors.danger },
+  wordLine: { flexDirection: 'row', alignItems: 'center', marginRight: -spacing.sm },
+  wordContent: { flex: 1, paddingRight: spacing.xs },
+  wordAction: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  dimmedAction: { opacity: 0.45 },
   hint: { color: colors.muted, marginVertical: 6, lineHeight: 20 }, word: { paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   translation: { color: colors.muted, fontSize: fontSize.caption, marginTop: spacing.xxs },
-  wordText: { fontSize: fontSize.body, color: colors.text, fontWeight: '600' }, actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md, rowGap: spacing.xxs, marginTop: spacing.xxs }, action: { color: colors.primaryDark, fontWeight: '600', paddingVertical: 8 },
+  wordText: { fontSize: fontSize.body, color: colors.text, fontWeight: '600' },
 });

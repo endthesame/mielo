@@ -86,3 +86,30 @@ test('manual draft keeps optional fields and restored ids cannot collide', () =>
   const restored = decodeDraft(JSON.stringify({ ...photo, pair, rows: [{ ...photo.rows[0], translatedBy: '1' }] }));
   assert.equal(restored.rows[0].translatedBy, 'restored');
 });
+
+test('manual draft restores image, examples and blank without requiring a finished word', () => {
+  const draft = { ...manual(''), pair };
+  const row = draft.rows[0];
+  const image = { name: 'a'.repeat(36) + '.jpg', mimeType: 'image/jpeg' };
+  row.image = image;
+  assert.equal(hasContent(row), true);
+  row.examples = [{ id: 'one', text: 'I went home.', translation: null, gap: { start: 2, end: 6 } }];
+  assert.deepEqual(decodeDraft(JSON.stringify(draft)), draft);
+  delete row.image;
+  assert.equal(hasContent(row), true);
+  row.image = { name: '../image.jpg' };
+  assert.throws(() => decodeDraft(JSON.stringify(draft)));
+});
+
+test('editing sentence text resets offsets, editing translation preserves them', () => {
+  const { materialChanges, changeSentence, exampleError } = require('../src/vocabulary/card-materials.ts');
+  const example = { id: 'e', text: 'I went home.', translation: null, gap: { start: 2, end: 6 } };
+  const changed = changeSentence(example, 'Yesterday I went home.');
+  assert.equal(changed.gap, null);
+  const updated = { ...example, translation: 'Вчера я пошёл домой.' };
+  assert.deepEqual(materialChanges([updated], undefined, [example]).examples, [updated]);
+  assert.deepEqual(materialChanges([], undefined, [example]).removedExampleIds, ['e']);
+  assert.deepEqual(materialChanges(undefined, undefined, [example]).removedExampleIds, undefined);
+  assert.ok(exampleError([{ ...updated, text: '' }], [example]));
+  assert.ok(exampleError([example, { ...example, id: 'new', ai: true }], [example]));
+});

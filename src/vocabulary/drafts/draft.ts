@@ -1,3 +1,5 @@
+import type { CardImage } from '../card-materials';
+import type { Example } from '../example';
 import type { TranslationPair } from '../../translation/engine';
 import type { DraftWord } from '../import/photo/draft';
 
@@ -9,6 +11,8 @@ export type ManualRow = {
   meaningNote: string;
   alternatives: string;
   expanded: boolean;
+  examples?: Example[];
+  image?: CardImage | null;
   machine: boolean;
   revision: number;
   translatedBy?: string;
@@ -21,7 +25,8 @@ export type DraftContent =
 export type CardDraft = DraftContent & { pair: TranslationPair };
 
 export function hasContent(row: ManualRow) {
-  return [row.text, row.translation, row.reading, row.meaningNote, row.alternatives].some(value => value.trim());
+  return !!row.image || !!row.examples?.some(e => e.text.trim() || e.translation?.trim()) ||
+    [row.text, row.translation, row.reading, row.meaningNote, row.alternatives].some(value => value.trim());
 }
 
 export function nextRowId(rows: { id: number }[]) {
@@ -46,6 +51,15 @@ export function decodeDraft(payload: string): CardDraft {
     }
     // Restored translations must not be undone by a new translator job after restart.
     if (row.translatedBy) row.translatedBy = 'restored';
+    if (manual && row.image != null && (typeof row.image.name !== 'string' ||
+      !/^[a-f0-9-]{36}\.(jpg|png|webp|heic)$/i.test(row.image.name) ||
+      (row.image.mimeType !== undefined && typeof row.image.mimeType !== 'string'))) throw new Error('Invalid draft image');
+    if (manual && row.examples !== undefined && (!Array.isArray(row.examples) ||
+      row.examples.some((e: Example) => !e || typeof e.id !== 'string' || typeof e.text !== 'string' ||
+        (e.translation !== null && typeof e.translation !== 'string') || e.corpus ||
+        (e.gap !== null && (!Number.isInteger(e.gap?.start) || !Number.isInteger(e.gap?.end)))))) {
+      throw new Error('Invalid draft examples');
+    }
     ids.add(row.id);
   }
   return draft;

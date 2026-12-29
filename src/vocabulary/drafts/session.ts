@@ -42,8 +42,9 @@ export function createDraftSession(
   function change(content: DraftContent) {
     if (committing || content.rows === current?.rows) return;
     if (!content.rows.length && !current) return;
-    const immediate = content.source !== 'manual' &&
-      (current?.rows.length !== content.rows.length || current?.rows[0]?.id !== content.rows[0]?.id);
+    const immediate = content.source === 'manual'
+      ? content.rows.some((row, i) => row.image && (current?.source !== 'manual' || current.rows[i]?.image !== row.image))
+      : current?.rows.length !== content.rows.length || current?.rows[0]?.id !== content.rows[0]?.id;
     current = content.rows.length ? { ...content, pair } : null;
     dirty = true;
     if (immediate) return checkpoint();

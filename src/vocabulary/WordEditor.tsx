@@ -1,6 +1,6 @@
 import { hasContent, nextRowId, type ManualRow as Row } from './drafts/draft';
 import type { DraftSession } from './drafts/session';
-import { useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Button from '../components/Button';
 import { Sheet } from '../components/Sheet';
@@ -13,10 +13,14 @@ import { appleTranslation } from '../translation/apple-translation';
 import { useAiTranslation } from '../translation/use-ai-translation';
 import TranslationField from '../translation/TranslationField';
 import { useWordTranslation } from '../translation/use-word-translation';
-import type { UpdateVocabularyItem, VocabularyItem } from './vocabulary';
+import CardExtras from './CardExtras';
+import { deleteImageFiles } from '../media/media-store';
+import { exampleError, materialChanges, type CardMaterials } from './card-materials';
+import type { UpdateVocabularyItem, VocabularyItem, VocabularyRepository } from './vocabulary';
 
 type Props = {
   deck: Deck;
+  loadMaterials: VocabularyRepository['materials'];
   original?: VocabularyItem;
   saving: boolean;
   error: string | null;
@@ -30,15 +34,27 @@ function makeRow(id: number, item?: VocabularyItem) {
     id, text: item?.text ?? '', translation: item?.translation ?? '',
     reading: item?.reading ?? '', meaningNote: item?.meaningNote ?? '',
     alternatives: item?.acceptedAnswers.join('\n') ?? '',
-    expanded: !!item, machine: false, revision: 0, translatedBy: undefined as string | undefined,
+    expanded: false, machine: false, revision: 0, translatedBy: undefined as string | undefined,
   };
 }
 
-export default function WordEditor({ deck, original, session, saving, error, onClose, onSave }: Props) {
+export default function WordEditor({ deck, loadMaterials, original, session, saving, error, onClose, onSave }: Props) {
   const t = useTranslation();
   const locale = useInterfaceLanguage();
   const restored = session?.initial?.source === 'manual' ? session.initial.rows : undefined;
   const [rows, setRows] = useState<Row[]>(() => restored ?? [makeRow(0, original)]);
+  const [materials, setMaterials] = useState<CardMaterials>();
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!original) return;
+    let active = true;
+    setLoadError(false);
+    loadMaterials(original.id).then(result => {
+      if (active) setMaterials(result);
+    }).catch(() => { if (active) setLoadError(true); });
+    return () => { active = false; };
+  }, [original, loadMaterials, attempt]);
   const nextId = useRef(useMemo(() => restored ? nextRowId(restored) : 1, [restored]));
   const entries = useMemo(() => original ? rows : rows.filter(hasContent), [original, rows]);
   useLayoutEffect(() => {
@@ -52,7 +68,7 @@ export default function WordEditor({ deck, original, session, saving, error, onC
   const [validate, setValidate] = useState(false);
   const translator = useWordTranslation(deck.id, {
     source: deck.targetLanguage, target: deck.translationLanguage,
-  }, !original);
+  }, true);
   const ai = useAiTranslation({ source: deck.targetLanguage, target: deck.translationLanguage }, (originals, translated, operation) => {
     setRows(current => current.map(row => {
       const translation = translated.get(row.id);
@@ -64,13 +80,17 @@ export default function WordEditor({ deck, original, session, saving, error, onC
   const empty = rows.filter(row => row.text.trim() && !row.translation.trim());
   const target = translationLanguageName(deck.translationLanguage, locale);
   const first = rows[0];
+  const previous = materials?.examples ?? [];
+  const edits = original && materialChanges(first.examples, first.image, previous);
   const dirty = original ? first.text !== original.text || first.translation !== original.translation ||
     first.reading !== (original.reading ?? '') || first.meaningNote !== (original.meaningNote ?? '') ||
-    first.alternatives !== original.acceptedAnswers.join('\n') : entries.length > 0;
+    first.alternatives !== original.acceptedAnswers.join('\n') || !!edits?.examples?.length ||
+    !!edits?.removedExampleIds?.length || !!exampleError(first.examples, previous) || !!first.image || (first.image === null && !!materials?.image) : entries.length > 0;
   const disabled = saving || translator.busy || ai.busy || !entries.length;
 
   function change(id: number, patch: Partial<Row>) {
     if (patch.text !== undefined || patch.translation !== undefined) translator.clear(id);
+    if (original && patch.image !== undefined && first.image) deleteImageFiles([first.image.name]);
     setRows(current => current.map(row => {
       if (row.id !== id) return row;
       if (patch.text !== undefined || patch.translation !== undefined) {
@@ -102,9 +122,14 @@ export default function WordEditor({ deck, original, session, saving, error, onC
   }
 
   function save() {
-    const ready = entries.filter(row => row.text.trim() && row.translation.trim());
-    const remaining = entries.filter(row => !row.text.trim() || !row.translation.trim());
-    const submit = () => onSave(ready.map(({ text, translation, reading, meaningNote, alternatives }) => ({
+    const ready: Row[] = [];
+    const remaining: Row[] = [];
+    for (const row of entries) {
+      if (row.text.trim() && row.translation.trim() && !exampleError(row.examples, previous)) ready.push(row);
+      else remaining.push(row);
+    }
+    const submit = () => onSave(ready.map(({ text, translation, reading, meaningNote, alternatives, examples, image }) => ({
+      ...materialChanges(examples, image, previous),
       text, translation, reading, meaningNote, acceptedAnswers: alternatives.split('\n').map(value => value.trim()).filter(Boolean),
     })), remaining);
     if (!remaining.length) return submit();
@@ -117,7 +142,10 @@ export default function WordEditor({ deck, original, session, saving, error, onC
       ]);
   }
 
-  return <Sheet title={original ? t("Edit word") : t("New cards")} onClose={onClose} waitForClose={!original && dirty} dirty={!!original && dirty} closeLabel={original ? undefined : t('Close')} busy={saving}
+  return <Sheet title={original ? t("Edit card") : t("New cards")} onClose={() => {
+    if (original && first.image) deleteImageFiles([first.image.name]);
+    onClose();
+  }} waitForClose={!original && dirty} dirty={!!original && dirty} closeLabel={original ? undefined : t('Close')} busy={saving}
     headerAction={<Pressable accessibilityRole="button" accessibilityLabel={original ? t("Save changes") : t("Save cards")}
       accessibilityState={{ disabled, busy: saving }} disabled={disabled} onPress={save}
       style={({ pressed }) => [styles.icon, (pressed || disabled) && styles.dimmed]}>
@@ -137,6 +165,7 @@ export default function WordEditor({ deck, original, session, saving, error, onC
       {rows.map((row, index) => {
         const number = index + 1;
         const showError = validate && (original || hasContent(row)) && (!row.text.trim() || !row.translation.trim());
+        const exampleIssue = validate && exampleError(row.examples, previous);
         const translating = translator.busy && translator.rowId === row.id;
         return <View key={row.id} style={styles.row} onLayout={event => {
           positions.current.set(row.id, event.nativeEvent.layout.y);
@@ -148,14 +177,16 @@ export default function WordEditor({ deck, original, session, saving, error, onC
               <LibraryIcon name="xmark" color={colors.muted} size={16} />
             </Pressable>
           </View>}
-          {original && <Text style={styles.detailText}>{t("Word *")}</Text>}
+
+          {original && <Text style={styles.detailText}>{t('Word *')}</Text>}
           <TextInput onBlur={session?.checkpoint} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => translations.current.get(row.id)?.focus()}
             value={row.text} editable={!saving} autoCorrect={false} autoCapitalize="none"
             autoFocus={row.id === focusId} accessibilityLabel={t("Word or phrase, card {value}", { value: number })}
             placeholder={t("Word or phrase")} placeholderTextColor={colors.muted}
             style={[styles.input, styles.word, showError && !row.text.trim() && styles.invalid]}
             onChangeText={text => change(row.id, { text })} />
-          {original && <Text style={styles.detailText}>{t("Translation *")}</Text>}
+
+          {original && <Text style={styles.detailText}>{t('Translation *')}</Text>}
           <TranslationField onBlur={session?.checkpoint} ref={input => {
             if (input) translations.current.set(row.id, input);
             else translations.current.delete(row.id);
@@ -165,31 +196,19 @@ export default function WordEditor({ deck, original, session, saving, error, onC
             style={[styles.input, showError && !row.translation.trim() && styles.invalid]}
             onChangeText={translation => change(row.id, { translation, machine: false })}
             feedback={translator.rowId === row.id && translator.feedback ? t(translator.feedback) : undefined}
-            action={!original && (translator.available || ai.available) ? {
+            action={(translator.available || ai.available) ? {
               label: row.text.trim() ? t('Translate “{word}” into {language}', { word: row.text.trim(), language: target }) : t('Translate'),
               busy: translating || ai.quickId === row.id, disabled: saving || ai.busy || translator.busy || !row.text.trim(),
               run: () => ai.choose([row], translator.available ? () =>
                 void translator.start(row.id, row.text, target, translation => change(row.id, { translation, machine: true })) : undefined),
             } : undefined} />
           {showError && <Text accessibilityRole="alert" style={styles.warning}>{t("Enter a word and a translation.")}</Text>}
-          {!original && <Pressable accessibilityRole="button" accessibilityState={{ expanded: row.expanded }}
-            onPress={() => change(row.id, { expanded: !row.expanded })}
-            style={({ pressed }) => [styles.details, pressed && styles.dimmed]}>
-            <Text style={styles.detailText}>{t("More details")}</Text>
-            <LibraryIcon name={row.expanded ? 'chevron.up' : 'chevron.down'} size={12} color={colors.muted} />
-          </Pressable>}
-          {row.expanded && <>
-            <Text style={styles.detailText}>{t("Reading")}</Text>
-            <TextInput onBlur={session?.checkpoint} accessibilityLabel={t("Reading")}
-              style={styles.input} value={row.reading} onChangeText={reading => change(row.id, { reading })} editable={!saving} />
-            <Text style={styles.detailText}>{t("Note")}</Text>
-            <TextInput onBlur={session?.checkpoint} accessibilityLabel={t("Note")}
-              style={styles.input} value={row.meaningNote} onChangeText={meaningNote => change(row.id, { meaningNote })} editable={!saving} />
-            <Text style={styles.detailText}>{t("Other accepted answers")}</Text>
-            <TextInput onBlur={session?.checkpoint} accessibilityLabel={t("Other accepted answers")} style={styles.input} placeholderTextColor={colors.muted}
-              placeholder={t("One per line")} value={row.alternatives} onChangeText={alternatives => change(row.id, { alternatives })}
-              editable={!saving} multiline scrollEnabled={false} />
-          </>}
+          {exampleIssue && <Text accessibilityRole="alert" style={styles.warning}>{t(exampleIssue)}</Text>}
+          {original && !materials ? loadError ?
+            <Button title={t('Retry loading examples and image')} variant="text" onPress={() => setAttempt(value => value + 1)} />
+            : <ActivityIndicator /> :
+            <CardExtras row={row} saved={materials} language={deck.targetLanguage} target={deck.translationLanguage}
+              disabled={saving} checkpoint={session?.checkpoint} change={patch => change(row.id, patch)} />}
         </View>;
       })}
       {!original && <Pressable accessibilityRole="button" onPress={append} disabled={saving}
@@ -216,7 +235,6 @@ const styles = StyleSheet.create({
   input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.input,
     minHeight: 48, padding: spacing.sm, fontSize: fontSize.body, color: colors.text },
   word: { fontWeight: '600' },
-  details: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: spacing.xs, minHeight: 44 },
   detailText: { flexShrink: 1, fontSize: fontSize.caption, color: colors.muted },
   add: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs,
     backgroundColor: colors.primarySoft, borderRadius: radius.button, minHeight: 48, padding: spacing.sm },

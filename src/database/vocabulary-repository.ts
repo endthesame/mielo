@@ -7,7 +7,9 @@ import { initialReviewState } from '../review/scheduler';
 import type { UpdateVocabularyItem, VocabularyItem, VocabularyRepository } from '../vocabulary/vocabulary';
 import { getDatabase } from './database';
 import { decks, vocabularyItems } from './schema';
-import { deleteImageFiles } from '../media/media-store';
+import { examplesRepository } from './examples-repository';
+import { readImage, writeMaterials } from './card-materials';
+import { deleteImageFiles, imageExists } from '../media/media-store';
 import { insertImportBatch } from './import-batch';
 
 export async function listWordsByDecks(deckIds: readonly string[]): Promise<VocabularyItem[]> {
@@ -22,6 +24,11 @@ export async function listWordsByDecks(deckIds: readonly string[]): Promise<Voca
 }
 
 export const vocabularyRepository: VocabularyRepository = {
+  async materials(wordId) {
+    const db = await getDatabase();
+    const [examples, image] = await Promise.all([examplesRepository.list(wordId), readImage(db, wordId)]);
+    return { examples, image };
+  },
   draftCount: async id => draftCount(await getDatabase(), id),
   readDraft: async id => readDraft(await getDatabase(), id),
   writeDraft: async (id, draft) => writeDraft(await getDatabase(), id, draft),
@@ -43,6 +50,7 @@ export const vocabularyRepository: VocabularyRepository = {
     const now = new Date();
     // Keep entry order when the deck is reopened and sorted by creation time.
     const items = inputs.map((input, index): VocabularyItem => {
+      if (input.image && !imageExists(input.image)) throw new Error('Missing image');
       const text = input.text.trim();
       const translation = input.translation.trim();
       if (!text || !translation) throw new Error(t("Enter a word and its translation."));
@@ -61,7 +69,7 @@ export const vocabularyRepository: VocabularyRepository = {
       const deck = await db.select({ id: decks.id }).from(decks)
         .where(and(eq(decks.id, deckId), isNull(decks.deletedAt))).get();
       if (!deck) throw new Error(t("Deck not found."));
-      for (const item of items) {
+      for (const [index, item] of items.entries()) {
         const cardId = randomUUID();
         await db.insert(vocabularyItems).values(item);
         await tx.runAsync(
@@ -72,6 +80,7 @@ export const vocabularyRepository: VocabularyRepository = {
           'INSERT INTO review_states (card_id, fsrs_version, state_json, due_at) VALUES (?, ?, ?, ?)',
           cardId, state.version, state.json, state.dueAt,
         );
+        await writeMaterials(tx, item.id, inputs[index]);
       }
       await writeDraft(tx, deckId, remaining);
     });
@@ -82,14 +91,24 @@ export const vocabularyRepository: VocabularyRepository = {
     const text = input.text.trim();
     const translation = input.translation.trim();
     if (!text || !translation) throw new Error(t("Enter a word and its translation."));
-    const db = drizzle(await getDatabase());
-    const rows = await db.update(vocabularyItems).set({
-      text, translation, reading: input.reading?.trim() || null,
-      acceptedAnswers: input.acceptedAnswers?.map((value) => value.trim()).filter(Boolean) ?? [],
-      meaningNote: input.meaningNote?.trim() || null, updatedAt: new Date().toISOString(),
-    }).where(and(eq(vocabularyItems.id, id), isNull(vocabularyItems.deletedAt))).returning();
-    if (!rows[0]) throw new Error(t("Word not found."));
-    const { deletedAt: _deletedAt, ...item } = rows[0];
+    if (input.image && !imageExists(input.image)) throw new Error('Missing image');
+    const sqlite = await getDatabase();
+    let files: string[] = [];
+    let item: VocabularyItem | undefined;
+    await sqlite.withExclusiveTransactionAsync(async tx => {
+      const db = drizzle(tx);
+      const rows = await db.update(vocabularyItems).set({
+        text, translation, reading: input.reading?.trim() || null,
+        acceptedAnswers: input.acceptedAnswers?.map((value) => value.trim()).filter(Boolean) ?? [],
+        meaningNote: input.meaningNote?.trim() || null, updatedAt: new Date().toISOString(),
+      }).where(and(eq(vocabularyItems.id, id), isNull(vocabularyItems.deletedAt))).returning();
+      if (!rows[0]) throw new Error(t("Word not found."));
+      const { deletedAt: _deletedAt, ...updated } = rows[0];
+      item = updated;
+      files = await writeMaterials(tx, id, input);
+    });
+    deleteImageFiles(files);
+    if (!item) throw new Error(t("Word not found."));
     return item;
   },
 

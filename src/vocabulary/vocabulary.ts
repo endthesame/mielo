@@ -1,3 +1,4 @@
+import type { CardMaterials, MaterialChanges } from './card-materials';
 import type { CardDraft } from './drafts/draft';
 import type { ImportRow } from './import/import-row';
 
@@ -18,9 +19,10 @@ export type NewVocabularyItem = Pick<VocabularyItem, 'deckId' | 'text' | 'transl
   meaningNote?: string;
   acceptedAnswers?: string[];
 };
-export type UpdateVocabularyItem = Omit<NewVocabularyItem, 'deckId'>;
+export type UpdateVocabularyItem = Omit<NewVocabularyItem, 'deckId'> & MaterialChanges;
 
 export interface VocabularyRepository {
+  materials(wordId: string): Promise<CardMaterials>;
   draftCount(deckId: string): Promise<number>;
   readDraft(deckId: string): Promise<CardDraft | null>;
   writeDraft(deckId: string, draft: CardDraft | null): Promise<void>;

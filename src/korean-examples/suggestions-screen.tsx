@@ -96,7 +96,7 @@ export default function SuggestionsScreen({ onRemaining, deck, onBusyChange, onC
     ListHeaderComponent={<View style={styles.group}>
       {added !== undefined ? <>
         <Text style={styles.heading} accessibilityRole="header">{added ? t("Added: {added}", { added }) : t("Suggestions are out of date")}</Text>
-        <Text style={styles.body}>{added ? t("Find your examples under Materials for each word.") : t("Words or examples have changed. Run the search again.")}</Text>
+        <Text style={styles.body}>{added ? t("Open a card for editing to see its examples.") : t("Words or examples have changed. Run the search again.")}</Text>
         {onRemaining && result && result.eligible > added && <Button title={t('Use AI for remaining words')} variant="secondary" onPress={onRemaining} />}
         <Button title={t("Back to deck")} onPress={onClose} />
       </> : corpus === 'missing' ? <View style={styles.group}>
@@ -114,7 +114,7 @@ export default function SuggestionsScreen({ onRemaining, deck, onBusyChange, onC
         <Text style={styles.heading} accessibilityRole="header">{suggestions.length ? t("Examples found: {length}", { length: suggestions.length })
           : result.eligible ? t("No matching examples yet") : t("No words to search for")}</Text>
         <Text style={styles.body}>{suggestions.length ? t("Fill-in-the-blank exercises ready: {ready}", { ready })
-          : result.eligible ? t("The collection has no matching examples for these words yet.") : t("Add words to the deck or check their examples under Materials.")}</Text>
+          : result.eligible ? t("The collection has no matching examples for these words yet.") : t("Add words to the deck or check the examples in the card editor.")}</Text>
         {onRemaining && !suggestions.length && <Button title={t('Use AI for remaining words')} variant="secondary" onPress={onRemaining} />}
         {result.unresolved.length > 0 && <View style={styles.panel}>
           <Text style={styles.body}>{t("Words to try with dictionary form search: {count}.", { count: result.unresolved.length })}</Text>

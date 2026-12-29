@@ -1,3 +1,4 @@
+import { referencedImageNames } from './card-materials';
 import { migrateLegacySpeech } from './legacy-speech';
 import { t } from '../i18n/messages';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
@@ -201,8 +202,7 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
 async function removeUnreferencedImages(db: SQLiteDatabase): Promise<void> {
   const directory = new Directory(Paths.document, 'media', 'images');
   if (!directory.exists) return;
-  const rows = await db.getAllAsync<{ local_uri: string }>('SELECT local_uri FROM media_assets');
-  const referenced = new Set(rows.map((row) => row.local_uri));
+  const referenced = await referencedImageNames(db);
   for (const entry of directory.list()) {
     if (entry instanceof File && /^[a-f0-9-]{36}\.(jpg|png|webp|heic)$/i.test(entry.name) && !referenced.has(entry.name)) {
       try { entry.delete(); } catch (error) { console.warn('Не удалось очистить изображение:', error); }

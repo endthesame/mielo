@@ -4,21 +4,46 @@ import type { CardInput, Grade } from 'ts-fsrs';
 import { getDatabase } from '../database/database';
 import { FSRS_PARAMETERS, FSRS_VERSION, scheduleReview } from './scheduler';
 
-import type { DueCard, ReviewCard, ReviewRepository } from './review';
-import { countDueCardsSql, dueCardsSql, practiceCardsSql, speechVocabularySql } from './review-queries';
+import type { DueCard, SpacedRound, ReviewCard, ReviewRepository } from './review';
+import { roundCardsSql, practiceCardsSql, speechVocabularySql } from './review-queries';
 
-export async function countDueCards(deckIds: readonly string[], now: Date): Promise<number> {
-  if (!deckIds.length) return 0;
-  const row = await (await getDatabase()).getFirstAsync<{ count: number }>(
-    countDueCardsSql, JSON.stringify(deckIds), now.toISOString(),
-  );
-  return row?.count ?? 0;
+import type { SQLiteDatabase } from 'expo-sqlite';
+import { scopeCountsSql } from '../database/deck-queries';
+import { readDailyLimit } from '../settings/settings-repository';
+import { startedTodaySql } from './queue-sql';
+import { combineCounts, localDay, planRound, type DailyBudget, type QueueCounts, type ReviewStart } from './study-load';
+
+export async function readBudget(now: Date, connection?: SQLiteDatabase): Promise<DailyBudget | null> {
+  try {
+    const db = connection ?? await getDatabase();
+    const limit = await readDailyLimit(db);
+    const row = await db.getFirstAsync<{ used: number }>(startedTodaySql, ...localDay(now));
+    return row ? { limit, used: row.used } : null;
+  } catch (error) {
+    console.warn('Could not read daily study budget', error);
+    return null;
+  }
 }
 
-export async function getDueCards(deckIds: readonly string[], now: Date): Promise<DueCard[]> {
-  if (!deckIds.length) return [];
+export async function readQueue(ids: readonly string[], now: Date, connection?: SQLiteDatabase) {
+  const db = connection ?? await getDatabase();
+  const rows = await db.getAllAsync<QueueCounts>(scopeCountsSql, now.toISOString(), JSON.stringify(ids));
+  return { counts: combineCounts(rows), budget: await readBudget(now, db) };
+}
+
+async function getRound(ids: readonly string[], now: Date, start: ReviewStart): Promise<SpacedRound> {
+  const round: SpacedRound = { cards: [], limited: false };
+  if (!ids.length) return round;
   const db = await getDatabase();
-  return db.getAllAsync<DueCard>(dueCardsSql, JSON.stringify(deckIds), now.toISOString());
+  await db.withExclusiveTransactionAsync(async tx => {
+    const { counts, budget } = await readQueue(ids, now, tx);
+    const plan = planRound(counts, budget, start);
+    round.limited = start === 'normal' && plan.size < counts.due + counts.fresh;
+    if (plan.size) round.cards = await tx.getAllAsync<DueCard>(
+      roundCardsSql, JSON.stringify(ids), now.toISOString(), plan.reviews, plan.fresh,
+    );
+  });
+  return round;
 }
 
 export async function getPracticeCards(deckIds: readonly string[]): Promise<ReviewCard[]> {
@@ -53,4 +78,4 @@ export async function submitReview(card: DueCard, rating: Grade, now: Date): Pro
   });
 }
 
-export const reviewRepository: ReviewRepository = { getDueCards, getPracticeCards, getSpeechVocabulary, submitReview };
+export const reviewRepository: ReviewRepository = { getRound, getPracticeCards, getSpeechVocabulary, submitReview };

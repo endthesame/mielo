@@ -9,7 +9,7 @@ import { deckPaper } from './deck-palette';
 
 const entrance = FadeIn.duration(160).reduceMotion(ReduceMotion.System);
 
-type Entry = { deck: Deck; due: number; progress?: number | null };
+type Entry = { deck: Deck; size: number; fresh: number; progress?: number | null };
 type Props = { entries: Entry[]; onReview: (deck: Deck) => void };
 
 function ReviewPage({ entry, index, stride, scroll, onReview }: {
@@ -17,7 +17,7 @@ function ReviewPage({ entry, index, stride, scroll, onReview }: {
 }) {
   const t = useTranslation();
   const reduced = useReducedMotion();
-  const { deck, due } = entry;
+  const { deck, size, fresh } = entry;
   const { ink, paper } = deckPaper(deck.id, deck.color);
   const motion = useAnimatedStyle(() => {
     const distance = Math.min(1, Math.max(-1, index - scroll.get() / stride));
@@ -29,11 +29,11 @@ function ReviewPage({ entry, index, stride, scroll, onReview }: {
   });
   return <Animated.View style={[styles.page, { width: stride }, motion]}>
     <Pressable accessibilityRole="button"
-      accessibilityLabel={`${deck.name}. ${t("Spaced repetition. Due: {value}", { value: String(due) })}`}
+      accessibilityLabel={`${deck.name}. ${t('Start {total} cards, including {new} new', { total: size, new: fresh })}`}
       onPress={() => onReview(deck)} style={({ pressed }) => [styles.link, pressed && styles.pressed]}>
       <View pointerEvents="none" style={[styles.sheet, styles.bottom, { backgroundColor: paper, borderColor: ink + '50' }]} />
       <View pointerEvents="none" style={[styles.sheet, styles.middle, { borderColor: ink + '40' }]} />
-      <DeckCover title={deck.name} deckId={deck.id} color={deck.color} languageCode={deck.targetLanguage} due={due} progress={entry.progress} />
+      <DeckCover title={deck.name} deckId={deck.id} color={deck.color} languageCode={deck.targetLanguage} roundSize={size} progress={entry.progress} />
     </Pressable>
   </Animated.View>;
 }

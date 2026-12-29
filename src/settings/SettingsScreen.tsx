@@ -1,3 +1,4 @@
+import { dailyLimits, parseLimit, type DailyLimit } from '../review/study-load';
 import AiSettings from './AiSettings';
 import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -12,7 +13,7 @@ import { colors, fontSize, radius, spacing } from '../theme';
 import SettingsToggle from './SettingsToggle';
 import { settingsStyles } from './settings-styles';
 import SettingsAction from './SettingsAction';
-import { getHapticsEnabled, getVoiceEnabled, readTranslationLanguagePreference, saveLanguagePreference, saveTranslationLanguagePreference, setHapticsEnabled, setVoiceEnabled } from './settings-repository';
+import { readDailyLimit, saveDailyLimit, getHapticsEnabled, getVoiceEnabled, readTranslationLanguagePreference, saveLanguagePreference, saveTranslationLanguagePreference, setHapticsEnabled, setVoiceEnabled } from './settings-repository';
 import { getLanguagePreference, interfaceLanguages, parsePreference, subscribeLanguage, type LanguagePreference } from '../i18n/messages';
 import { useInterfaceLanguage } from '../i18n/use-translation';
 import LanguagePicker from '../languages/LanguagePicker';
@@ -40,11 +41,28 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
   const [downloading, setDownloading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [koreanBusy, setKoreanBusy] = useState(false);
-  const blocked = busy || koreanBusy || languageBusy;
+  const [limit, setLimit] = useState<DailyLimit>();
+  const [limitBusy, setLimitBusy] = useState(false);
+  const [limitError, setLimitError] = useState(false);
+  async function changeLimit(value: string) {
+    if (blocked) return;
+    const next = parseLimit(value);
+    setLimitBusy(true);
+    onBusyChange(true);
+    setLimitError(false);
+    try {
+      await saveDailyLimit(next);
+      setLimit(next);
+    } catch { setLimitError(true); }
+    finally { setLimitBusy(false); onBusyChange(false); }
+  }
+  const blocked = limitBusy || busy || koreanBusy || languageBusy;
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
+    readDailyLimit().then(value => { if (active) setLimit(value); })
+      .catch(() => { if (active) setLimitError(true); });
     getVoiceEnabled().then((value) => { if (active) setEnabled(value); }).catch((err) => { console.error(err); if (active) setError(t("Couldn’t load settings. Open this screen again.")); });
     getHapticsEnabled().then((value) => { if (active) setHaptics(value); }).catch(() => {
       if (active) setHapticsError(true);
@@ -204,6 +222,16 @@ export default function SettingsScreen({ onBusyChange, onOpenDebug }: { onBusyCh
           onChange={value => { void changeTranslationLanguage(value); }} />
         <Text style={settingsStyles.caption}>{t('Default for new decks. You can change the language for each deck.')}</Text>
         {translationError && <Text style={settingsStyles.error} accessibilityRole="alert">{t('Couldn’t load or save the translation language. Choose it again.')}</Text>}
+      </View>
+    </View>
+    <View style={settingsStyles.section}>
+      <Text style={settingsStyles.heading} accessibilityRole="header">{t('New cards per day')}</Text>
+      <View style={settingsStyles.card}>
+        <SettingsPicker label={t('New cards per day')} value={String(limit ?? '')}
+          options={dailyLimits.map(value => ({ value: String(value), label: value === 'unlimited' ? t('Unlimited') : String(value) }))}
+          expanded={largeText} disabled={blocked || (limit === undefined && !limitError)} onChange={changeLimit} />
+        <Text style={settingsStyles.caption}>{t('Shared across all decks. Reviews are always available.')}</Text>
+        {limitError && <Text style={settingsStyles.error} accessibilityRole="alert">{t('Couldn’t load or save the daily limit.')}</Text>}
       </View>
     </View>
     <View style={settingsStyles.section}>

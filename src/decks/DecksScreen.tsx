@@ -1,3 +1,7 @@
+import { readBudget } from '../review/review-repository';
+import { combineCounts, planRound, type QueueCounts } from '../review/study-load';
+import { useStudyLoad } from '../review/use-study-load';
+import { QueueLabel } from '../review/RoundControls';
 import { Sheet } from '../components/Sheet';
 import PaperFan from '../components/PaperFan';
 import EmptyCollection from '../components/EmptyCollection';
@@ -39,7 +43,7 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
   const [folderFilter, setFolderFilter] = useState<string | null>(null);
   const [folderPicker, setFolderPicker] = useState(false);
   const [folders, setFolders] = useState<Folder[]>([]);
-  const [counts, setCounts] = useState<Record<string, DeckCounts>>({});
+
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -56,20 +60,20 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
   useFocusEffect(useCallback(() => {
     let active = true;
     studyPending.current = false;
-    const now = new Date();
     setLoadError(false);
 
     async function load() {
       try {
         const [items, locations] = await Promise.all([repository.list(), folderRepository.list()]);
         if (!active) return;
-        setDecks(items);
+        // Preserve the fan position when returning from a review with unchanged decks.
+        setDecks(previous => previous.length === items.length && items.every((deck, i) =>
+          deck.id === previous[i].id && deck.updatedAt === previous[i].updatedAt && deck.folderId === previous[i].folderId)
+          ? previous : items);
         setFolders(locations);
         setLoading(false);
         setSelection((selected) => selected && new Set(items.filter((deck) => selected.has(deck.id)
           && (!folderId || deck.folderId === folderId)).map((deck) => deck.id)));
-        const deckCounts = await loadDeckCounts(repository, items, now);
-        if (active) setCounts(deckCounts);
       } catch (reason) {
         if (!active) return;
         console.error('Failed to load decks and folders:', reason);
@@ -82,6 +86,14 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
     return () => { active = false; };
   }, [repository, folderId, loadAttempt]));
 
+  const summary = useStudyLoad(useCallback(async (now: Date) => {
+    const [counts, budget] = await Promise.all([loadDeckCounts(repository, decks, now), readBudget(now)]);
+    const nextAt = Object.values(counts).reduce<string | null>((next, row) =>
+      row.nextAt && (!next || row.nextAt < next) ? row.nextAt : next, null);
+    return { counts, budget, nextAt };
+  }, [repository, decks]), decks.length > 0);
+  const counts: Record<string, DeckCounts> = summary.data?.counts ?? {};
+  const budget = summary.data?.budget ?? null;
   const folder = folders.find((item) => item.id === (folderId ?? folderFilter));
   const visibleDecks = folderId || folder ? decks.filter((deck) => deck.folderId === (folder?.id ?? folderId)) : decks;
   const selectedIds = decks.filter(({ id }) => selection?.has(id)).map(({ id }) => id);
@@ -205,7 +217,7 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
   function renderDeck({ item: deck }: { item: Deck }) {
     const checked = selection?.has(deck.id) ?? false;
     const { due, words } = counts[deck.id] ?? {};
-    const showCover = totalDue === 0 && visibleDecks.length <= 3 && words != null;
+    const showCover = totalDue === 0 && !reviewEntries.length && visibleDecks.length <= 3 && words != null;
     return <View style={showCover ? styles.coverRow : styles.deckCard}>
       <Pressable accessibilityRole={selection ? 'checkbox' : 'button'} accessibilityState={selection ? { checked } : undefined}
         accessibilityLabel={selection ? deck.name : t("Open {name}. Total words: {words}. Due: {due}", {
@@ -234,7 +246,7 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
       {!selection && <View style={showCover ? styles.coverActions : styles.deckActions}>
         <LibraryMenu label={t("Actions for {name}", { name: deck.name })} icon="ellipsis" disabled={saving} actions={[
           { label: t("Spaced repetition"), run: () => startReview(deck),
-            disabled: counts[deck.id]?.due === 0 },
+            disabled: !rounds.get(deck.id)?.size },
           { label: t("Edit deck"), run: () => showForm({ kind: 'deck', deck }) },
           { label: t("Move to folder"), run: () => showTransfer({ type: 'move', ids: [deck.id] }), disabled: !folders.length },
           { label: t("Select"), run: () => toggle([deck.id]) },
@@ -255,10 +267,18 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
     style={({ pressed }) => [styles.select, selection && styles.selectionToggle, pressed && styles.pressed]}>
     <LibraryIcon name={selection ? 'checkmark.square.fill' : 'checkmark.square'} size={21} />
   </Pressable>;
+  const rows: QueueCounts[] = [];
+  const rounds = new Map<string, ReturnType<typeof planRound>>();
   const reviewEntries = visibleDecks.flatMap(deck => {
-    const due = counts[deck.id]?.due;
-    return due ? [{ deck, due, progress: counts[deck.id].progress }] : [];
+    const row = counts[deck.id];
+    if (row?.due == null) return [];
+    const queue = { ...combineCounts([]), ...row, due: row.due };
+    rows.push(queue);
+    const round = planRound(queue, budget);
+    rounds.set(deck.id, round);
+    return round.size ? [{ deck, size: round.size, fresh: round.fresh, progress: row.progress }] : [];
   });
+  const totals = combineCounts(rows);
   const totalDue = aggregate(visibleDecks.map(({ id }) => id), 'due');
 
   const folderPickerButton = !folderId && folders.length > 0 && (
@@ -306,7 +326,7 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
               {rootAccessory}
             </View>
             {!loading && !loadError && visibleDecks.length > 0 && typeof totalDue === 'number' &&
-              <Text style={styles.hint}>{totalDue ? t("Due today: {count}", { count: totalDue.toLocaleString(locale) }) : t("No cards are due right now.")}</Text>}
+              <Text style={styles.hint}><QueueLabel counts={totals} budget={budget} /></Text>}
             {folders.length > 0 && <FolderTabs folders={folders}
               active={folder?.id ?? null} onSelect={setFolderFilter} />}
           </>}
@@ -352,8 +372,8 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
             } />}
         </View>
       }
-      ListFooterComponent={(visibleDecks.some((deck) => counts[deck.id]?.due === null || counts[deck.id]?.words === null))
-        ? <Button title={t("Refresh counts")} variant="text" onPress={refresh} /> : undefined}
+      ListFooterComponent={(summary.data === null || summary.data?.budget === null || visibleDecks.some(deck => counts[deck.id] && counts[deck.id].fresh == null))
+        ? <Button title={t("Refresh counts")} variant="text" onPress={summary.retry} /> : undefined}
     />
     {showFloatingAdd && <View pointerEvents="box-none" style={[styles.floatingAdd, { bottom: addButtonBottom }]}>
       {addControl}

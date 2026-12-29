@@ -11,6 +11,7 @@ test('ошибка счётчика одной колоды не скрывае�
     const now = new Date('2026-01-01T00:00:00Z');
     const repository = {
       listCounts: async () => { throw new Error('Batch unavailable'); },
+      getCounts: async () => { throw new Error('Unavailable'); },
       countDue: async (id, time) => {
         assert.equal(time, now);
         if (id === 'a') throw new Error('Ошибка счётчика');

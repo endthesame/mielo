@@ -26,15 +26,15 @@ type Props = {
   color?: DeckColor | null;
   languageCode?: string;
   wordCount?: number;
-  due?: number;
+  roundSize?: number;
   progress?: number | null;
 };
 
-export default function DeckCover({ title, deckId = '', color, languageCode, wordCount, due, progress }: Props) {
+export default function DeckCover({ title, deckId = '', color, languageCode, wordCount, roundSize, progress }: Props) {
   const t = useTranslation();
   const locale = useInterfaceLanguage();
   const { paper, ink } = deckPaper(deckId, color);
-  const review = due !== undefined;
+  const review = roundSize !== undefined;
   const ringSizes = review ? reviewRingSizes : coverRingSizes;
   return <View style={[styles.cover, { backgroundColor: paper, borderColor: ink + '35' }, review && styles.review]}>
     <View pointerEvents="none" style={[styles.art, review && styles.reviewArt]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -49,7 +49,7 @@ export default function DeckCover({ title, deckId = '', color, languageCode, wor
     <Text accessibilityRole={review ? undefined : 'header'} numberOfLines={review ? 2 : undefined}
       style={[styles.title, review && styles.shortTitle]}>{title}</Text>
     {wordCount !== undefined && <Text style={[styles.meta, { color: ink }]}>{t("Cards in deck: {count}", { count: wordCount })}</Text>}
-    {review && <Text style={[styles.action, { color: ink }]}>{t("Start review")} · {due.toLocaleString(locale)} →</Text>}
+    {review && <Text style={[styles.action, { color: ink }]}>{t("Start review")} · {roundSize.toLocaleString(locale)} →</Text>}
   </View>;
 }
 

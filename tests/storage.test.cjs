@@ -60,7 +60,7 @@ test('Again планируется раньше Good для новой карт�
   assert.ok(scheduler.next(card, now, Rating.Again).card.due < scheduler.next(card, now, Rating.Good).card.due);
 });
 test('practice includes future and unscheduled cards from the selected deck', async () => {
-  const { dueCardsSql, practiceCardsSql, speechVocabularySql } = await import('../src/review/review-queries.ts');
+  const { roundCardsSql, practiceCardsSql, speechVocabularySql } = await import('../src/review/review-queries.ts');
   const db = migratedThrough(migrations.length);
   try {
     const now = '2026-01-01T00:00:00.000Z';
@@ -76,11 +76,11 @@ test('practice includes future and unscheduled cards from the selected deck', as
     for (const id of ['unscheduled', 'future', 'due', 'disabled', 'deleted-card', 'deleted-word', 'other-deck']) {
       insertWord.run(id, id === 'other-deck' ? 'other' : 'd', id, id, now, now, id === 'deleted-word' ? now : null);
       insertCard.run(id, id, 'cue_to_speech', 'image_or_translation', id === 'disabled' ? 0 : 1, now, id === 'deleted-card' ? now : null);
-      if (id !== 'unscheduled') insertState.run(id, 'v', '{}', id === 'future' ? future : now);
+      if (id !== 'unscheduled') insertState.run(id, 'v', '{"state":1}', id === 'future' ? future : now);
     }
 
     assert.deepEqual(db.prepare(practiceCardsSql).all(JSON.stringify(['d'])).map((card) => card.cardId), ['due', 'future', 'unscheduled']);
-    assert.deepEqual(db.prepare(dueCardsSql).all(JSON.stringify(['d']), now).map((card) => card.cardId), ['due']);
+    assert.deepEqual(db.prepare(roundCardsSql).all(JSON.stringify(['d']), now, 20, 0).map((card) => card.cardId), ['due']);
     const { deckCountsSql, singleDeckCountsSql, dueCountSql, wordCountSql } = await import('../src/database/deck-queries.ts');
     insertDeck.run('empty', 'Empty', 'ko', 'ru', now, now, null);
     insertDeck.run('removed', 'Removed', 'ko', 'ru', now, now, now);
@@ -96,7 +96,7 @@ test('practice includes future and unscheduled cards from the selected deck', as
     for (const { id, words, due } of rows) {
       assert.equal(db.prepare(wordCountSql).get(id).count, words);
       assert.equal(db.prepare(dueCountSql).get(now, id).count, due);
-      assert.equal(db.prepare(dueCardsSql).all(JSON.stringify([id]), now).length, due);
+      assert.equal(db.prepare(roundCardsSql).all(JSON.stringify([id]), now, 20, 0).length, due);
     }
     const hints = db.prepare(speechVocabularySql);
     assert.deepEqual(hints.all(JSON.stringify(['d', 'other']), 'ja').map(({ text }) => text).sort(),
@@ -141,13 +141,13 @@ test('folder migration preserves legacy decks and deleting a folder keeps their 
     db.exec("UPDATE decks SET folder_id = 'f' WHERE id = 'd'");
     const { deckCountsSql } = await import('../src/database/deck-queries.ts');
     const stats = () => db.prepare(deckCountsSql).all(now).map((row) => ({ ...row }));
-    assert.deepEqual(stats(), [{ id: 'd', words: 1, due: 1, progress: 0 }]);
+    assert.deepEqual(stats(), [{ id: 'd', words: 1, due: 0, progress: 0, fresh: 0, unseen: 0, invalid: 1, nextAt: null }]);
 
     const transaction = { runAsync: async (sql, ...params) => db.prepare(sql).run(...params) };
     db.exec('BEGIN');
     assert.equal(await detachAndDeleteFolder(transaction, 'f', now), true);
     db.exec('COMMIT');
-    assert.deepEqual(stats(), [{ id: 'd', words: 1, due: 1, progress: 0 }]);
+    assert.deepEqual(stats(), [{ id: 'd', words: 1, due: 0, progress: 0, fresh: 0, unseen: 0, invalid: 1, nextAt: null }]);
     assert.equal(db.prepare("SELECT deleted_at FROM folders WHERE id = 'f'").get().deleted_at, now);
     assert.deepEqual({ ...db.prepare("SELECT folder_id, deleted_at FROM decks WHERE id = 'd'").get() },
       { folder_id: null, deleted_at: null });
@@ -159,7 +159,7 @@ test('folder migration preserves legacy decks and deleting a folder keeps their 
 });
 
 test('combined review keeps independently scheduled copies and filters disabled or deleted records', async () => {
-  const { countDueCardsSql, dueCardsSql, practiceCardsSql } = await import('../src/review/review-queries.ts');
+  const { roundCardsSql, practiceCardsSql } = await import('../src/review/review-queries.ts');
   const db = migratedThrough(migrations.length);
   const now = '2026-01-02T00:00:00.000Z';
   const earlier = '2026-01-01T00:00:00.000Z';
@@ -171,13 +171,14 @@ test('combined review keeps independently scheduled copies and filters disabled 
       db.prepare(`INSERT INTO vocabulary_items (id, deck_id, text, translation, created_at, updated_at)
         VALUES (?, ?, 'same', 'same', ?, ?)`).run(id, id, now, now);
       db.prepare("INSERT INTO learning_cards VALUES (?, ?, 'cue_to_speech', 'image_or_translation', 1, ?, NULL)").run(id, id, now);
-      db.prepare("INSERT INTO review_states VALUES (?, 'v', '{}', ?)").run(id, due);
+      db.prepare("INSERT INTO review_states VALUES (?, 'v', '{\"state\":2}', ?)").run(id, due);
     }
     const ids = JSON.stringify(['one', 'two', 'future', 'deleted', 'one']);
-    const due = db.prepare(dueCardsSql).all(ids, now);
+    const due = db.prepare(roundCardsSql).all(ids, now, 20, 0);
     assert.deepEqual(due.map(({ cardId, deckName, targetLanguage }) => [cardId, deckName, targetLanguage]),
       [['two', 'two', 'ja'], ['one', 'one', 'ko']]);
-    assert.equal(db.prepare(countDueCardsSql).get(ids, now).count, due.length);
+    const { scopeCountsSql } = await import('../src/database/deck-queries.ts');
+    assert.equal(db.prepare(scopeCountsSql).all(now, ids).reduce((sum, row) => sum + row.due, 0), due.length);
     assert.equal(db.prepare(practiceCardsSql).all(ids).length, 3);
     assert.deepEqual(db.prepare(practiceCardsSql).all('[]'), []);
   } finally {
@@ -196,4 +197,58 @@ test('review interval previews use the scheduler and localize minutes, hours, an
   assert.equal(formatReviewInterval(hard, now, 'ru'), '6 мин');
   assert.equal(formatReviewInterval(new Date('2026-01-01T02:00:00Z'), now, 'en'), '2 h');
   assert.equal(formatReviewInterval(new Date('2026-01-04T00:00:00Z'), now, 'en'), '3 d');
+});
+
+test('study snapshot limits large imports and prioritizes learning, relearning, then reviews', () => {
+  const { roundCardsSql } = require('../src/review/review-queries.ts');
+  const { scopeCountsSql } = require('../src/database/deck-queries.ts');
+  const { startedTodaySql } = require('../src/review/queue-sql.ts');
+  const { planRound, combineCounts } = require('../src/review/study-load.ts');
+  const db = migratedThrough(migrations.length);
+  const now = '2026-02-01T10:00:00.000Z';
+  const next = '2026-02-01T10:01:00.000Z';
+  const ids = '["a","b","a"]';
+  try {
+    db.exec(`INSERT INTO decks(id,name,target_language,translation_language,created_at,updated_at)
+      VALUES ('a','A','ko','en','t','t'), ('b','B','ko','en','t','t');
+      WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<5000)
+      INSERT INTO vocabulary_items(id,deck_id,text,translation,created_at,updated_at)
+      SELECT i, CASE WHEN i%2 THEN 'a' ELSE 'b' END, i,i,'t','t' FROM seq;
+      INSERT INTO learning_cards SELECT id,id,'cue_to_speech','image_or_translation',1,'t',NULL FROM vocabulary_items;
+      INSERT INTO review_states SELECT id,'v','{"state":0}','2026-01-01T00:00:00.000Z' FROM learning_cards;`);
+    const counts = (time = now) => combineCounts(db.prepare(scopeCountsSql).all(time, ids));
+    const load = (plan) => db.prepare(roundCardsSql).all(ids, now, plan.reviews, plan.fresh);
+    const budget = { limit: 10, used: 0 };
+    assert.deepEqual(counts(), { due: 0, fresh: 5000, unseen: 5000, invalid: 0, nextAt: null });
+    assert.equal(load(planRound(counts(), budget)).length, 10);
+    const update = db.prepare('UPDATE review_states SET state_json = ?, due_at = ? WHERE card_id = ?');
+    update.run('{"state":2}', '2026-01-25', '1');
+    update.run('{"state":3}', now, '2');
+    update.run('{"state":1}', '2026-02-01T09:00:00.000Z', '3');
+    update.run('{"state":1}', next, '4');
+    assert.equal(counts().nextAt, next);
+    assert.equal(counts().due, 3);
+    assert.equal(counts(next).due, 4);
+    for (const start of ['normal', 'reviews', 'extra', 'all']) {
+      const plan = planRound(counts(), budget, start);
+      const cards = load(plan);
+      assert.equal(cards.length, plan.size);
+      if (start !== 'extra') assert.deepEqual(cards.slice(0, 3).map(c => c.cardId), ['3','2','1']);
+    }
+    const log = db.prepare("INSERT INTO review_logs VALUES (?, ?, 1, ?, 'v', '{}', ?, '{}', '{}')");
+    const used = () => db.prepare(startedTodaySql).get('2026-02-01', '2026-02-02').used;
+    log.run('1', '1', '2026-01-31', '{"state":0}');
+    log.run('2', '1', now, '{"state":2}');
+    log.run('3', '2', '2026-02-01', '{"state":0}');
+    log.run('4', '2', now, '{"state":0}');
+    log.run('5', '3', '2026-02-02', '{"state":0}');
+    assert.equal(used(), 1);
+    db.exec('BEGIN');
+    log.run('6', '3', now, '{"state":0}');
+    assert.equal(used(), 2);
+    db.exec('ROLLBACK');
+    assert.equal(used(), 1);
+    assert.equal(load(planRound(counts(), { limit: 10, used: used() })).length, 12);
+    assert.match(db.prepare('EXPLAIN QUERY PLAN ' + startedTodaySql).all('a','b').map(row => row.detail).join(' '), /review_logs_time_idx/);
+  } finally { db.close(); }
 });

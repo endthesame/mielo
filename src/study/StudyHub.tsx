@@ -1,3 +1,6 @@
+import RoundControls from '../review/RoundControls';
+import { useQueue } from '../review/use-study-load';
+import type { ReviewStart } from '../review/study-load';
 import DeckCover from '../decks/deck-cover';
 import ModeRow from './mode-row';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
@@ -14,7 +17,7 @@ import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
 import { quizModes } from '../quiz/quiz-preferences';
 import { QuizLaunchControls } from '../quiz/quiz-launch-row';
 import { canStartQuiz, prepareQuiz, type QuizMode } from '../quiz/quiz';
-import { countDueCards, reviewRepository } from '../review/review-repository';
+import { reviewRepository } from '../review/review-repository';
 import type { ReviewCard } from '../review/review';
 import { colors, fontSize, radius, spacing } from '../theme';
 import { useStudyDrafts } from './study-drafts';
@@ -41,8 +44,6 @@ export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft 
   const [attempt, setAttempt] = useState(0);
   const [showDecks, setShowDecks] = useState(false);
   const [showWords, setShowWords] = useState(false);
-  const [due, setDue] = useState<number | null>(null);
-  const [dueError, setDueError] = useState(false);
   const routePending = useRef(false);
 
   useEffect(() => () => { drafts.remove(id); }, [drafts, id]);
@@ -90,31 +91,18 @@ export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft 
     return { decks, ids, words, deckNames: new Map(decks.map(({ id, name }) => [id, name])), practiceCount: cards.length, clozeCount, availableModes };
   }, [preview, selectedIds]);
 
-  useFocusEffect(useCallback(() => {
-    let active = true;
-    setDue(null);
-    setDueError(false);
-    if (!updating) countDueCards(selection.ids, new Date()).then((count) => {
-      if (active) setDue(count);
-    }).catch((reason) => {
-      if (!active) return;
-      console.error('Failed to count due cards for study:', reason);
-      setDueError(true);
-    });
-    return () => { active = false; };
-  }, [selection.ids, updating, attempt]));
+  const queue = useQueue(selection.ids, !updating && !error);
 
   const title = preview?.folderName ?? t("Study together");
   const effectiveMode = selection.availableModes.has(quizMode) ? quizMode : 'mixed';
-  const dueLabel = due?.toLocaleString(locale);
   const chipWidth = { maxWidth: Math.min(width - 2 * spacing.screen, 480) };
   const collapseDecks = selection.decks.length > 3;
-  function launch(mode: StudyMode) {
+  function launch(mode: StudyMode, start?: ReviewStart) {
     if (routePending.current || updating || error || !selection.decks.length) return;
     routePending.current = true;
     draft.scope = { ...draft.scope, deckIds: selection.ids };
     if (mode === 'quiz') draft.quizMode = effectiveMode;
-    router.push({ pathname: '/study/[id]/session', params: { id, mode } });
+    router.push({ pathname: '/study/[id]/session', params: { id, mode, start } });
   }
 
   return <>
@@ -159,16 +147,10 @@ export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft 
           </View>}
           <Text accessibilityLiveRegion="polite" style={styles.hint}>
             {t("Total words: {value}", { value: selection.words.length.toLocaleString(locale) })}
-            {' · '}{t("Due: {value}", { value: dueLabel ?? t(dueError ? "unavailable" : "loading…") })}
           </Text>
         </View>
         <View style={styles.group}>
-          <Button title={t("Spaced repetition")} align="start" disabled={updating || error || !due}
-            badge={dueLabel === undefined ? undefined : {
-              text: dueLabel, accessibilityLabel: t("Spaced repetition. Due: {value}", { value: dueLabel }),
-            }} onPress={() => launch('spaced')} />
-          {due === 0 && <Text style={styles.hint}>{t("No cards are due right now.")}</Text>}
-          {dueError && <Button title={t("Refresh counts")} variant="text" align="start" onPress={() => setAttempt((value) => value + 1)} />}
+          <RoundControls queue={queue.data} onRetry={queue.retry} disabled={updating || error} onStart={start => launch('spaced', start)} />
           <ModeRow title={t("All cards")} icon="rectangle.stack" disabled={updating || error || !selection.practiceCount} onPress={() => launch('practice')} />
           <QuizLaunchControls mode={effectiveMode} disabled={updating || error || !selection.availableModes.has('mixed')}
             allowsMode={(mode) => selection.availableModes.has(mode)} onChange={(mode: QuizMode) => { setQuizMode(mode); draft.quizMode = mode; }}

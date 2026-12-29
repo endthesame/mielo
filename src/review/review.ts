@@ -1,3 +1,4 @@
+import type { ReviewStart } from './study-load';
 import type { Grade } from 'ts-fsrs';
 
 export type ReviewMode = 'spaced' | 'practice';
@@ -19,8 +20,10 @@ export type ReviewCard = {
 
 export type DueCard = ReviewCard & { stateJson: string };
 
+export type SpacedRound = { cards: DueCard[]; limited: boolean };
+
 export interface ReviewRepository {
-  getDueCards(deckIds: readonly string[], now: Date): Promise<DueCard[]>;
+  getRound(deckIds: readonly string[], now: Date, start: ReviewStart): Promise<SpacedRound>;
   getPracticeCards(deckIds: readonly string[]): Promise<ReviewCard[]>;
   getSpeechVocabulary(deckIds: readonly string[], language: string): Promise<string[]>;
   submitReview(card: DueCard, rating: Grade, now: Date): Promise<void>;

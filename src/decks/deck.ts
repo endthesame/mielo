@@ -1,3 +1,4 @@
+import type { QueueCounts } from '../review/study-load';
 import type { DeckColor } from './deck-palette';
 
 export type Deck = {
@@ -19,7 +20,7 @@ export type NewDeck = {
   folderId?: string | null;
 };
 
-export type DeckStats = { id: string; words: number; due: number; progress: number | null };
+export type DeckStats = QueueCounts & { id: string; words: number; progress: number | null };
 
 export interface DeckRepository {
   getById(id: string): Promise<Deck | null>;

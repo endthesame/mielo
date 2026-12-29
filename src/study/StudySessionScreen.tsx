@@ -1,3 +1,5 @@
+import { useLocalSearchParams } from 'expo-router';
+import { parseStart } from '../review/study-load';
 import { useCallback, useMemo } from 'react';
 import ClozeScreen from '../cloze/cloze-screen';
 import { loadClozeContent } from '../cloze/cloze-content';
@@ -21,10 +23,11 @@ type Props = {
 };
 
 export default function StudySessionScreen({ decks, mode, title, onBack, onReviewClose, quizMode, onQuizModeChange, grouped }: Props) {
+  const { start } = useLocalSearchParams<{ start?: string }>();
   const deckIds = useMemo(() => decks.map((deck) => deck.id), [decks]);
   const loadQuestions = useCallback(async () => prepareStudyCloze(decks, await loadClozeContent(deckIds)), [decks, deckIds]);
   if (mode === 'quiz') return <QuizScreen deckIds={deckIds} loadCards={reviewRepository.getPracticeCards}
     preferenceDeckId={grouped ? undefined : deckIds[0]} initialMode={quizMode} onModeChange={onQuizModeChange} />;
   if (mode === 'cloze') return <ClozeScreen loadQuestions={loadQuestions} onBack={onBack} grouped={grouped} />;
-  return <ReviewScreen deckIds={deckIds} title={title} mode={mode} repository={reviewRepository} onClose={onReviewClose} />;
+  return <ReviewScreen key={JSON.stringify(deckIds)} initialStart={parseStart(start)} deckIds={deckIds} title={title} mode={mode} repository={reviewRepository} onClose={onReviewClose} />;
 }

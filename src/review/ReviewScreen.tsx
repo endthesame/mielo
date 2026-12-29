@@ -1,13 +1,16 @@
+import RoundControls from './RoundControls';
+import { useQueue } from './use-study-load';
+import type { ReviewStart } from './study-load';
 import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useMemo, useReducer, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Grade } from 'ts-fsrs';
-import type { DueCard, ReviewCard, ReviewMode, ReviewRepository } from './review';
+import type { SpacedRound, ReviewCard, ReviewMode, ReviewRepository } from './review';
 import VoiceAnswer from './VoiceAnswer';
 import { matchesAnswer } from './evaluate-answer';
 import { matchLiveAnswer } from './live-match';
 import { imageUri } from '../media/media-store';
-import { getVoiceEnabled } from '../settings/settings-repository';
+import { getVoiceEnabled, hasSeenRoundHint, markRoundHintSeen } from '../settings/settings-repository';
 import { defaultSpeechSettings, readSpeechSettings } from '../speech/speech-settings';
 import { pickSpeechHints } from '../speech/context-hints';
 import type { SpeechGrade } from '../speech/grader';
@@ -28,12 +31,15 @@ import SessionSummary from '../practice/session-summary';
 import { playSuccessHaptic } from '../utils/haptics';
 
 type ReviewSession =
-  | { mode: 'spaced'; cards: DueCard[] }
+  | ({ mode: 'spaced' } & SpacedRound)
   | { mode: 'practice'; cards: ReviewCard[] };
 
-type Props = { deckIds: readonly string[]; title: string; mode: ReviewMode; repository: ReviewRepository; onClose?: () => void };
+type Props = { initialStart: ReviewStart; deckIds: readonly string[]; title: string; mode: ReviewMode; repository: ReviewRepository; onClose?: () => void };
 
-export default function ReviewScreen({ deckIds, title, mode, repository, onClose }: Props) {
+export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, title, mode, repository, onClose }: Props) {
+  // A focus refresh can replace the deck objects while a round is in progress.
+  const [deckIds] = useState(initialDeckIds);
+  const [showHint, setShowHint] = useState(false);
   const t = useTranslation();
   const router = useRouter();
   const focused = useIsFocused();
@@ -43,6 +49,8 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
   const [voiceActive, setVoiceActive] = useState(false);
   const [session, setSession] = useState<ReviewSession | null>(null);
   const [position, setPosition] = useState(0);
+  const [start, setStart] = useState(initialStart);
+  const [loadingRound, setLoadingRound] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [flow, dispatch] = useReducer(reviewFlowReducer, initialReviewFlow);
   const [answer, setAnswer] = useState('');
@@ -62,17 +70,22 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
       try {
         const next: ReviewSession = mode === 'practice'
           ? { mode, cards: await repository.getPracticeCards(deckIds) }
-          : { mode, cards: await repository.getDueCards(deckIds, new Date()) };
-        if (active) setSession(next);
+          : { mode, ...await repository.getRound(deckIds, new Date(), start) };
+        if (active) {
+          setPosition(0);
+          setSession(next);
+          setLoadingRound(false);
+        }
       } catch (err) {
         if (!active) return;
+        setLoadingRound(false);
         console.error('Failed to load reviews:', err);
         setError(t("Couldn’t load cards."));
       }
     }
     void load();
     return () => { active = false; };
-  }, [deckIds, loadAttempt, mode, repository]);
+  }, [deckIds, loadAttempt, mode, repository, start]);
   useEffect(() => {
     if (!focused) { setConfirmed([]); setVoiceActive(false); return; }
     let active = true;
@@ -81,6 +94,17 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
     }).catch((error) => console.warn('Could not load voice settings:', error));
     return () => { active = false; };
   }, [focused]);
+  useEffect(() => {
+    if (session?.mode !== 'spaced' || !session.limited || !session.cards.length || position !== 0) return;
+    let active = true;
+    hasSeenRoundHint().then(async seen => {
+      if (!seen && active) {
+        setShowHint(true);
+        await markRoundHintSeen();
+      }
+    }).catch(error => console.warn('Could not update study hint', error));
+    return () => { active = false; };
+  }, [session, position]);
   const card = session?.cards[position];
   const parts = useMemo(() => card ? speechParts(card.text, speechLanguage(card.targetLanguage)) : [],
     [card?.text, card?.targetLanguage]);
@@ -129,10 +153,12 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
     if (session?.mode !== 'practice' || !card || !revealLocked.current) return;
     advance();
   }
-  function reload() {
-    if (busy.current) return;
-    setSession(null);
-    setPosition(0);
+  function loadRound(next: ReviewStart) {
+    if (busy.current || loadingRound) return;
+    if (card || isPractice) setSession(null);
+    setShowHint(false);
+    setLoadingRound(true);
+    setStart(next);
     setAnswer('');
     resetAnswer();
     setError(null);
@@ -158,7 +184,9 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
       : t("Your answer differs. Compare it with the card.")
   ) : null;
 
-  const finished = session && position > 0 && !card && !error;
+  const finished = session && position > 0 && !card;
+  const queue = useQueue(deckIds, session?.mode === 'spaced' && !card);
+  const reload = () => loadRound(start);
   const entry = <TextInput style={[styles.input, styles.entryInput]} placeholder={t("Enter your answer")}
     placeholderTextColor={colors.muted} value={answer} onChangeText={setAnswer} selectionColor={colors.primary} onSubmitEditing={() => { if (answer.trim()) showAnswer(true); }}
     returnKeyType="done" accessibilityLabel={t("Enter your answer")} />;
@@ -176,20 +204,18 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
     }} />
     <ScrollView ref={scroll} contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={styles.container}>
-    {onClose && !finished && <Button title={t("Back to the deck")} variant="text" onPress={onClose} disabled={saving} style={styles.textButton} />}
+    {onClose && !finished && (card || isPractice) && <Button title={t("Back to the deck")} variant="text" onPress={onClose} disabled={saving} style={styles.textButton} />}
     {(!card || deckIds.length > 1) && <Text style={styles.deckName}>{card?.deckName ?? title}</Text>}
     {!session && !error && <Text>{t("Loading…")}</Text>}
-    {session && !card && !error && <>
+    {session && !card && <>
       {finished
-        ? <SessionSummary title={t(isPractice ? "All cards reviewed" : "Review complete")} completed={position} />
-        : <View style={styles.card}>
-          <Text style={styles.cue} accessibilityRole="header">{t(isPractice ? "No cards to study yet" : "No cards are due right now.")}</Text>
+        ? <SessionSummary title={t(isPractice ? "All cards reviewed" : "Round complete")} completed={position} />
+        : isPractice && <View style={styles.card}>
+          <Text style={styles.cue} accessibilityRole="header">{t("No cards to study yet")}</Text>
         </View>}
       {finishedPractice && <Button title={t("Start again")} onPress={reload} />}
-      {!isPractice && <>
-        {finished && onClose && <Button title={t("Back to the deck")} onPress={onClose} />}
-        <Button title={t("Refresh")} variant="text" onPress={reload} />
-      </>}
+      {!isPractice && <RoundControls queue={queue.data} onRetry={queue.retry} disabled={loadingRound}
+        onDone={onClose ?? (() => router.back())} reviewsOnly={start === 'reviews'} onStart={loadRound} />}
     </>}
     {session && card && <>
       <SessionProgress current={position + 1} total={session.cards.length} />
@@ -228,7 +254,12 @@ export default function ReviewScreen({ deckIds, title, mode, repository, onClose
             <Button title={t("Check")} variant="text" disabled={!answer.trim()} onPress={() => showAnswer(true)} />
             <Button title={t("Show answer")} variant="text" onPress={() => showAnswer()} />
           </View>}
-          {position === 0 && !voiceActive && <Text style={styles.swipeHint}>{t("Swipe left if you remembered, right if you forgot.")}</Text>}
+          {position === 0 && !voiceActive && (showHint
+            ? <Pressable accessibilityRole="button" onPress={() => router.push('/settings')} style={styles.limitHint}>
+              <Text style={styles.swipeHint}>{t('Short rounds keep the rest of your cards in the deck.')}</Text>
+              <Text style={styles.limitLink}>{t('New cards per day')}</Text>
+            </Pressable>
+            : <Text style={styles.swipeHint}>{t("Swipe left if you remembered, right if you forgot.")}</Text>)}
         </View>
       </> : <>
         {!spoken && flow.recall && <Text style={styles.hint}>{flow.recall === 'remembered' ? t("You marked this word as remembered.") : t("You marked this word as forgotten.")}</Text>}
@@ -272,6 +303,8 @@ const styles = StyleSheet.create({
   entry: { gap: spacing.sm, marginTop: spacing.sm },
   entryInput: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   entryActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: spacing.xxs },
+  limitHint: { alignItems: 'center', justifyContent: 'center', minHeight: 44, gap: spacing.xxs },
+  limitLink: { color: colors.primaryDark, fontSize: fontSize.caption, fontWeight: '600' },
   swipeHint: { color: colors.muted, fontSize: fontSize.caption, textAlign: 'center' },
   comparisonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, minHeight: 44 },
   comparison: { color: colors.muted, fontSize: fontSize.caption, flexShrink: 1 },

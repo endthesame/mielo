@@ -27,8 +27,8 @@ export default function DeckRoute() {
       { text: t('Cancel'), style: 'cancel' },
     ]);
   }
-  return <VocabularyScreen key={deck.id} deck={deck} repository={vocabularyRepository} getCounts={deckRepository.getCounts} onReview={(mode) => {
-    router.push({ pathname: '/decks/[id]/review', params: { id: deck.id, mode } });
+  return <VocabularyScreen key={deck.id} deck={deck} repository={vocabularyRepository} getCounts={deckRepository.getCounts} onReview={(mode, start) => {
+    router.push({ pathname: '/decks/[id]/review', params: { id: deck.id, mode, start } });
   }} onQuiz={() => router.push({ pathname: '/decks/[id]/quiz', params: { id: deck.id } })}
     onFindExamples={corpus || ai ? findExamples : undefined}
     onCloze={() => router.push({ pathname: '/decks/[id]/cloze', params: { id: deck.id } })} />;

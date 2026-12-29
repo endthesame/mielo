@@ -4,7 +4,7 @@ Mielo is an iOS-first vocabulary app for building flashcard decks and practicing
 
 ## Features
 
-- **Study** with FSRS spaced repetition, repeatable flashcard practice, multiple choice, and fill-in-the-blank exercises. Practice one deck, several decks, or a folder together.
+- **Study** with FSRS spaced repetition, repeatable flashcard practice, multiple choice, and fill-in-the-blank exercises. Practice one deck, several decks, or a folder together. Spaced rounds prioritize due cards and include up to 20 cards. The daily allowance defaults to 10 new cards across all decks. Adjust it in Settings or choose a one-off session from the study menu.
 - **Answer** by typing, speaking, or swiping to assess your recall. Mielo uses Apple’s on-device speech recognizer and offers an optional multilingual Whisper model. Pronunciation playback uses system voices.
 - **Build decks** by adding cards individually or importing CSV, TSV, or TXT from a file or pasted text. Cards can include readings, notes, alternative answers, images, and example sentences.
 - **Import Korean words from photos** with on-device Apple Vision OCR. Crop the page, tap recognized words to build a phrase, or select entries from the recognized text. Combine multiple photos and save the cards that are ready.

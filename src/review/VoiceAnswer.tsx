@@ -7,7 +7,7 @@ import { AudioAttempt } from '../speech/audio-attempt';
 import type { SpeechGrade } from '../speech/grader';
 import { SpokenAnswerAttempt } from '../speech/spoken-answer-attempt';
 import type { SpeechPart } from '../speech/speech-language';
-import { speechEngines } from '../speech';
+import { missingModelMessage, resolveSpeechEngine, speechEngines } from '../speech';
 import { t as message } from '../i18n/messages';
 import type { LiveSpeechSession } from '../speech/speech-engine';
 import type { SpeechSettings } from '../speech/speech-settings';
@@ -70,10 +70,11 @@ export default function VoiceAnswer({ children, language, phrase, hints, setting
         fail(current, new Error(message("Unsupported microphone format. You can type your answer instead.")));
         return;
       }
+      if (!buffer.data.byteLength) return;
       const done = current.audio.push(buffer.data, current.answer.hasWordProgress);
       const history = current.wave.push(current.audio.level, buffer.data.byteLength / 2, buffer.sampleRate);
       if (history) levels.value = history;
-      current.session.pushAudio(buffer.data);
+      current.session.pushAudio(current.audio.lastChunk);
       if (done) void finalize(current);
     },
   });
@@ -202,20 +203,14 @@ export default function VoiceAnswer({ children, language, phrase, hints, setting
     try {
       await audioCleanup;
       if (active.current !== current) return;
-      let engine = speechEngines[settings.engine];
-      let availability = await engine.checkAvailability(language);
-      if (settings.engine === 'ios_native' && availability !== 'ready' &&
-          await speechEngines.whisper.checkAvailability(language) === 'ready') {
-        engine = speechEngines.whisper;
-        availability = 'ready';
-      }
+      const { engine, availability } = await resolveSpeechEngine(settings.engine, language);
       if (active.current !== current) return;
       if (availability === 'system_download') {
         setInstallable(true);
         throw new Error(t("Download the Apple language pack to recognize this language offline."));
       }
       if (availability !== 'ready') throw new Error(availability === 'download'
-        ? t("Download the Whisper model in Mielo settings to use voice answers.")
+        ? missingModelMessage(settings.engine)
         : t("Offline recognition is unavailable for this language. Try Whisper or type your answer."));
       const permission = await requestRecordingPermissionsAsync();
       if (active.current !== current) return;
@@ -231,7 +226,7 @@ export default function VoiceAnswer({ children, language, phrase, hints, setting
           if (!current.audio.hasSpeech) return;
           const { confirmed, grade } = current.answer.observe(update);
           if (current.answer.tracksWords) onProgress(confirmed);
-          if (update.text.trim()) {
+          if (update.text.trim() || update.confirmedText !== undefined) {
             current.segments.set(update.segment, update.text.trim());
             setTranscript([...current.segments.values()].join(' '));
           }

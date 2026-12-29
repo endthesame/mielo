@@ -10,7 +10,9 @@ import {
 } from 'expo-audio';
 import { StatusBar } from 'expo-status-bar';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { speechEngines } from './speech';
+import { useRouter } from 'expo-router';
+import { tinyAvailable } from './speech/tinyasr/engine';
+import { missingModelMessage, speechEngines } from './speech';
 import { defaultSpeechSettings } from './speech/speech-settings';
 import type { SpeechEngineId } from './speech/speech-engine';
 import { gradeSpeech } from './speech/grader';
@@ -37,6 +39,9 @@ const recordingOptions = {
 
 export default function SpeechScreen() {
   const t = useTranslation();
+  const router = useRouter();
+  const [needsDownload, setNeedsDownload] = useState(false);
+  const reading = useRef<Promise<unknown> | null>(null);
   const recorder = useAudioRecorder(recordingOptions);
   const player = useAudioPlayer();
   const [isRecording, setIsRecording] = useState(false);
@@ -51,13 +56,20 @@ export default function SpeechScreen() {
   const [diagnostics, setDiagnostics] = useState('');
   const actionInProgress = useRef(false);
   const recognizing = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setNeedsDownload(false);
+    setDiagnostics('');
+    setTranscription(null);
+    setMessage(recordingUri ? t("Your recording is ready to play.") : t("Tap the button and say a word."));
+  }, [engine, language]);
   useEffect(() => () => recognizing.current?.abort(), []);
   useEffect(() => () => {
     if (!recordingUri) return;
-    try {
+    const cleanup = () => {
       const file = new File(recordingUri);
       if (file.exists) file.delete();
-    } catch (error) { console.warn('Could not remove debug recording:', error); }
+    };
+    void Promise.resolve(reading.current).then(cleanup, cleanup).catch(console.warn);
   }, [recordingUri]);
 
   async function toggleRecording() {
@@ -81,6 +93,7 @@ export default function SpeechScreen() {
         return;
       }
 
+      setNeedsDownload(false);
       player.pause();
       setRecordingUri(null);
       setTranscription(null);
@@ -108,6 +121,12 @@ export default function SpeechScreen() {
       setDiagnostics('');
       const selected = speechEngines[engine];
       const availability = await selected.checkAvailability(language);
+      if (controller.signal.aborted) return;
+      setNeedsDownload(availability === 'download');
+      if (availability === 'download') {
+        setMessage(missingModelMessage(engine));
+        return;
+      }
       if (availability === 'unsupported' || availability === 'unavailable') {
         setMessage(t("Offline recognition is unavailable for this language. Try Whisper or type your answer."));
         return;
@@ -117,7 +136,10 @@ export default function SpeechScreen() {
         await selected.installLanguage?.(language);
       }
       const start = Date.now();
-      const result = await selected.transcribe(recordingUri, { language, hints: pickSpeechHints(hints.split(',')), signal: controller.signal }, setMessage);
+      if (controller.signal.aborted) return;
+      const task = selected.transcribe(recordingUri, { language, hints: pickSpeechHints(hints.split(',')), signal: controller.signal }, setMessage);
+      reading.current = task;
+      const result = await task;
       if (controller.signal.aborted) return;
       setTranscription(result.candidates.map((text, index) => `${index + 1}. ${text}`).join('\n') || t("No speech detected."));
       const grade = expected.trim() ? gradeSpeech(result.candidates, [expected], language) : null;
@@ -130,9 +152,10 @@ export default function SpeechScreen() {
       setMessage(t("Transcription complete."));
     } catch (error) {
       if (controller.signal.aborted) return;
-      console.error('Speech recognition failed:', error);
+      console.warn('Speech recognition failed:', error);
       setMessage(error instanceof Error ? error.message : t("Couldn’t transcribe the recording. Try again."));
     } finally {
+      reading.current = null;
       recognizing.current = null;
       actionInProgress.current = false;
       if (!controller.signal.aborted) setIsBusy(false);
@@ -161,15 +184,16 @@ export default function SpeechScreen() {
       <Text style={styles.title} accessibilityRole="header">{t("Test voice recording")}</Text>
       <Host matchContents={{ vertical: true }} style={styles.control} colorScheme="light">
         <Picker selectedValue={engine} enabled={!isBusy && !isRecording} accessibilityLabel={t("Recognition engine")}
-          onValueChange={(value) => { if (value === 'ios_native' || value === 'whisper') setEngine(value); }}>
+          onValueChange={(value) => { if (value === 'ios_native' || value === 'whisper' || value === 'tinyasr') setEngine(value); }}>
           {process.env.EXPO_OS === 'ios' && <Picker.Item value="ios_native" label={t("Apple (offline)")} />}
           <Picker.Item value="whisper" label="Whisper" />
+          {tinyAvailable && <Picker.Item value="tinyasr" label="TinyASR" />}
         </Picker>
       </Host>
       <Host matchContents={{ vertical: true }} style={styles.control} colorScheme="light">
         <Picker selectedValue={language} enabled={!isBusy && !isRecording} accessibilityLabel={t("Language")}
           onValueChange={(value) => { if (typeof value === 'string') setLanguage(value); }}>
-          {['ko', 'en', 'ru', 'ja'].map((code) => <Picker.Item key={code} value={code} label={languageName(code)} />)}
+          {['ko', 'en', 'ru', 'uk', 'ja'].map((code) => <Picker.Item key={code} value={code} label={languageName(code)} />)}
         </Picker>
       </Host>
       <Text style={styles.control}>{t("Expected answer")}</Text>
@@ -190,6 +214,10 @@ export default function SpeechScreen() {
           </Pressable>
         </>
       )}
+      {needsDownload && !isRecording && <Pressable accessibilityRole="button" disabled={isBusy}
+        onPress={() => router.push('/settings/downloads')} style={styles.secondaryButton}>
+        <Text style={styles.secondaryButtonText}>{t('Manage speech models')}</Text>
+      </Pressable>}
       {transcription !== null && <Text style={styles.result}>{t("Result: {value}", { value: transcription })}</Text>}
       {diagnostics ? <Text style={styles.result} selectable>{diagnostics}</Text> : null}
       <StatusBar style="auto" />

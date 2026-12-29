@@ -1,5 +1,5 @@
 export type SpeechLanguage = string;
-export type SpeechEngineId = 'ios_native' | 'whisper';
+export type SpeechEngineId = 'ios_native' | 'whisper' | 'tinyasr';
 
 export type SpeechRequest = {
   language: SpeechLanguage;
@@ -12,7 +12,8 @@ export type SpeechResult = {
 };
 
 // Updates replace the previous hypothesis for the same segment.
-export type LiveTranscript = { text: string; segment: number };
+// Engines providing confirmedText defer grading until finish. The preview may be revised.
+export type LiveTranscript = { text: string; segment: number; confirmedText?: string };
 
 export interface LiveSpeechSession {
   pushAudio(data: ArrayBuffer): void;
@@ -22,6 +23,7 @@ export interface LiveSpeechSession {
 
 export interface SpeechEngine {
   checkAvailability(language: SpeechLanguage): Promise<'ready' | 'unsupported' | 'download' | 'system_download' | 'unavailable'>;
+  releaseIdleModel?(): Promise<void>;
   installLanguage?(language: SpeechLanguage): Promise<void>;
   transcribe(audioUri: string, request: SpeechRequest, onStatus: (message: string) => void): Promise<SpeechResult>;
   startLive(

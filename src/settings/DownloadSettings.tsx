@@ -5,6 +5,8 @@ import KoreanDownloadSettings from '../korean-examples/download-settings';
 import { readSpeechSettings, saveSpeechSetting } from '../speech/speech-settings';
 import { deleteWhisperModel, getWhisperModelInfo, whisperDownloadSize } from '../speech/whisper-engine';
 import { downloadSizeLabel, installedSizeLabel } from '../utils/download-size';
+import TinyDownloads from './TinyDownloads';
+import { tinyAvailable } from '../speech/tinyasr/engine';
 import SettingsAction from './SettingsAction';
 import type { SettingsProps } from './SettingsPage';
 import { settingsStyles as styles } from './settings-styles';
@@ -69,6 +71,7 @@ export default function DownloadSettings({ onBusyChange }: SettingsProps) {
         {(error || !!whisper.error) && <Text style={styles.error} accessibilityRole="alert">{error ? t('Couldn’t delete the model.') : whisper.error}</Text>}
       </View>
     </View>
+    {tinyAvailable && <TinyDownloads disabled={blocked} onBusyChange={changeBusy} />}
     {process.env.EXPO_OS === 'ios' && <KoreanDownloadSettings disabled={blocked} onBusyChange={changeBusy} />}
   </>;
 }

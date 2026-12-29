@@ -14,6 +14,18 @@ public final class MieloSpeechModule: Module {
     Name("MieloSpeech")
     Events("recognition")
 
+    // Keep downloadable weights offline without including them in iCloud backups.
+    AsyncFunction("prepareModelDirectory") { () throws -> String in
+      var url = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask,
+                                            appropriateFor: nil, create: true)
+        .appendingPathComponent("speech-models", isDirectory: true)
+      try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try url.setResourceValues(values)
+      return url.absoluteString
+    }
+
     AsyncFunction("availability") { @MainActor (language: String) async -> String in
       if #available(iOS 26, *), let transcriber = await DictationSession.transcriber(language: self.makeRecognizer(language)?.locale.identifier ?? language) {
         let status = await AssetInventory.status(forModules: [transcriber])

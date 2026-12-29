@@ -1,10 +1,11 @@
 import { exactSpeechMatch, gradeSpeech, type SpeechGrade } from './grader';
-import { SpokenPhraseAttempt } from './phrase-progress';
+import { heardPartIndexes, SpokenPhraseAttempt } from './phrase-progress';
 import type { LiveTranscript } from './speech-engine';
 import type { SpeechPart } from './speech-language';
 
 export class SpokenAnswerAttempt {
   private readonly phrase: SpokenPhraseAttempt | undefined;
+  private confirmedProgress = false;
   private readonly matchesExactly: (text: string) => boolean;
 
   constructor(
@@ -21,10 +22,16 @@ export class SpokenAnswerAttempt {
   }
 
   get hasWordProgress(): boolean {
-    return this.phrase?.hasProgress ?? false;
+    return this.confirmedProgress || (this.phrase?.hasProgress ?? false);
   }
 
   observe(update: LiveTranscript): { confirmed: number[]; grade: SpeechGrade | null } {
+    if (update.confirmedText !== undefined) {
+      // Replacements can retract committed spans. Grade only the final transcript.
+      const confirmed = this.phrase ? heardPartIndexes(this.parts, update.confirmedText, this.language) : [];
+      this.confirmedProgress = confirmed.length > 0;
+      return { confirmed, grade: null };
+    }
     const confirmed = this.phrase?.observe(update) ?? [];
     if (this.phrase && confirmed.length === this.parts.length) {
       return { confirmed, grade: gradeSpeech([this.phrase.transcript], this.targets, this.language, { allWordsRecognized: true }) };

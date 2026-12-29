@@ -4,6 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from '../i18n/use-translation';
 import { readSpeechSettings, saveSpeechSetting, type SpeechSettings } from '../speech/speech-settings';
 import { getWhisperModelInfo, whisperDownloadSize } from '../speech/whisper-engine';
+import { tinyAvailable } from '../speech/tinyasr/engine';
 import { downloadSizeLabel } from '../utils/download-size';
 import SettingsAction from './SettingsAction';
 import type { SettingsProps } from './SettingsPage';
@@ -52,7 +53,7 @@ export default function VoiceSettings({ onBusyChange }: SettingsProps) {
   }
 
   function selectEngine(value: string) {
-    if (value === speech?.engine || (value !== 'ios_native' && value !== 'whisper')) return;
+    if (value === speech?.engine || (value !== 'ios_native' && value !== 'whisper' && value !== 'tinyasr')) return;
     if (value !== 'whisper' || getWhisperModelInfo()?.complete) {
       void changeSpeech('engine', value);
       return;
@@ -81,10 +82,12 @@ export default function VoiceSettings({ onBusyChange }: SettingsProps) {
           <SettingsPicker label={t('Recognition engine')} value={speech.engine} expanded={largeText}
             disabled={blocked} onChange={selectEngine} options={[
               { value: 'ios_native', label: t('Apple (offline)') }, { value: 'whisper', label: 'Whisper' },
+              ...(tinyAvailable ? [{ value: 'tinyasr', label: 'TinyASR' }] : []),
             ]} />
         </>}
         <Text style={styles.caption}>{speech.engine === 'ios_native'
           ? t('Uses Apple recognition when available for the card’s language. An installed Whisper model can serve as a fallback.')
+          : speech.engine === 'tinyasr' ? t('Install a TinyASR pack in Downloads for each language you study.')
           : t('Speech recognition runs on your device after the model downloads.')}</Text>
         {!!whisper.message && <Text style={styles.caption} accessibilityLiveRegion="polite">{whisper.message}</Text>}
         {whisper.working && <SettingsAction title={t('Cancel')} onPress={whisper.cancel} />}
@@ -95,6 +98,6 @@ export default function VoiceSettings({ onBusyChange }: SettingsProps) {
       </>}
       {!!(error || whisper.error) && <Text style={styles.error} accessibilityRole="alert">{error || whisper.error}</Text>}
     </View>
-    <SettingsAction title={t('Manage Whisper model')} disabled={blocked} onPress={() => router.push('/settings/downloads')} />
+    <SettingsAction title={t('Manage speech models')} disabled={blocked} onPress={() => router.push('/settings/downloads')} />
   </View>;
 }

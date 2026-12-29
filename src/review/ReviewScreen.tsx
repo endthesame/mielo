@@ -3,9 +3,10 @@ import { useQueue } from './use-study-load';
 import type { ReviewStart } from './study-load';
 import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useMemo, useReducer, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Grade } from 'ts-fsrs';
 import type { SpacedRound, ReviewCard, ReviewMode, ReviewRepository } from './review';
+import { speechEngines } from '../speech';
 import VoiceAnswer from './VoiceAnswer';
 import { matchesAnswer } from './evaluate-answer';
 import { matchLiveAnswer } from './live-match';
@@ -44,6 +45,14 @@ export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, ti
   const router = useRouter();
   const focused = useIsFocused();
   const [speechSettings, setSpeechSettings] = useState(defaultSpeechSettings);
+  useEffect(() => {
+    const release = speechEngines[speechSettings.engine].releaseIdleModel;
+    if (!focused || !release) return;
+    const clear = () => { void release().catch(console.warn); };
+    const warning = AppState.addEventListener('memoryWarning', clear);
+    const background = AppState.addEventListener('change', state => { if (state === 'background') clear(); });
+    return () => { warning.remove(); background.remove(); clear(); };
+  }, [focused, speechSettings.engine]);
   const [spoken, setSpoken] = useState<{ grade: SpeechGrade; audio: ArrayBuffer } | null>(null);
   const [confirmed, setConfirmed] = useState<readonly number[]>([]);
   const [voiceActive, setVoiceActive] = useState(false);

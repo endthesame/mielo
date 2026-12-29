@@ -5,7 +5,7 @@ Mielo is an iOS-first vocabulary app for building flashcard decks and practicing
 ## Features
 
 - **Study** with FSRS spaced repetition, repeatable flashcard practice, multiple choice, and fill-in-the-blank exercises. Practice one deck, several decks, or a folder together. Spaced rounds prioritize due cards and include up to 20 cards. The daily allowance defaults to 10 new cards across all decks. Adjust it in **Settings → Learning** or choose a one-off session from the study menu.
-- **Answer** by typing, speaking, or swiping to assess your recall. Mielo uses Apple’s on-device speech recognizer and offers an optional multilingual Whisper model. Pronunciation playback uses system voices.
+- **Answer** by typing, speaking, or swiping to assess your recall. Mielo uses Apple’s on-device speech recognizer and offers optional Whisper and TinyASR models. TinyASR is an iOS pilot for Korean, English, Russian and Ukrainian. Pronunciation playback uses system voices.
 - **Build decks** by entering one or more cards or importing CSV, TSV, or TXT from a file or pasted text. Cards can include readings, notes, alternative answers, images, and example sentences.
 - **Import Korean words from photos** with on-device Apple Vision OCR. Crop the page, tap recognized words to build a phrase, or select entries from the recognized text. Combine multiple photos and save the cards that are ready.
 - **Resume unfinished cards** from **+ → Continue draft**. Each deck keeps one local draft shared by manual entry, photo import, and AI generation. Starting a new batch replaces it once there is content. Saving ready cards keeps the rest in the draft.
@@ -75,6 +75,18 @@ EXPO_PUBLIC_KOREAN_CORPUS_URL=https://huggingface.co/datasets/endthesame/korean-
 EXPO_PUBLIC_KOREAN_CORPUS_SIZE=31551488
 EXPO_PUBLIC_KOREAN_CORPUS_SHA256=861435f55365863f2e2efa159488c0a6333f9d544794e67b6dfd6637c0e05a89
 ```
+
+### TinyASR pilot (iOS)
+
+The [tinyasr-expo release](https://github.com/endthesame/tinyasr-expo/releases/tag/v0.1.0) includes the arm64 engine. Rebuild after installing it. To enable language downloads, add the following pinned [Telegram model](https://huggingface.co/TelegramMessenger/TinyASR/tree/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models) descriptors to `.env.local` and restart Metro.
+
+```dotenv
+EXPO_PUBLIC_TINYASR_KO='{"url":"https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/ko.tzf.gz","archiveSize":37771646,"archiveHash":"90628502ceb88b0d06f7d47a0d01f2a2c5be7ff5df940050c8a58837396a24f0","size":42241406,"hash":"e35c44fd5da9f41daed7a7a2f18ef5cf3c00946a828de698258a28dce367dc4b"}'
+EXPO_PUBLIC_TINYASR_EN_RU_UK='{"url":"https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/en-ru-uk.tzf.gz","archiveSize":33400935,"archiveHash":"5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53","size":38257705,"hash":"78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69"}'
+EXPO_PUBLIC_TINYASR_VAD='{"url":"https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/silero_vad.onnx.gz","archiveSize":1936861,"archiveHash":"4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13","size":2204103,"hash":"f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"}'
+```
+
+Install a pack in Settings → Downloads, then select TinyASR in Voice settings. The first pack includes the shared voice activity detector. Recognition runs offline. Removing the last pack removes the detector. In development builds, use Settings → Debug → Test speech recognition to compare the same recording across engines.
 
 ## Development checks
 

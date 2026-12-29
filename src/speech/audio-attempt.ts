@@ -2,7 +2,7 @@ const sampleRate = 16000;
 export const maxPhraseSamples = sampleRate * 15;
 
 export class AudioAttempt {
-  private chunks: Int16Array[] = [];
+  private chunks: Int16Array<ArrayBuffer>[] = [];
   private samples = 0;
   private firstSpeech = false;
   private silence = 0;
@@ -38,6 +38,10 @@ export class AudioAttempt {
     return this.samples >= limit || (this.autoStop && (
       this.firstSpeech ? this.silence >= sampleRate * pauseLimit : this.samples >= sampleRate * 4
     ));
+  }
+
+  get lastChunk(): ArrayBuffer {
+    return this.chunks[this.chunks.length - 1].buffer;
   }
 
   get hasSpeech(): boolean {

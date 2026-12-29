@@ -1,4 +1,10 @@
 {
+  "Check the TinyASR pack in Downloads.": "다운로드에서 TinyASR 언어 팩을 확인하세요.",
+  "Install a TinyASR pack in Downloads for each language you study.": "다운로드에서 학습 언어에 맞는 TinyASR 언어 팩을 설치하세요.",
+  "Manage speech models": "음성 모델 관리",
+  "Shared voice detector · {size}": "공용 음성 감지 모델 · {size}",
+  "The first download includes the shared voice detector.": "첫 다운로드에 공용 음성 감지 모델이 포함됩니다.",
+  "Not enough space for this language pack.": "언어 팩을 설치할 공간이 부족합니다.",
   "Missing examples can be added later.": "빠진 예문은 나중에 추가할 수 있어요.",
   "Identical word and translation pairs are skipped.": "단어와 번역이 모두 같으면 건너뜁니다.",
   "Add separately": "별도 카드로 추가",

@@ -1,9 +1,8 @@
 {
+  "Add language": "Добавить язык",
   "Check the TinyASR pack in Downloads.": "Проверьте языковой пакет TinyASR в разделе «Загрузки».",
-  "Install a TinyASR pack in Downloads for each language you study.": "В разделе «Загрузки» скачайте пакет TinyASR для изучаемого языка.",
+  "Download language packs in Downloads or tap the microphone during a review.": "Скачайте языковой пакет в «Загрузках» или нажмите на микрофон во время повторения.",
   "Manage speech models": "Управление моделями речи",
-  "Shared voice detector · {size}": "Общий детектор речи · {size}",
-  "The first download includes the shared voice detector.": "В первую загрузку входит общий детектор речи.",
   "Not enough space for this language pack.": "Недостаточно места для этого языкового пакета.",
   "Missing examples can be added later.": "Пропущенные примеры можно добавить позже.",
   "Identical word and translation pairs are skipped.": "Совпадения по слову и переводу пропускаются.",

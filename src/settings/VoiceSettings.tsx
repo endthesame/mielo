@@ -87,7 +87,7 @@ export default function VoiceSettings({ onBusyChange }: SettingsProps) {
         </>}
         <Text style={styles.caption}>{speech.engine === 'ios_native'
           ? t('Uses Apple recognition when available for the card’s language. An installed Whisper model can serve as a fallback.')
-          : speech.engine === 'tinyasr' ? t('Install a TinyASR pack in Downloads for each language you study.')
+          : speech.engine === 'tinyasr' ? t('Download language packs in Downloads or tap the microphone during a review.')
           : t('Speech recognition runs on your device after the model downloads.')}</Text>
         {!!whisper.message && <Text style={styles.caption} accessibilityLiveRegion="polite">{whisper.message}</Text>}
         {whisper.working && <SettingsAction title={t('Cancel')} onPress={whisper.cancel} />}

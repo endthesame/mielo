@@ -85,6 +85,13 @@ async function load({ language, signal }: SpeechRequest, status: (text: string) 
 
 export const tinyEngine: SpeechEngine = {
   releaseIdleModel: releaseTinyModel,
+  languageDownload(language) {
+    const pack = selectPack(language);
+    if (!native || !pack) return;
+    const bytes = packInfo(pack).download;
+    if (!bytes) return;
+    return { languages: pack.languages, bytes, install: (status, signal) => prepareTinyPack(pack, status, signal) };
+  },
   async checkAvailability(language) {
     if (!native) return 'unavailable';
     const pack = selectPack(language);

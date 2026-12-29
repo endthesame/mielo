@@ -138,3 +138,24 @@ test('last confirmed word ends an out-of-order answer without waiting for finish
   assert.equal(grades[0].transcript, 'car red');
   assert.equal(closed, 1);
 });
+
+const { languageOptions } = require('../src/settings/tiny-language-options.ts');
+
+test('TinyASR picker offers English once and hides all installed languages even across packs', () => {
+  const east = { pack: packFor('ru'), info: { installed: 0, ready: false, download: 30 } };
+  const west = { pack: packFor('es'), info: { installed: 0, ready: false, download: 40 } };
+  const choices = languageOptions([east, west]);
+  assert.deepEqual(choices.filter(option => option.code === 'en'), [{ code: 'en', pack: east.pack, bytes: 30 }]);
+  const ready = { installed: 50, ready: true, download: 0 };
+  assert.deepEqual(languageOptions([east, { ...west, info: ready }]).map(item => item.code), ['ru', 'uk']);
+  assert.deepEqual(languageOptions([{ ...east, info: ready }, { ...west, info: ready }]), []);
+});
+
+test('TinyASR picker skips unavailable models and preserves the remaining download size for repairs', () => {
+  const options = languageOptions([
+    { pack: packFor('ru'), info: { installed: 0, ready: false, download: null } },
+    { pack: packFor('es'), info: { installed: 50, ready: false, download: 2 } },
+  ]);
+  assert.deepEqual(options.map(item => item.code), ['en', 'es', 'it', 'pt']);
+  assert.ok(options.every(item => item.bytes === 2));
+});

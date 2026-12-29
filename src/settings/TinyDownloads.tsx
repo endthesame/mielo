@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from '../i18n/use-translation';
 import { languageName } from '../languages/languages';
 import { cleanTinyStaging, deleteTinyPack, prepareTinyPack } from '../speech/tinyasr/engine';
 import { packs, type Pack } from '../speech/tinyasr/models';
 import { PackError, packInfo, sharedSize, verifiedPaths } from '../speech/tinyasr/storage';
-import { downloadSizeLabel, formatMegabytes, installedSizeLabel } from '../utils/download-size';
+import { downloadSizeLabel, formatMegabytes } from '../utils/download-size';
+import { LibraryIcon, LibraryMenu } from '../decks/library-controls';
+import { colors, spacing } from '../theme';
+import TinyLanguageSheet from './TinyLanguageSheet';
+import { languageOptions } from './tiny-language-options';
 import SettingsAction from './SettingsAction';
 import type { SettingsProps } from './SettingsPage';
 import { settingsStyles as styles } from './settings-styles';
@@ -17,8 +21,10 @@ function snapshot() {
 export default function TinyDownloads({ disabled, onBusyChange }: SettingsProps & { disabled: boolean }) {
   const t = useTranslation();
   const controller = useRef<AbortController | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const [active, setActive] = useState<Pack>();
-  const [busy, setBusy] = useState(false);
+  const [operation, setOperation] = useState<'download' | 'delete' | 'verify'>();
+  const busy = !!operation;
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [{ shared, items }, setSnapshot] = useState(snapshot);
@@ -32,7 +38,7 @@ export default function TinyDownloads({ disabled, onBusyChange }: SettingsProps 
     const task = new AbortController();
     controller.current = task;
     setActive(pack);
-    setBusy(true);
+    setOperation(action);
     onBusyChange(true);
     setError('');
     setStatus('');
@@ -61,39 +67,85 @@ export default function TinyDownloads({ disabled, onBusyChange }: SettingsProps 
     } finally {
       setSnapshot(snapshot());
       controller.current = null;
-      setBusy(false);
+      setOperation(undefined);
       onBusyChange(false);
     }
   }
 
+  function confirmDownload(pack: Pack, bytes: number) {
+    Alert.alert(t('Download language pack'), packTitle(pack) + '\n' + downloadSizeLabel(bytes), [
+      { text: t('Cancel'), style: 'cancel' },
+      { text: t('Download'), onPress: () => {
+        setChoosing(false);
+        void run(pack, 'download');
+      } },
+    ]);
+  }
+
+  const total = items.reduce((sum, item) => sum + item.info.installed, shared);
+  const options = languageOptions(items);
+  const rows = items.filter(({ info }) => info.installed);
+  const pending = items.find(({ pack, info }) => operation === 'download' && active === pack && !info.installed);
+  if (pending) rows.push(pending);
+  const blocked = disabled || busy;
   return <View style={styles.section}>
-    <Text style={styles.heading} accessibilityRole="header">TinyASR</Text>
-    <Text style={styles.caption}>{shared
-      ? t('Shared voice detector · {size}', { size: formatMegabytes(shared) })
-      : t('The first download includes the shared voice detector.')}</Text>
-    {items.map(({ pack, info }) => {
-      const title = pack.languages.map(code => languageName(code)).join(' · ');
-      const { ready } = info;
-      const working = busy && active === pack;
-      return <View style={styles.card} key={pack.id}>
-        <Text style={styles.label}>{title}</Text>
-        {ready && <Text style={styles.caption}>{installedSizeLabel(info.installed)}</Text>}
-        {!ready && <Text style={styles.caption}>{info.download === null ? t('Model download is unavailable in this build.')
-          : downloadSizeLabel(info.download)}</Text>}
-        <View style={styles.actions}>
-          <SettingsAction title={ready ? t('Verify') : t('Download language pack')} busy={working}
-            disabled={disabled || busy || info.download === null}
-            onPress={() => void run(pack, ready ? 'verify' : 'download')} />
-          {working && !ready && <SettingsAction title={t('Cancel')} onPress={() => controller.current?.abort()} />}
-          {!!info.installed && <SettingsAction title={t('Delete model')} variant="destructive" disabled={busy || disabled}
-            onPress={() => Alert.alert(t('Delete model?'), title, [
-              { text: t('Cancel'), style: 'cancel' },
-              { text: t('Delete'), style: 'destructive', onPress: () => void run(pack, 'delete') },
-            ])} />}
-        </View>
-        {active === pack && !!status && <Text style={styles.caption} accessibilityLiveRegion="polite">{status}</Text>}
-        {active === pack && !!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
-      </View>;
-    })}
+    <View style={local.header}>
+      <Text style={styles.heading} accessibilityRole="header">TinyASR</Text>
+      {total > 0 && <Text style={styles.caption}>{formatMegabytes(total)}</Text>}
+    </View>
+    <View style={[styles.card, local.group]}>
+      {rows.map(({ pack, info }, index) => {
+        const name = packTitle(pack);
+        const working = busy && active === pack;
+        const bytes = info.download;
+        return <View style={[local.row, index > 0 && local.divider]} key={pack.id}>
+          <View style={local.details}>
+            <Text style={[styles.label, local.title]}>{name}</Text>
+            {working ? <Text style={styles.caption} accessibilityLiveRegion="polite">{status}</Text>
+              : <Text style={styles.caption}>{formatMegabytes(info.installed)}</Text>}
+            {!working && !info.ready && !(active === pack && error) && <Text style={styles.caption}>{bytes === null
+              ? t('Model download is unavailable in this build.') : t('The model is incomplete. Download it again.')}</Text>}
+          </View>
+          {working && operation === 'download'
+            ? <SettingsAction title={t('Cancel')} onPress={() => controller.current?.abort()} />
+            : <LibraryMenu icon="ellipsis" label={t('Actions for {name}', { name })} disabled={blocked}
+              actions={[
+                ...(info.ready ? [{ label: t('Verify'), run: () => void run(pack, 'verify') }]
+                  : bytes ? [{ label: t('Download language pack'), run: () => confirmDownload(pack, bytes) }] : []),
+                { label: t('Delete model'), destructive: true, run: () =>
+                  Alert.alert(t('Delete model?'), name, [
+                    { text: t('Cancel'), style: 'cancel' },
+                    { text: t('Delete'), style: 'destructive', onPress: () => void run(pack, 'delete') },
+                  ]) },
+              ]} />}
+        </View>;
+      })}
+      {options.length > 0 ? <Pressable accessibilityRole="button" disabled={blocked}
+        accessibilityState={{ disabled: blocked }} onPress={() => setChoosing(true)}
+        style={({ pressed }) => [local.row, rows.length > 0 && local.divider, (blocked || pressed) && local.dimmed]}>
+        <LibraryIcon name="plus" size={18} />
+        <Text style={[styles.label, local.add]}>{t('Add language')}</Text>
+      </Pressable> : !rows.length && <Text style={[styles.caption, local.empty]}>{t('Model download is unavailable in this build.')}</Text>}
+    </View>
+    {!busy && !!status && <Text style={styles.caption} accessibilityLiveRegion="polite">{status}</Text>}
+    {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
+    {choosing && <TinyLanguageSheet options={options} onClose={() => setChoosing(false)}
+      onSelect={({ pack, bytes }) => confirmDownload(pack, bytes)} />}
   </View>;
 }
+
+function packTitle(pack: Pack) {
+  return pack.languages.map(code => languageName(code)).join(' · ');
+}
+
+const local = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  group: { paddingVertical: 0, gap: 0 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 52, paddingVertical: spacing.xs },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  details: { flex: 1, gap: spacing.xxs },
+  title: { fontWeight: '600' },
+  add: { color: colors.primaryDark, flex: 1, fontWeight: '600' },
+  dimmed: { opacity: 0.5 },
+  empty: { paddingVertical: spacing.md },
+});

@@ -9,7 +9,9 @@ import { SpokenAnswerAttempt } from '../speech/spoken-answer-attempt';
 import type { SpeechPart } from '../speech/speech-language';
 import { missingModelMessage, resolveSpeechEngine, speechEngines } from '../speech';
 import { t as message } from '../i18n/messages';
-import type { LiveSpeechSession } from '../speech/speech-engine';
+import { languageName } from '../languages/languages';
+import { downloadSizeLabel } from '../utils/download-size';
+import type { LiveSpeechSession, SpeechDownload } from '../speech/speech-engine';
 import type { SpeechSettings } from '../speech/speech-settings';
 import { useSharedValue } from 'react-native-reanimated';
 import VoiceWave, { WaveHistory } from './VoiceWave';
@@ -54,13 +56,13 @@ export default function VoiceAnswer({ children, language, phrase, hints, setting
   useEffect(() => { onActivity(attempting); }, [attempting, onActivity]);
   const [status, setStatus] = useState('');
   const [offerSettings, setOfferSettings] = useState(false);
-  const [installable, setInstallable] = useState(false);
+  const [installable, setInstallable] = useState<'system' | SpeechDownload | null>(null);
   const [installing, setInstalling] = useState(false);
   const [transcript, setTranscript] = useState('');
   const levels = useSharedValue<number[]>([]);
   const active = useRef<Attempt | null>(null);
-  const installation = useRef<symbol | null>(null);
-  useLayoutEffect(() => () => { installation.current = null; }, []);
+  const installation = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => { installation.current?.abort(); installation.current = null; }, []);
   const { stream } = useAudioStream({
     sampleRate: 16000, channels: 1, encoding: 'int16',
     onBuffer(buffer) {
@@ -162,19 +164,26 @@ export default function VoiceAnswer({ children, language, phrase, hints, setting
   }
 
   async function installLanguage() {
-    if (installation.current) return;
-    const request = Symbol();
+    if (!installable || installation.current) return;
+    const request = new AbortController();
     installation.current = request;
     setInstalling(true);
-    setStatus(t("Downloading the Apple language pack…"));
     try {
-      await speechEngines.ios_native.installLanguage?.(language);
+      if (installable === 'system') {
+        setStatus(t("Downloading the Apple language pack…"));
+        await speechEngines.ios_native.installLanguage?.(language);
+      } else {
+        setStatus(t('Checking model…'));
+        await installable.install(value => {
+          if (!request.signal.aborted) setStatus(value);
+        }, request.signal);
+      }
       if (installation.current !== request) return;
-      setInstallable(false);
+      setInstallable(null);
       setOfferSettings(false);
       setStatus(t("Language pack ready. Tap the microphone to answer."));
     } catch {
-      if (installation.current === request) setStatus(t("Couldn’t download the language pack. Check your connection and try again."));
+      if (installation.current === request) setStatus(request.signal.aborted ? '' : t("Couldn’t download the language pack. Check your connection and try again."));
     } finally {
       if (installation.current === request) {
         installation.current = null;
@@ -196,7 +205,7 @@ export default function VoiceAnswer({ children, language, phrase, hints, setting
     setTranscript('');
     onProgress([]);
     levels.value = [];
-    setInstallable(false);
+    setInstallable(null);
     setOfferSettings(false);
     setPhase('preparing');
     setStatus(t("Preparing microphone…"));
@@ -206,8 +215,18 @@ export default function VoiceAnswer({ children, language, phrase, hints, setting
       const { engine, availability } = await resolveSpeechEngine(settings.engine, language);
       if (active.current !== current) return;
       if (availability === 'system_download') {
-        setInstallable(true);
+        setInstallable('system');
         throw new Error(t("Download the Apple language pack to recognize this language offline."));
+      }
+      if (availability === 'download') {
+        const download = engine.languageDownload?.(language);
+        if (download) {
+          cancel();
+          setPhase('idle');
+          setStatus('');
+          setInstallable(download);
+          return;
+        }
       }
       if (availability !== 'ready') throw new Error(availability === 'download'
         ? missingModelMessage(settings.engine)
@@ -266,7 +285,11 @@ export default function VoiceAnswer({ children, language, phrase, hints, setting
       ? <Text style={styles.transcript} numberOfLines={2} ellipsizeMode="head"
           accessibilityLabel={t("Heard: {value}", { value: transcript })}>{transcript}</Text>
       : status ? <Text style={styles.status} accessibilityLiveRegion="polite">{status}</Text> : null}
-    {installable && <Button title={t("Download language pack")} variant="text" disabled={installing} onPress={() => void installLanguage()} />}
+    {installable && installable !== 'system' && !installing &&
+      <Text style={styles.status}>{installable.languages.map(code => languageName(code)).join(' · ')}{'\n'}{downloadSizeLabel(installable.bytes)}</Text>}
+    {installable && (installing && installable !== 'system'
+      ? <Button title={t('Cancel')} variant="text" onPress={() => installation.current?.abort()} />
+      : <Button title={t("Download language pack")} variant="text" disabled={installing} onPress={() => void installLanguage()} />)}
     {offerSettings && !installing && <Button title={t("Voice settings")} variant="text" onPress={onSettings} />}
   </View>;
 }

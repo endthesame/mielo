@@ -91,7 +91,7 @@ EXPO_PUBLIC_TINYASR_AR='{"url":"https://huggingface.co/TelegramMessenger/TinyASR
 EXPO_PUBLIC_TINYASR_VAD='{"url":"https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/silero_vad.onnx.gz","archiveSize":1936861,"archiveHash":"4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13","size":2204103,"hash":"f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"}'
 ```
 
-Install a pack in Settings → Downloads, then select TinyASR in Voice settings. The first pack includes the shared voice activity detector. Available packs cover Korean, Japanese, Chinese, Arabic, French/German, English/Russian/Ukrainian and English/Spanish/Italian/Portuguese. Either multilingual English pack works for English cards. Recognition runs offline. Removing the last pack removes the detector. In development builds, use Settings → Debug → Test speech recognition to compare the same recording across engines.
+Select TinyASR in Voice settings. Install a pack via Settings → Downloads → Add language or tap the microphone during review. Use the menu next to an installed pack to verify or delete it. The first pack includes the shared voice activity detector. Available packs cover Korean, Japanese, Chinese, Arabic, French/German, English/Russian/Ukrainian and English/Spanish/Italian/Portuguese. Either multilingual English pack works for English cards. Recognition runs offline. Removing the last pack removes the detector. In development builds, use Settings → Debug → Test speech recognition to compare the same recording across engines.
 
 ## Development checks
 

@@ -21,7 +21,14 @@ export interface LiveSpeechSession {
   close(): Promise<void>;
 }
 
+export type SpeechDownload = {
+  languages: readonly string[];
+  bytes: number;
+  install(onStatus: (message: string) => void, signal: AbortSignal): Promise<void>;
+};
+
 export interface SpeechEngine {
+  languageDownload?(language: SpeechLanguage): SpeechDownload | undefined;
   checkAvailability(language: SpeechLanguage): Promise<'ready' | 'unsupported' | 'download' | 'system_download' | 'unavailable'>;
   releaseIdleModel?(): Promise<void>;
   installLanguage?(language: SpeechLanguage): Promise<void>;

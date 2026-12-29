@@ -1,3 +1,4 @@
+import { DownloadError } from '../downloads/errors';
 import { Directory, File, type FileHandle } from 'expo-file-system';
 import { Gunzip } from 'fflate';
 
@@ -28,7 +29,7 @@ export async function extractModel(archive: File, destination: Directory) {
     let offset = 0;
     while (offset < chunk.length) {
       if (ended) {
-        if (chunk.subarray(offset).some((byte) => byte !== 0)) throw new Error('Invalid model archive trailer');
+        if (chunk.subarray(offset).some((byte) => byte !== 0)) throw new DownloadError('damaged');
         return;
       }
       if (remaining > 0 && output) {
@@ -58,7 +59,7 @@ export async function extractModel(archive: File, destination: Directory) {
       const size = parseInt(ascii(block.subarray(124, 136)), 8);
       if (path !== 'models/cong/base/' + name || !Object.hasOwn(modelFiles, name) ||
         (block[156] !== 0 && block[156] !== 48) || seen.has(name) ||
-        size !== modelFiles[name as keyof typeof modelFiles]) throw new Error('Unexpected file in model archive');
+        size !== modelFiles[name as keyof typeof modelFiles]) throw new DownloadError('damaged');
       seen.add(name);
       const file = new File(destination, name);
       file.create();
@@ -74,11 +75,11 @@ export async function extractModel(archive: File, destination: Directory) {
     let length = 0;
     while (length < archiveSize) {
       const chunk = await input.readBytes(256 * 1024);
-      if (!chunk.length) throw new Error('Truncated model archive');
+      if (!chunk.length) throw new DownloadError('damaged');
       length += chunk.length;
       unzip.push(chunk, length === archiveSize);
     }
-    if (!ended || seen.size !== Object.keys(modelFiles).length) throw new Error('Incomplete model archive');
+    if (!ended || seen.size !== Object.keys(modelFiles).length) throw new DownloadError('damaged');
   } finally {
     output?.close();
     input.close();

@@ -1,3 +1,4 @@
+import { asDownloadError } from '../downloads/errors';
 import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -182,8 +183,11 @@ export default function VoiceAnswer({ children, language, phrase, hints, setting
       setInstallable(null);
       setOfferSettings(false);
       setStatus(t("Language pack ready. Tap the microphone to answer."));
-    } catch {
-      if (installation.current === request) setStatus(request.signal.aborted ? '' : t("Couldn’t download the language pack. Check your connection and try again."));
+    } catch (reason) {
+      if (installation.current !== request) return;
+      if (request.signal.aborted) setStatus('');
+      else if (installable === 'system') setStatus(t("Couldn’t download the language pack. Check your connection and try again."));
+      else setStatus(asDownloadError(reason).message);
     } finally {
       if (installation.current === request) {
         installation.current = null;

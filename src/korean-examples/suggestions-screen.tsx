@@ -1,3 +1,4 @@
+import { asDownloadError } from '../downloads/errors';
 import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
@@ -53,6 +54,9 @@ export default function SuggestionsScreen({ onRemaining, deck, onBusyChange, onC
     if (withKiwi) {
       try {
         await prepareKiwiModel(setStatus);
+      } catch (reason) {
+        setError(asDownloadError(reason).message);
+        return;
       } finally {
         setHasModel(hasKiwiModel());
       }
@@ -73,8 +77,7 @@ export default function SuggestionsScreen({ onRemaining, deck, onBusyChange, onC
           if (percent === null) setStatus(t("Checking downloaded data…"));
         });
       } catch (reason) {
-        console.error(reason);
-        setError(t("Couldn’t download the example data. Check your connection and try again."));
+        setError(asDownloadError(reason).message);
         return;
       }
       setCorpus('ready');

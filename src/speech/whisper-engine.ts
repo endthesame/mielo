@@ -1,3 +1,5 @@
+import { downloadFile } from '../downloads/file';
+import { asDownloadError, DownloadError } from '../downloads/errors';
 import { t } from '../i18n/messages';
 import { File, Paths } from 'expo-file-system';
 import { initWhisper } from 'whisper.rn/index';
@@ -27,7 +29,10 @@ async function getModel(onStatus: (message: string) => void, signal?: AbortSigna
   const operation = (modelTask ?? Promise.resolve()).catch(() => undefined).then(() => verifyOrDownload(onStatus, signal));
   modelTask = operation;
   try { return await operation; }
-  finally { if (modelTask === operation) modelTask = undefined; }
+  catch (reason) {
+    if (signal?.aborted) throw reason;
+    throw asDownloadError(reason);
+  } finally { if (modelTask === operation) modelTask = undefined; }
 }
 
 async function verifyOrDownload(onStatus: (message: string) => void, signal?: AbortSignal): Promise<File> {
@@ -37,30 +42,25 @@ async function verifyOrDownload(onStatus: (message: string) => void, signal?: Ab
 
   onStatus(t("Checking model…"));
   if (await integrity.verify(model)) return model;
-  if (!MODEL_URL || !whisperDownloadSize) throw new Error(t("Model download is unavailable in this build."));
+  if (!MODEL_URL || !whisperDownloadSize) throw new DownloadError('unavailable');
   integrity.clear();
-  if (model.exists) model.delete();
   if (temporary.exists) temporary.delete();
 
   let moved = false;
   try {
     onStatus(t("Downloading model. This may take a few minutes…"));
-    try {
-      await File.downloadFileAsync(MODEL_URL, temporary, {
-        signal,
-        onProgress: ({ bytesWritten, totalBytes }) => {
-          if (totalBytes > 0) onStatus(t("Downloading model: {percent}%", { percent: Math.min(100, Math.round(bytesWritten / totalBytes * 100)) }));
-        },
-      });
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      console.error('Model download failed:', error);
-      throw new Error(t("Couldn’t download the model. Check your internet connection and try again."));
-    }
+    await downloadFile(MODEL_URL, temporary, {
+      requiredSpace: MODEL_SIZE,
+      signal,
+      onProgress: ({ bytesWritten, totalBytes }) => {
+        if (totalBytes > 0) onStatus(t("Downloading model: {percent}%", { percent: Math.min(100, Math.round(bytesWritten / totalBytes * 100)) }));
+      },
+    });
     onStatus(t("Verifying model integrity…"));
-    if (!(await integrity.verify(temporary))) throw new Error(t("The downloaded model is damaged. Try again."));
+    if (!(await integrity.verify(temporary))) throw new DownloadError('damaged');
     if (signal?.aborted) throw new Error('Model preparation cancelled');
     const verifiedTemporary = integrity.fingerprint(temporary);
+    if (model.exists) model.delete();
     temporary.move(model);
     integrity.moved(verifiedTemporary, model);
     moved = true;

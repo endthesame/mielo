@@ -1,3 +1,5 @@
+import { downloadFile } from '../downloads/file';
+import { DownloadError } from '../downloads/errors';
 import { Directory, File, Paths } from 'expo-file-system';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
@@ -31,9 +33,9 @@ async function readCorpus<T>(file: File, action: (db: SQLiteDatabase, revision: 
     await db.execAsync('PRAGMA trusted_schema = OFF; PRAGMA query_only = ON;');
     const format = await db.getFirstAsync<{ application_id: number }>('PRAGMA application_id');
     const schema = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-    if (format?.application_id !== 1296649291 || schema?.user_version !== 1) throw new Error('Unknown corpus format');
+    if (format?.application_id !== 1296649291 || schema?.user_version !== 1) throw new DownloadError('damaged');
     const revision = (await db.getFirstAsync<{ revision: string }>('SELECT revision FROM metadata'))?.revision;
-    if (!revision || !revisionPattern.test(revision)) throw new Error('Invalid corpus revision');
+    if (!revision || !revisionPattern.test(revision)) throw new DownloadError('damaged');
     return await action(db, revision);
   } finally {
     await db.closeAsync();
@@ -47,7 +49,7 @@ export function getCorpusInfo() {
 }
 
 export async function installCorpus(onProgress: (percent: number | null) => void) {
-  if (!remoteCorpus) throw new Error('Corpus download is not configured');
+  if (!remoteCorpus) throw new DownloadError('unavailable');
   if (installing || readers) throw new Error('Corpus is in use');
   const directory = corpusDirectory();
   const installed = installedCorpus();
@@ -58,7 +60,8 @@ export async function installCorpus(onProgress: (percent: number | null) => void
     directory.create({ idempotent: true, intermediates: true });
     if (staged.exists) staged.delete();
     let percent = 0;
-    await File.downloadFileAsync(remoteCorpus.url, staged, {
+    await downloadFile(remoteCorpus.url, staged, {
+      requiredSpace: remoteCorpus.size,
       onProgress: ({ bytesWritten }) => {
         // The size in the build config also works when the response has no Content-Length.
         const next = Math.min(100, Math.floor(bytesWritten / remoteCorpus.size * 100));
@@ -69,15 +72,15 @@ export async function installCorpus(onProgress: (percent: number | null) => void
     });
     onProgress(null);
     if (staged.size !== remoteCorpus.size || await staged.digest('SHA-256') !== remoteCorpus.sha256) {
-      throw new Error('Corpus verification failed');
+      throw new DownloadError('damaged');
     }
     await readCorpus(staged, async (db) => {
       const row = await db.getFirstAsync<{ quick_check: string }>('PRAGMA quick_check(1)');
-      if (row?.quick_check !== 'ok') throw new Error('Invalid corpus database');
+      if (row?.quick_check !== 'ok') throw new DownloadError('damaged');
       const tables = await db.getAllAsync<{ name: string }>(
         "SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND name IN ('metadata', 'sentences', 'surface_index', 'lemma_index')"
       );
-      if (tables.length !== 4) throw new Error('Invalid corpus schema');
+      if (tables.length !== 4) throw new DownloadError('damaged');
       await db.getFirstAsync('SELECT id, text, source, level, en, en_original, ru, ru_original, tokens, word_count FROM sentences LIMIT 1');
       await db.getFirstAsync('SELECT term, sentence_id FROM surface_index LIMIT 1');
       await db.getFirstAsync('SELECT term, sentence_id FROM lemma_index LIMIT 1');

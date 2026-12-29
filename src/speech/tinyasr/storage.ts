@@ -1,3 +1,5 @@
+import { downloadFile } from '../../downloads/file';
+import { DownloadError } from '../../downloads/errors';
 import { requireOptionalNativeModule } from 'expo';
 import { Directory, File, Paths } from 'expo-file-system';
 import { Gunzip } from 'fflate';
@@ -8,7 +10,6 @@ import { packs, vad, type Artifact, type Pack } from './models';
 const storage = requireOptionalNativeModule<{ prepareModelDirectory(): Promise<string> }>('MieloSpeech');
 const directory = () => new Directory(Paths.document, 'speech-models', 'tinyasr');
 const fileFor = (item: Artifact) => new File(directory(), item.filename);
-export class PackError extends Error {}
 const damaged = new Set<string>();
 const checks = new Map<string, ReturnType<typeof createModelIntegrity>>();
 
@@ -55,7 +56,7 @@ async function unpack(archive: File, target: File, expected: number, signal: Abo
     let written = 0;
     const gzip = new Gunzip(chunk => {
       written += chunk.length;
-      if (written > expected) throw new Error('Oversized model');
+      if (written > expected) throw new DownloadError('damaged');
       output.writeBytesSync(chunk);
     });
     const length = archive.size;
@@ -65,11 +66,11 @@ async function unpack(archive: File, target: File, expected: number, signal: Abo
       while (read < length) {
         checkCancelled(signal);
         const chunk = await input.readBytes(128 * 1024);
-        if (!chunk.length) throw new Error('Incomplete archive');
+        if (!chunk.length) throw new DownloadError('damaged');
         read += chunk.length;
         gzip.push(chunk, read === length);
       }
-      if (written !== expected) throw new Error('Incomplete model');
+      if (written !== expected) throw new DownloadError('damaged');
     } finally { input.close(); }
   } finally { output.close(); }
 }
@@ -99,7 +100,7 @@ export function clearStaging() {
 }
 
 export async function installPack(pack: Pack, status: (text: string) => void, signal: AbortSignal) {
-  if (!pack.model || !vad || !storage) throw new PackError(t('Model download is unavailable in this build.'));
+  if (!pack.model || !vad || !storage) throw new DownloadError('unavailable');
   const dir = new Directory(await storage.prepareModelDirectory(), 'tinyasr');
   dir.create({ idempotent: true });
   clearStaging();
@@ -110,16 +111,16 @@ export async function installPack(pack: Pack, status: (text: string) => void, si
   }
   checkCancelled(signal);
   const total = needed.reduce((n, item) => n + item.archiveSize, 0);
-  if (Paths.availableDiskSpace < needed.reduce((n, item) => n + item.size, total)) {
-    throw new PackError(t('Not enough space for this language pack.'));
-  }
+  // Archives are removed after extraction. Staged outputs coexist until the pack is complete.
+  let remaining = needed.reduceRight((peak, item) => item.size + Math.max(item.archiveSize, peak), 0);
   let downloaded = 0;
   const archive = new File(dir, 'archive.part');
   const staged = needed.map(item => ({ item, output: new File(dir, item.name + '.part') }));
   try {
     for (const { item, output } of staged) {
       checkCancelled(signal);
-      await File.downloadFileAsync(item.url, archive, {
+      await downloadFile(item.url, archive, {
+        requiredSpace: remaining,
         signal, onProgress: ({ bytesWritten }) => {
           if (!signal.aborted) status(t('Downloading model: {percent}%', {
             percent: Math.min(100, Math.floor(100 * (downloaded + bytesWritten) / total)),
@@ -130,11 +131,12 @@ export async function installPack(pack: Pack, status: (text: string) => void, si
       checkCancelled(signal);
       status(t('Verifying model integrity…'));
       if (!await createModelIntegrity(item.archiveSize, item.archiveHash).verify(archive)) {
-        throw new PackError(t('The downloaded model is damaged. Try again.'));
+        throw new DownloadError('damaged');
       }
       await unpack(archive, output, item.size, signal);
       remove(archive);
-      if (!await integrity(item).verify(output)) throw new PackError(t('The downloaded model is damaged. Try again.'));
+      remaining -= item.size;
+      if (!await integrity(item).verify(output)) throw new DownloadError('damaged');
     }
     checkCancelled(signal);
     // Keep existing versions until both dependencies pass validation.

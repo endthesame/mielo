@@ -1,3 +1,5 @@
+import { downloadFile } from '../downloads/file';
+import { DownloadError } from '../downloads/errors';
 import { t } from '../i18n/messages';
 import { Directory, File, Paths } from 'expo-file-system';
 import { Kiwi } from 'kiwi-nlp-expo';
@@ -34,7 +36,7 @@ export function prepareKiwiModel(onStatus: (status: string) => void) {
 }
 
 async function installModel(onStatus: (status: string) => void) {
-  if (!archiveUrl || !kiwiDownloadSize) throw new Error(t("Model download is unavailable in this build."));
+  if (!archiveUrl || !kiwiDownloadSize) throw new DownloadError('unavailable');
   const root = modelRoot();
   const installed = installedModel();
   const archive = new File(Paths.cache, 'mielo-kiwi-cong.tgz');
@@ -43,11 +45,12 @@ async function installModel(onStatus: (status: string) => void) {
     if (archive.exists) archive.delete();
     if (staged.exists) staged.delete();
     onStatus(t("Downloading Kiwi model…"));
-    await File.downloadFileAsync(archiveUrl, archive, {
+    await downloadFile(archiveUrl, archive, {
+      requiredSpace: kiwiModelSize + Object.values(modelFiles).reduce((sum, size) => sum + size, 0),
       onProgress: ({ bytesWritten }) => onStatus(t("Downloading Kiwi model… {percent}%", { percent: Math.min(100, Math.round(bytesWritten / kiwiModelSize * 100)) })),
     });
     if (archive.size !== kiwiModelSize || await archive.digest('SHA-256') !== archiveHash) {
-      throw new Error('Kiwi archive verification failed');
+      throw new DownloadError('damaged');
     }
     onStatus(t("Installing Kiwi model…"));
     staged.create({ intermediates: true });

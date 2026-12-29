@@ -1,10 +1,11 @@
+import { asDownloadError } from '../downloads/errors';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from '../i18n/use-translation';
 import { languageName } from '../languages/languages';
 import { cleanTinyStaging, deleteTinyPack, prepareTinyPack } from '../speech/tinyasr/engine';
 import { packs, type Pack } from '../speech/tinyasr/models';
-import { PackError, packInfo, sharedSize, verifiedPaths } from '../speech/tinyasr/storage';
+import { packInfo, sharedSize, verifiedPaths } from '../speech/tinyasr/storage';
 import { downloadSizeLabel, formatMegabytes } from '../utils/download-size';
 import { LibraryIcon, LibraryMenu } from '../decks/library-controls';
 import { colors, spacing } from '../theme';
@@ -61,8 +62,8 @@ export default function TinyDownloads({ disabled, onBusyChange }: SettingsProps 
       setStatus('');
       if (!task.signal.aborted) {
         setError(action === 'delete' ? t('Couldn’t delete the model.')
-          : reason instanceof PackError
-            ? reason.message : t('Couldn’t prepare the model. Check your connection and try again.'));
+          : action === 'verify' ? t('Couldn’t verify the model. Try again.')
+          : asDownloadError(reason).message);
       }
     } finally {
       setSnapshot(snapshot());

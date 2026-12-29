@@ -1,3 +1,4 @@
+import { asDownloadError } from '../downloads/errors';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../i18n/use-translation';
 import { prepareWhisperModel } from '../speech/whisper-engine';
@@ -26,8 +27,7 @@ export function useWhisperModel(onBusyChange: (busy: boolean) => void) {
     } catch (reason) {
       setMessage('');
       if (!task.signal.aborted) {
-        console.warn('Could not prepare Whisper:', reason);
-        setError(t('Couldn’t prepare the model. Check your connection and try again.'));
+        setError(asDownloadError(reason).message);
       }
       return false;
     } finally {

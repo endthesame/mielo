@@ -1,6 +1,7 @@
 import { t } from '../i18n/messages';
 import { randomUUID } from 'expo-crypto';
 import type { CardInput, Grade } from 'ts-fsrs';
+import { examplesRepository } from '../database/examples-repository';
 import { getDatabase } from '../database/database';
 import { FSRS_PARAMETERS, FSRS_VERSION, scheduleReview } from './scheduler';
 
@@ -78,4 +79,4 @@ export async function submitReview(card: DueCard, rating: Grade, now: Date): Pro
   });
 }
 
-export const reviewRepository: ReviewRepository = { getRound, getPracticeCards, getSpeechVocabulary, submitReview };
+export const reviewRepository: ReviewRepository = { getRound, getPracticeCards, getExamples: examplesRepository.list, getSpeechVocabulary, submitReview };

@@ -2,7 +2,7 @@ import { enabledCard, fresh, returning, review } from './queue-sql';
 
 const cardColumns = `c.id AS cardId, d.id AS deckId, d.name AS deckName, d.target_language AS targetLanguage,
   d.translation_language AS translationLanguage, v.text, v.translation, v.reading, v.meaning_note AS meaningNote,
-  (SELECT e.text FROM examples e WHERE e.vocabulary_id = v.id ORDER BY e.rowid LIMIT 1) AS example,
+  (SELECT e.vocabulary_id FROM examples e WHERE e.vocabulary_id = v.id LIMIT 1) AS exampleWordId,
   v.accepted_answers AS acceptedAnswers, m.local_uri AS imageName`;
 
 const deckCards = `FROM learning_cards c JOIN vocabulary_items v ON v.id = c.vocabulary_id

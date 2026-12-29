@@ -22,6 +22,9 @@ import { speechLanguage, speechParts } from '../speech/speech-language';
 import { colors, spacing, radius, fontSize, studyCard } from '../theme';
 import Button from '../components/Button';
 import { initialReviewFlow, reviewFlowReducer, type RecallChoice } from './review-flow';
+import { useReviewExamples } from './use-review-examples';
+import Animated from 'react-native-reanimated';
+import { cardLayout } from '../practice/card-motion';
 import SwipeCard from './SwipeCard';
 import { useIsFocused, usePreventRemove } from 'expo-router/react-navigation';
 import { Stack, useRouter } from 'expo-router';
@@ -107,6 +110,7 @@ export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, ti
     return () => { active = false; };
   }, [session, position]);
   const card = session?.cards[position];
+  const examples = useReviewExamples(card?.exampleWordId, repository.getExamples);
   const roundActive = focused && !!card;
   useEffect(() => {
     const release = speechEngines[speechSettings.engine].releaseIdleModel;
@@ -229,70 +233,72 @@ export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, ti
     </>}
     {session && card && <>
       <SessionProgress current={position + 1} total={session.cards.length} />
-      <SwipeCard key={card.cardId} advancing={position > 0} cue={card.translation} image={card.imageName ? imageUri(card.imageName) : undefined} revealed={flow.revealed} answer={card.text} language={card.targetLanguage} reading={card.reading} note={card.meaningNote} example={card.example}
+      <SwipeCard key={card.cardId} advancing={position > 0} cue={card.translation} image={card.imageName ? imageUri(card.imageName) : undefined} revealed={flow.revealed} answer={card.text} language={card.targetLanguage} reading={card.reading} note={card.meaningNote} examples={examples}
         frontAccessory={parts.length > 1
           ? <PhraseProgress parts={parts} confirmed={confirmed} listening={voiceActive} />
           : null}
         tone={exact ? 'success' : miss ? 'miss' : undefined}
         onPronounce={() => recording.current?.stop()}
         onReveal={() => showAnswer()} onRecall={selfAssess} />
-      {!flow.revealed ? <>
-        <View style={styles.entry}>
-          {focused && voiceEnabled && availableEngines.length > 0 ? <VoiceAnswer key={card.cardId} language={card.targetLanguage}
-            phrase={parts.length > 1 || Array.from(card.text).length > 15}
-            settings={speechSettings}
-            targets={variants}
-            parts={parts}
-            hints={async () => pickSpeechHints(await repository.getSpeechVocabulary(deckIds, card.targetLanguage))}
-            onSettings={() => router.push('/settings/voice')}
-            onProgress={setConfirmed}
-            onActivity={setVoiceActive}
-            onResult={(grade, audio) => {
-              if (revealLocked.current) return;
-              revealLocked.current = true;
-              Keyboard.dismiss();
-              setSpoken({ grade, audio });
-              dispatch({ type: 'show-answer' });
-              scroll.current?.scrollTo({ y: 0, animated: false });
-              if (grade.verdict === 'exact') void playSuccessHaptic();
-              if (Platform.OS === 'ios') {
-                AccessibilityInfo.announceForAccessibility(t(grade.verdict === 'exact' ? "Answer matches"
-                  : grade.verdict === 'close' ? "Close match" : "The answers differ"));
-              }
-            }}>{entry}</VoiceAnswer> : entry}
-          {!voiceActive && <View style={styles.entryActions}>
-            <Button title={t("Check")} variant="text" disabled={!answer.trim()} onPress={() => showAnswer(true)} />
-            <Button title={t("Show answer")} variant="text" onPress={() => showAnswer()} />
-          </View>}
-          {position === 0 && !voiceActive && (showHint
-            ? <Pressable accessibilityRole="button" onPress={() => router.push('/settings/study')} style={styles.limitHint}>
-              <Text style={styles.swipeHint}>{t('Short rounds keep the rest of your cards in the deck.')}</Text>
-              <Text style={styles.limitLink}>{t('New cards per day')}</Text>
-            </Pressable>
-            : <Text style={styles.swipeHint}>{t("Swipe left if you remembered, right if you forgot.")}</Text>)}
-        </View>
-      </> : <>
-        {!spoken && flow.recall && <Text style={styles.hint}>{flow.recall === 'remembered' ? t("You marked this word as remembered.") : t("You marked this word as forgotten.")}</Text>}
-        {spoken && <SpokenResult ref={recording} {...spoken} visible={focused} expected={card.text} />}
-        {checkedTyped && (!exactTypedAnswer || editing) && (editing
-          ? <TextInput accessibilityLabel={t("Your answer")} style={styles.input}
-            value={answer} onChangeText={setAnswer} editable={!saving} autoFocus returnKeyType="done"
-            onSubmitEditing={() => setEditing(false)} />
-          : <Pressable accessibilityRole="button" accessibilityHint={t("Edit answer")} disabled={saving}
-            onPress={() => setEditing(true)} style={({ pressed }) => [styles.comparisonRow, pressed && styles.pressed]}>
-            <Text style={styles.comparison} accessibilityLiveRegion="polite">
-              {t("Compared answer: {heard} → {expected}", { heard: answer.trim(), expected: card.text })}
-            </Text>
-            <LibraryIcon name="pencil" size={16} color={colors.muted} />
-          </Pressable>)}
-        {isPractice ? (
-          <Button title={position === session.cards.length - 1 ? t("Finish") : t("Next")} onPress={nextPracticeCard} />
-        ) : (
-          session.mode === 'spaced' && <RatingChoices key={card.cardId} stateJson={session.cards[position].stateJson}
-            saving={saving} onRate={submit} />
-        )}
-        <Button title={t("Answer again")} variant="text" onPress={() => { Keyboard.dismiss(); setAnswer(''); resetAnswer(); }} disabled={saving} style={styles.textButton} />
-      </>}
+      <Animated.View key={card.cardId + '-actions'} layout={cardLayout}>
+        {!flow.revealed ? <>
+          <View style={styles.entry}>
+            {focused && voiceEnabled && availableEngines.length > 0 ? <VoiceAnswer key={card.cardId} language={card.targetLanguage}
+              phrase={parts.length > 1 || Array.from(card.text).length > 15}
+              settings={speechSettings}
+              targets={variants}
+              parts={parts}
+              hints={async () => pickSpeechHints(await repository.getSpeechVocabulary(deckIds, card.targetLanguage))}
+              onSettings={() => router.push('/settings/voice')}
+              onProgress={setConfirmed}
+              onActivity={setVoiceActive}
+              onResult={(grade, audio) => {
+                if (revealLocked.current) return;
+                revealLocked.current = true;
+                Keyboard.dismiss();
+                setSpoken({ grade, audio });
+                dispatch({ type: 'show-answer' });
+                scroll.current?.scrollTo({ y: 0, animated: false });
+                if (grade.verdict === 'exact') void playSuccessHaptic();
+                if (Platform.OS === 'ios') {
+                  AccessibilityInfo.announceForAccessibility(t(grade.verdict === 'exact' ? "Answer matches"
+                    : grade.verdict === 'close' ? "Close match" : "The answers differ"));
+                }
+              }}>{entry}</VoiceAnswer> : entry}
+            {!voiceActive && <View style={styles.entryActions}>
+              <Button title={t("Check")} variant="text" disabled={!answer.trim()} onPress={() => showAnswer(true)} />
+              <Button title={t("Show answer")} variant="text" onPress={() => showAnswer()} />
+            </View>}
+            {position === 0 && !voiceActive && (showHint
+              ? <Pressable accessibilityRole="button" onPress={() => router.push('/settings/study')} style={styles.limitHint}>
+                <Text style={styles.swipeHint}>{t('Short rounds keep the rest of your cards in the deck.')}</Text>
+                <Text style={styles.limitLink}>{t('New cards per day')}</Text>
+              </Pressable>
+              : <Text style={styles.swipeHint}>{t("Swipe left if you remembered, right if you forgot.")}</Text>)}
+          </View>
+        </> : <>
+          {!spoken && flow.recall && <Text style={styles.hint}>{flow.recall === 'remembered' ? t("You marked this word as remembered.") : t("You marked this word as forgotten.")}</Text>}
+          {spoken && <SpokenResult ref={recording} {...spoken} visible={focused} expected={card.text} />}
+          {checkedTyped && (!exactTypedAnswer || editing) && (editing
+            ? <TextInput accessibilityLabel={t("Your answer")} style={styles.input}
+              value={answer} onChangeText={setAnswer} editable={!saving} autoFocus returnKeyType="done"
+              onSubmitEditing={() => setEditing(false)} />
+            : <Pressable accessibilityRole="button" accessibilityHint={t("Edit answer")} disabled={saving}
+              onPress={() => setEditing(true)} style={({ pressed }) => [styles.comparisonRow, pressed && styles.pressed]}>
+              <Text style={styles.comparison} accessibilityLiveRegion="polite">
+                {t("Compared answer: {heard} → {expected}", { heard: answer.trim(), expected: card.text })}
+              </Text>
+              <LibraryIcon name="pencil" size={16} color={colors.muted} />
+            </Pressable>)}
+          {isPractice ? (
+            <Button title={position === session.cards.length - 1 ? t("Finish") : t("Next")} onPress={nextPracticeCard} />
+          ) : (
+            session.mode === 'spaced' && <RatingChoices key={card.cardId} stateJson={session.cards[position].stateJson}
+              saving={saving} onRate={submit} />
+          )}
+          <Button title={t("Answer again")} variant="text" onPress={() => { Keyboard.dismiss(); setAnswer(''); resetAnswer(); }} disabled={saving} style={styles.textButton} />
+        </>}
+      </Animated.View>
     </>}
     {error && <>
       <Text style={styles.error} accessibilityRole="alert">{error}</Text>

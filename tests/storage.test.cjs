@@ -79,8 +79,13 @@ test('practice includes future and unscheduled cards from the selected deck', as
       if (id !== 'unscheduled') insertState.run(id, 'v', '{"state":1}', id === 'future' ? future : now);
     }
 
-    assert.deepEqual(db.prepare(practiceCardsSql).all(JSON.stringify(['d'])).map((card) => card.cardId), ['due', 'future', 'unscheduled']);
-    assert.deepEqual(db.prepare(roundCardsSql).all(JSON.stringify(['d']), now, 20, 0).map((card) => card.cardId), ['due']);
+    db.exec(`INSERT INTO examples (id, vocabulary_id, text) VALUES ('e1', 'due', 'One'), ('e2', 'due', 'Two')`);
+    const practice = db.prepare(practiceCardsSql).all(JSON.stringify(['d']));
+    const spaced = db.prepare(roundCardsSql).all(JSON.stringify(['d']), now, 20, 0);
+    assert.deepEqual(practice.map(card => card.cardId), ['due', 'future', 'unscheduled']);
+    assert.deepEqual(practice.map(card => card.exampleWordId), ['due', null, null]);
+    assert.deepEqual(spaced.map(card => card.cardId), ['due']);
+    assert.equal(spaced[0].exampleWordId, 'due');
     const { deckCountsSql, singleDeckCountsSql, dueCountSql, wordCountSql } = await import('../src/database/deck-queries.ts');
     insertDeck.run('empty', 'Empty', 'ko', 'ru', now, now, null);
     insertDeck.run('removed', 'Removed', 'ko', 'ru', now, now, now);

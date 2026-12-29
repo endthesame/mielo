@@ -3,7 +3,7 @@ import { Directory, File, type FileHandle } from 'expo-file-system';
 import { Gunzip } from 'fflate';
 
 // The release archive contains these regular USTAR files and no directory entries.
-export const modelFiles = {
+const legacyFiles = {
   'sj.morph': 8462892,
   'contraction.dict': 521,
   'default.dict': 3090551,
@@ -16,7 +16,20 @@ export const modelFiles = {
   'nounchr.mdl': 9734234,
 } as const;
 
-export async function extractModel(archive: File, destination: Directory) {
+export const modelManifests = {
+  '0.25.0': legacyFiles,
+  '0.26.0': {
+    ...legacyFiles,
+    'sj.morph': 8682238,
+    'combiningRule.txt': 3732,
+    'cong.mdl': 92814558,
+  },
+} as const;
+
+export type ModelVersion = keyof typeof modelManifests;
+
+export async function extractModel(archive: File, destination: Directory, version: ModelVersion) {
+  const modelFiles = modelManifests[version];
   const block = new Uint8Array(512);
   const seen = new Set<string>();
   let headerSize = 0;

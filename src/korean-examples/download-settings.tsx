@@ -65,7 +65,7 @@ export default function KoreanDownloadSettings({ disabled, onBusyChange }: { dis
     </View>
     <View style={styles.card}>
       <Text style={styles.label}>{t("Kiwi · Dictionary form search")}</Text>
-      <Text style={styles.caption}>{model?.complete ? installedSizeLabel(kiwiDownloadSize)
+      <Text style={styles.caption}>{model?.complete ? installedSizeLabel(model.downloadSize)
         : kiwiDownloadSize ? downloadSizeLabel(kiwiDownloadSize) : t("Model download is unavailable in this build.")}</Text>
       {model && !model.complete &&
         <Text style={styles.error}>{t("The model is incomplete. Download it again.")}</Text>}

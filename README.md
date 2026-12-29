@@ -65,13 +65,15 @@ After installing the development build, use `npm start` for JavaScript and TypeS
 To enable Korean example lookup in a local build, add the following settings to `.env.local`. Each artifact is checked against its expected size in bytes and SHA-256 before installation. Restart Metro after editing the file. For a Release build, rebuild to apply changes.
 
 ```dotenv
-EXPO_PUBLIC_KIWI_MODEL_URL=https://github.com/endthesame/kiwi-nlp-expo/releases/download/v0.1.1/kiwi_model_v0.25.0_base.tgz
-EXPO_PUBLIC_KIWI_MODEL_SIZE=87967198
-EXPO_PUBLIC_KIWI_MODEL_SHA256=2b32096ce9f48da6aaaf486db01ff46834e7e3dcb92f507879d35e3d2180a2dc
+EXPO_PUBLIC_KIWI_MODEL_URL=https://github.com/endthesame/kiwi-nlp-expo/releases/download/v0.3.0/kiwi_model_v0.26.0_base.tgz
+EXPO_PUBLIC_KIWI_MODEL_SIZE=98444456
+EXPO_PUBLIC_KIWI_MODEL_SHA256=544210d3570ab29d7de1bc9b0f386a7bc1858c795a7ae0db7b0000671aabe198
 EXPO_PUBLIC_KOREAN_CORPUS_URL=https://huggingface.co/datasets/endthesame/korean-learning-sentences/resolve/9dc6522acdf478bda6aebb233425168c0642602e/packages/korean-learning-sentences.sqlite
 EXPO_PUBLIC_KOREAN_CORPUS_SIZE=31551488
 EXPO_PUBLIC_KOREAN_CORPUS_SHA256=861435f55365863f2e2efa159488c0a6333f9d544794e67b6dfd6637c0e05a89
 ```
+
+The core package downloads ConG 0.26.0 on demand. Existing 0.25.0 installations remain usable. To upgrade, delete the Kiwi model in Settings and run dictionary form search again.
 
 ### TinyASR pilot (iOS)
 

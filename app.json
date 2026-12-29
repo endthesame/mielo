@@ -4,7 +4,7 @@
     "slug": "mielo",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/icon.jpeg",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
@@ -15,16 +15,10 @@
       }
     },
     "android": {
-      "adaptiveIcon": {
-        "backgroundColor": "#E0EADC",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      },
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/icon.jpeg"
     },
     "plugins": [
       [

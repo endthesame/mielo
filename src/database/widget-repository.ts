@@ -1,5 +1,5 @@
 import { activeWidgetCards, widgetReserveSql, widgetWordsSql } from './widget-queries';
-import { parseSettings, type WidgetSettings } from '../widgets/rotation';
+import { boundedWord, parseSettings, reserveModes, type WidgetSettings, type WidgetWord } from '../widgets/rotation';
 import { getDatabase } from './database';
 
 export async function readWidgets() {
@@ -28,12 +28,20 @@ export async function widgetWords(deck: string, anchor: string, settings: Widget
   const words = rows.map(({ id, text, translation, example, meaning, start, end }) => {
     const highlight = example && start !== null && end !== null && start >= 0 && end <= example.length && end > start
       ? example.slice(start, end) : undefined;
-    return { id, text, translation, example: example ?? undefined, meaning: meaning ?? undefined, highlight };
+    return boundedWord({ id, text, translation, example: example ?? undefined, meaning: meaning ?? undefined, highlight });
   });
   const more = rows[0]?.more === 1;
-  const reserve = more && settings.lock && settings.fitLock
-    ? await db.getAllAsync<{ id: string; text: string; translation: string }>(
-        widgetReserveSql, Number(settings.translate), deck, Number(settings.translate))
-    : undefined;
-  return { words, more, reserve };
+  const reserve = new Map<string, WidgetWord>();
+  if (more) {
+    // At most two shortlists: short terms and short pairs. Keep translations
+    // when an entry qualifies for both, regardless of the order of the queries.
+    for (const translate of reserveModes(settings)) {
+      const candidates = await db.getAllAsync<WidgetWord>(
+        widgetReserveSql, Number(translate), deck, Number(translate));
+      for (const word of candidates) {
+        if (translate || !reserve.has(word.id)) reserve.set(word.id, boundedWord(word));
+      }
+    }
+  }
+  return { words, more, reserve: reserve.size ? [...reserve.values()] : undefined };
 }

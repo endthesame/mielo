@@ -35,21 +35,28 @@ export default function DeckCover({ title, deckId = '', color, languageCode, wor
   const locale = useInterfaceLanguage();
   const { paper, ink } = deckPaper(deckId, color);
   const review = roundSize !== undefined;
-  const ringSizes = review ? reviewRingSizes : coverRingSizes;
   return <View style={[styles.cover, { backgroundColor: paper, borderColor: ink + '35' }, review && styles.review]}>
-    <View pointerEvents="none" style={[styles.art, review && styles.reviewArt]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {progress != null && <ProgressRing progress={progress} ink={ink} size={ringSizes[0]} strokeWidth={review ? 2 : 3} />}
-      {ringSizes.map(size =>
-        <View key={size} style={[styles.ring, { width: size, height: size, borderColor: ink + '32' }]} />)}
-      {languageCode && <Text allowFontScaling={false} style={[styles.glyph, review && styles.reviewGlyph, { color: ink }]}>
-        {languageGlyph(languageCode) ?? languageCode.slice(0, 2).toUpperCase()}
-      </Text>}
-    </View>
+    <DeckRings ink={ink} compact={review} progress={progress}
+      glyph={languageCode && (languageGlyph(languageCode) ?? languageCode.slice(0, 2).toUpperCase())} />
     {languageCode && <Text style={[styles.meta, review && { paddingEnd: 52, minHeight: 44 }, { color: ink }]}>{languageName(languageCode, locale)}</Text>}
     <Text accessibilityRole={review ? undefined : 'header'} numberOfLines={review ? 2 : undefined}
       style={[styles.title, review && styles.shortTitle]}>{title}</Text>
     {wordCount !== undefined && <Text style={[styles.meta, { color: ink }]}>{t("Cards in deck: {count}", { count: wordCount })}</Text>}
     {review && <Text style={[styles.action, { color: ink }]}>{t("Start review")} · {roundSize.toLocaleString(locale)} →</Text>}
+  </View>;
+}
+
+export function DeckRings({ ink, glyph, compact, progress }: {
+  ink: string; glyph?: string; compact: boolean; progress?: number | null;
+}) {
+  const ringSizes = compact ? reviewRingSizes : coverRingSizes;
+  return <View pointerEvents="none" style={[styles.art, compact && styles.reviewArt]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    {progress != null && <ProgressRing progress={progress} ink={ink} size={ringSizes[0]} strokeWidth={compact ? 2 : 3} />}
+    {ringSizes.map(size =>
+      <View key={size} style={[styles.ring, { width: size, height: size, borderColor: ink + '32' }]} />)}
+    {glyph && <Text allowFontScaling={false} style={[styles.glyph, compact && styles.reviewGlyph, { color: ink }]}>
+      {glyph}
+    </Text>}
   </View>;
 }
 

@@ -5,7 +5,7 @@ import { subscribeLibrary } from '../database/library-changes';
 import { readWidgets, widgetWords } from '../database/widget-repository';
 import { deckPaper } from '../decks/deck-palette';
 import { languageGlyph } from '../decks/language-glyph';
-import { rotationAnchor, type Snapshot } from './rotation';
+import { parseSettings, rotationAnchor, type Snapshot } from './rotation';
 
 const native = process.env.EXPO_OS === 'ios' ? requireOptionalNativeModule<{
   get(key: string, group: string): string | null;
@@ -31,7 +31,8 @@ function previousSnapshot(): Snapshot | null {
   if (!raw) return null;
   try {
     const value = JSON.parse(raw);
-    return Array.isArray(value?.words) && Number.isFinite(value.start) && value.minutes > 0 ? value : null;
+    return Array.isArray(value?.words) && Number.isFinite(value.start) && value.minutes > 0
+      ? { ...value, ...parseSettings(raw) } : null;
   } catch { return null; }
 }
 
@@ -46,7 +47,7 @@ export async function refreshWidgets(): Promise<Snapshot | null> {
   source = settings.deckId;
   const previous = previousSnapshot();
   if (!source || previous && (previous.deckId !== source || previous.lock && !settings.lock ||
-      previous.translate && !settings.translate)) publish(null);
+      previous.display.lockScreen.translate && !settings.display.lockScreen.translate)) publish(null);
   if (!source) return null;
 
   const anchor = rotationAnchor(previous, settings, Math.floor(Date.now() / 1000));

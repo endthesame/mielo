@@ -9,6 +9,8 @@ struct Word: Codable {
     let example: String?
     let meaning: String?
     let highlight: String?
+    var clippedText: Bool?
+    var clippedTranslation: Bool?
 }
 
 struct CollectionSnapshot: Decodable {
@@ -20,7 +22,8 @@ struct CollectionSnapshot: Decodable {
     let start: Double
     let minutes: Int
     let lock: Bool
-    let translate: Bool
+    let display: WidgetDisplay?
+    let translate: Bool?
     let fitLock: Bool?
     let reserve: [Word]?
     let words: [Word]
@@ -39,43 +42,106 @@ struct Entry: TimelineEntry {
     var ink = 0x33583F
 }
 
-// Use the same native fonts when measuring and displaying a single line.
-enum LockText {
+struct DisplayOptions: Decodable {
+    let translate: Bool
+    let fit: Bool
+}
+
+struct WidgetDisplay: Decodable {
+    let wide: DisplayOptions
+    let square: DisplayOptions
+    let lockScreen: DisplayOptions
+}
+
+struct WordLayout {
+    let family: WidgetFamily
+    let size: CGSize
+    let options: DisplayOptions
+    static let homeInset: CGFloat = 16
     static var title: UIFont { .preferredFont(forTextStyle: .headline) }
     static var subtitle: UIFont { .preferredFont(forTextStyle: .subheadline) }
+    static var compactTitle: UIFont {
+        let font = subtitle
+        return UIFont.systemFont(ofSize: font.pointSize, weight: .bold)
+    }
+    static var compactSubtitle: UIFont { .preferredFont(forTextStyle: .footnote) }
 
-    static func candidates(_ words: [Word], width: CGFloat, translate: Bool) -> [Word] {
-        let fonts = (title, subtitle)
-        func fits(_ text: String, _ font: UIFont) -> Bool {
-            guard !text.isEmpty, text.rangeOfCharacter(from: .newlines) == nil else { return false }
-            let measured = (text as NSString).size(withAttributes: [.font: font])
-            return ceil(measured.width) <= width - 2
+    func fits(_ word: Word) -> Bool {
+        guard !word.text.isEmpty, word.clippedText != true else { return false }
+        if options.translate && (word.translation.isEmpty || word.clippedTranslation == true) { return false }
+        if family == .accessoryRectangular {
+            func singleLine(_ text: String, _ font: UIFont) -> Bool {
+                guard text.rangeOfCharacter(from: .newlines) == nil else { return false }
+                return ceil((text as NSString).size(withAttributes: [.font: font]).width) <= size.width - 2
+            }
+            return singleLine(word.text, Self.title) &&
+                (!options.translate || singleLine(word.translation, Self.subtitle))
         }
-        return words.filter { fits($0.text, fonts.0) && (!translate || fits($0.translation, fonts.1)) }
+
+        // Match the smallest full-text layout, after hiding the example and heading.
+        let width = max(1, size.width - 2 * Self.homeInset - 2)
+        func height(_ text: String, font: UIFont) -> CGFloat {
+            let rect = (text as NSString).boundingRect(
+                with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: [.font: font], context: nil)
+            return ceil(rect.height)
+        }
+        let title = height(word.text, font: Self.compactTitle)
+        let subtitle = options.translate ? 4 + height(word.translation, font: Self.compactSubtitle) : 0
+        return title + subtitle <= size.height - 2 * Self.homeInset - 2
     }
 }
 
 extension CollectionSnapshot {
-    func scheduledWords(from first: Int, lockWidth: CGFloat?) -> [Word] {
-        // Keep the home timeline intact. Replacing a word must never shift later slots.
+    func options(for family: WidgetFamily) -> DisplayOptions {
+        switch family {
+        case .accessoryRectangular:
+            return display?.lockScreen ?? DisplayOptions(translate: translate == true, fit: fitLock != false)
+        case .systemSmall:
+            return display?.square ?? DisplayOptions(translate: true, fit: true)
+        default:
+            return display?.wide ?? DisplayOptions(translate: true, fit: false)
+        }
+    }
+
+    func scheduledWords(from first: Int, layout: WordLayout) -> [Word] {
         let count = more ? words.count - first : (words.count == 1 ? 1 : 24)
         let schedule = (first..<(first + count)).map { words[$0 % words.count] }
-        guard let lockWidth, fitLock != false else { return schedule }
+        guard layout.options.fit else { return schedule }
 
-        let fitting = LockText.candidates(words, width: lockWidth, translate: translate)
+        let fitting = words.filter(layout.fits)
         guard fitting.count < words.count else { return schedule }
-        let replacements = fitting.isEmpty
-            ? LockText.candidates(reserve ?? [], width: lockWidth, translate: translate)
-            : fitting
-        guard !replacements.isEmpty else { return [] }
-
-        // Stable IDs and absolute time keep the fallback consistent across app opens.
         let ids = Set(fitting.map(\.id))
-        let pool = replacements.sorted { $0.id < $1.id }
-        let phase = Int(start / Double(minutes * 60)) + first
-        return schedule.enumerated().map { position, word in
-            ids.contains(word.id) ? word : pool[(phase + position) % pool.count]
+        var pool = fitting
+        if fitting.count < 3 {
+            pool += (reserve ?? []).filter { !ids.contains($0.id) && layout.fits($0) }
         }
+        guard !pool.isEmpty else { return [] }
+
+        // All sizes walk the same candidate order; only the fit check differs.
+        // Exclude the last shown and next scheduled card when alternatives exist.
+        let eligible = Set(pool.map(\.id))
+        let allIDs = Set(words.map(\.id))
+        let ranked = (words + (reserve ?? []).filter { !allIDs.contains($0.id) }).sorted { $0.id < $1.id }
+        let phase = Int(start / Double(minutes * 60))
+        var result: [Word] = []
+        let begin = max(0, first - words.count)
+        var previous: String?
+        for slot in begin..<(first + count) {
+            var word = words[slot % words.count]
+            if !ids.contains(word.id) {
+                let next = words[(slot + 1) % words.count].id
+                let offset = (phase + slot) % ranked.count
+                let choices = ranked.indices.lazy.map { ranked[($0 + offset) % ranked.count] }
+                    .filter { eligible.contains($0.id) }
+                word = choices.first { $0.id != previous && $0.id != next }
+                    ?? choices.first { $0.id != previous } ?? pool[0]
+            }
+            previous = word.id
+            if slot >= first { result.append(word) }
+        }
+        return result
     }
 }
 
@@ -110,7 +176,9 @@ struct Provider: TimelineProvider {
         let start = Date(timeIntervalSince1970: data.start)
         let slot = max(0, Int(now.timeIntervalSince(start) / interval))
         let first = data.more ? min(slot, data.words.count - 1) : slot
-        let words = data.scheduledWords(from: first, lockWidth: locked ? context.displaySize.width : nil)
+        let options = data.options(for: context.family)
+        let layout = WordLayout(family: context.family, size: context.displaySize, options: options)
+        let words = data.scheduledWords(from: first, layout: layout)
         guard !words.isEmpty else {
             return [Entry(date: now, url: settings, text: String(localized: "No short words"),
                           translation: String(localized: "Set up widget"))]
@@ -119,7 +187,7 @@ struct Provider: TimelineProvider {
             let index = first + position
             let url = URL(string: "mielo:///word?deck=\(data.deckId)&id=\(word.id)&source=\(locked ? "lock" : "home")")
             var entry = Entry(date: start.addingTimeInterval(Double(index) * interval), url: url, text: word.text)
-            if !locked || data.translate { entry.translation = word.translation }
+            if options.translate { entry.translation = word.translation }
             if !locked {
                 entry.home = word
                 entry.deck = data.name
@@ -153,43 +221,51 @@ struct PaperCard: View {
         return Text(value)
     }
 
-    private var heading: some View {
-        HStack {
-            Text(entry.deck).font(.caption.weight(.medium)).lineLimit(1)
-            if !small {
-                Spacer(minLength: 22)
-                Text(entry.glyph).font(.caption.bold()).accessibilityHidden(true)
-                    .background {
-                        ForEach([34, 46, 58], id: \.self) { size in
-                            Circle().stroke(ink.opacity(0.13), lineWidth: 0.8)
-                                .frame(width: CGFloat(size), height: CGFloat(size))
-                        }
-                    }
+    // Match the compact deck cover without implying review progress.
+    private var rings: some View {
+        ZStack {
+            ForEach([52, 70, 88, 106], id: \.self) { size in
+                Circle().strokeBorder(ink.opacity(0.19), lineWidth: 1)
+                    .frame(width: CGFloat(size), height: CGFloat(size))
             }
-        }.padding(.bottom, 3)
+            Text(entry.glyph).font(.system(size: 23, weight: .semibold))
+                .rotationEffect(.degrees(-9))
+        }
+        .offset(x: 19 + WordLayout.homeInset, y: -20 - WordLayout.homeInset)
+        .accessibilityHidden(true)
     }
 
     // Measure both strings at their full height before giving space to context.
     private func layout(header: Bool, example: Bool = false, meaning: Bool = false) -> some View {
         VStack(alignment: small ? .center : .leading, spacing: 4) {
-            if header { heading }
+            if header {
+                Text(entry.deck).font(.caption.weight(.medium)).lineLimit(1)
+                    .padding(.bottom, 3)
+                    .padding(.trailing, small ? 0 : 76)
+            }
             Text(entry.text).font(small ? .headline : .title2.bold())
+                .padding(.trailing, header && !small ? 76 : 0)
             if let translation = entry.translation {
                 Text(translation).font(small ? .footnote : .subheadline)
             }
             if example, let text = entry.home?.example {
                 sentence(text).font(.footnote).padding(.top, 4)
-                if meaning, let translation = entry.home?.meaning {
+                if meaning, entry.translation != nil, let translation = entry.home?.meaning {
                     Text(translation).font(.caption).opacity(0.86)
                 }
             }
-        }.fixedSize(horizontal: false, vertical: true)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: small ? .center : .leading)
+        .background(alignment: .topTrailing) {
+            if header && !small { rings }
+        }
     }
 
     var body: some View {
         ViewThatFits(in: .vertical) {
             if !small, entry.home?.example != nil {
-                if entry.home?.meaning != nil {
+                if entry.translation != nil, entry.home?.meaning != nil {
                     layout(header: true, example: true, meaning: true)
                 }
                 layout(header: true, example: true)
@@ -200,6 +276,7 @@ struct PaperCard: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: small ? .center : .leading)
         .multilineTextAlignment(small ? .center : .leading)
+        .padding(WordLayout.homeInset)
         .foregroundStyle(ink)
         .containerBackground(Color(rgb: entry.paper), for: .widget)
     }
@@ -212,10 +289,10 @@ struct WordPair: View {
     private func pair(compact: Bool, lines: Int? = nil) -> some View {
         VStack(alignment: centered ? .center : .leading, spacing: 4) {
             Text(entry.text)
-                .font(compact ? .subheadline.bold() : .headline)
+                .font(compact ? Font(WordLayout.compactTitle) : .headline)
                 .lineLimit(lines)
             if let translation = entry.translation {
-                Text(translation).font(compact ? .footnote : .subheadline).lineLimit(lines)
+                Text(translation).font(compact ? Font(WordLayout.compactSubtitle) : .subheadline).lineLimit(lines)
             }
         }
     }
@@ -234,9 +311,9 @@ struct LockCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(entry.text).font(Font(LockText.title))
+            Text(entry.text).font(Font(WordLayout.title))
             if let translation = entry.translation {
-                Text(translation).font(Font(LockText.subtitle))
+                Text(translation).font(Font(WordLayout.subtitle))
             }
         }
         .lineLimit(1)
@@ -269,6 +346,7 @@ struct MieloWords: Widget {
         StaticConfiguration(kind: "MieloWords", provider: Provider()) { WordView(entry: $0) }
             .configurationDisplayName("Deck words")
             .description("See words from your selected deck.")
+            .contentMarginsDisabled()
             .supportedFamilies([.accessoryRectangular, .systemSmall, .systemMedium])
     }
 }

@@ -10,7 +10,7 @@ export const widgetWordsSql = `WITH selection AS (
   SELECT v.id ${activeWidgetCards}
   ORDER BY v.id < ?, v.id LIMIT 49
 )
-SELECT (SELECT count(*) FROM selection) > 48 AS more, v.id, substr(v.text,1,160) AS text, substr(v.translation,1,160) AS translation,
+SELECT (SELECT count(*) FROM selection) > 48 AS more, v.id, substr(v.text,1,161) AS text, substr(v.translation,1,161) AS translation,
   e.text AS example, substr(e.translation,1,120) AS meaning,
   coalesce(e.highlight_start,e.gap_start) AS start, coalesce(e.highlight_end,e.gap_end) AS end
 FROM selection s JOIN vocabulary_items v ON v.id = s.id
@@ -21,8 +21,8 @@ LEFT JOIN examples e ON e.id = (
 
 // Rank a bounded reserve for decks whose current window has no fitting pairs.
 // WidgetKit makes the actual fit decision with the device's fonts and width.
-export const widgetReserveSql = `SELECT v.id, substr(v.text,1,160) AS text,
-  CASE WHEN ? THEN substr(v.translation,1,160) ELSE '' END AS translation
+export const widgetReserveSql = `SELECT v.id, substr(v.text,1,161) AS text,
+  CASE WHEN ? THEN substr(v.translation,1,161) ELSE '' END AS translation
   ${activeWidgetCards}
   ORDER BY max(length(v.text), CASE WHEN ? THEN length(v.translation) ELSE 0 END), v.id
   LIMIT 16`;

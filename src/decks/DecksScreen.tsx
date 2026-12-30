@@ -425,7 +425,7 @@ const styles = StyleSheet.create({
   header: { gap: spacing.sm },
   toolbar: { flexDirection: 'row', alignItems: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs },
-  title: { flexShrink: 1, color: colors.text, fontSize: fontSize.title, fontWeight: '800', letterSpacing: -1 },
+  title: { flexShrink: 1, color: colors.primary, fontSize: fontSize.title, fontWeight: '800', letterSpacing: -1 },
   dot: { color: colors.orange },
   section: { flexShrink: 1, color: colors.text, fontSize: fontSize.heading, fontWeight: '700', letterSpacing: -0.5 },
   select: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' },

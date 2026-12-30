@@ -1,3 +1,7 @@
+import { editSession, needsNewAttempt, type ReviewSession } from './card-edit';
+import EditCardSheet from '../vocabulary/EditCardSheet';
+import type { UpdateVocabularyItem, VocabularyItem, VocabularyRepository } from '../vocabulary/vocabulary';
+import { pronunciationEngine } from '../pronunciation';
 import RoundControls from './RoundControls';
 import { useQueue } from './use-study-load';
 import type { ReviewStart } from './study-load';
@@ -5,7 +9,7 @@ import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useMemo, useReducer, useRef, useState, type ComponentRef } from 'react';
 import { AppState, AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Grade } from 'ts-fsrs';
-import type { SpacedRound, ReviewCard, ReviewMode, ReviewRepository } from './review';
+import type { ReviewMode, ReviewRepository } from './review';
 import { availableEngines, speechEngines } from '../speech';
 import VoiceAnswer from './VoiceAnswer';
 import { matchesAnswer } from './evaluate-answer';
@@ -34,13 +38,9 @@ import SessionProgress from '../practice/session-progress';
 import SessionSummary from '../practice/session-summary';
 import { playSuccessHaptic } from '../utils/haptics';
 
-type ReviewSession =
-  | ({ mode: 'spaced' } & SpacedRound)
-  | { mode: 'practice'; cards: ReviewCard[] };
+type Props = { initialStart: ReviewStart; deckIds: readonly string[]; title: string; mode: ReviewMode; repository: ReviewRepository; vocabulary: VocabularyRepository; onClose?: () => void };
 
-type Props = { initialStart: ReviewStart; deckIds: readonly string[]; title: string; mode: ReviewMode; repository: ReviewRepository; onClose?: () => void };
-
-export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, title, mode, repository, onClose }: Props) {
+export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, title, mode, repository, vocabulary, onClose }: Props) {
   // A focus refresh can replace the deck objects while a round is in progress.
   const [deckIds] = useState(initialDeckIds);
   const [showHint, setShowHint] = useState(false);
@@ -63,7 +63,9 @@ export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, ti
   const recording = useRef<RecordingControls>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  usePreventRemove(saving, () => {});
+  const [editingCard, setEditingCard] = useState(false);
+  const [exampleRevision, setExampleRevision] = useState(0);
+  usePreventRemove(saving || editingCard, () => {});
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const busy = useRef(false);
   const revealLocked = useRef(false);
@@ -98,8 +100,9 @@ export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, ti
     }).catch((error) => console.warn('Could not load voice settings:', error));
     return () => { active = false; };
   }, [focused]);
+  const firstLimitedCard = session?.mode === 'spaced' && session.limited && session.cards.length > 0 && position === 0;
   useEffect(() => {
-    if (session?.mode !== 'spaced' || !session.limited || !session.cards.length || position !== 0) return;
+    if (!firstLimitedCard) return;
     let active = true;
     hasSeenRoundHint().then(async seen => {
       if (!seen && active) {
@@ -108,9 +111,9 @@ export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, ti
       }
     }).catch(error => console.warn('Could not update study hint', error));
     return () => { active = false; };
-  }, [session, position]);
+  }, [firstLimitedCard]);
   const card = session?.cards[position];
-  const examples = useReviewExamples(card?.exampleWordId, repository.getExamples);
+  const examples = useReviewExamples(card?.exampleWordId, repository.getExamples, exampleRevision);
   const roundActive = focused && !!card;
   useEffect(() => {
     const release = speechEngines[speechSettings.engine].releaseIdleModel;
@@ -157,6 +160,30 @@ export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, ti
     setEditing(false);
     dispatch({ type: 'reset' });
   }
+  function openEditor() {
+    if (!card || !flow.revealed || busy.current) return;
+    busy.current = true;
+    Keyboard.dismiss();
+    recording.current?.stop();
+    void pronunciationEngine.stop().catch(reason => console.warn('Could not stop pronunciation:', reason));
+    setEditing(false);
+    setEditingCard(true);
+  }
+
+  function saveEdit(word: VocabularyItem, changes: UpdateVocabularyItem) {
+    if (!session || !card || word.id !== card.vocabularyId) return;
+    const updated = editSession(session, word, changes);
+    setSession(updated);
+    if (changes.examples?.length || changes.removedExampleIds?.length) {
+      setExampleRevision(value => value + 1);
+    }
+    if (needsNewAttempt(card, updated.cards[position])) {
+      setAnswer('');
+      resetAnswer();
+      scroll.current?.scrollTo({ y: 0, animated: false });
+    }
+  }
+
   function advance() {
     setPosition((current) => current + 1);
     setAnswer('');
@@ -164,7 +191,7 @@ export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, ti
     scroll.current?.scrollTo({ y: 0, animated: false });
   }
   function nextPracticeCard() {
-    if (session?.mode !== 'practice' || !card || !revealLocked.current) return;
+    if (busy.current || session?.mode !== 'practice' || !card || !revealLocked.current) return;
     advance();
   }
   function loadRound(next: ReviewStart) {
@@ -211,11 +238,24 @@ export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, ti
   return <>
     <Stack.Screen options={{
       title: isPractice ? t("All cards") : t("Spaced repetition"), gestureEnabled: !saving, headerBackVisible: !saving,
-      headerRight: card && !flow.revealed ? () => <LibraryMenu label={t("Recall options")} icon="ellipsis" actions={[
-        { label: t("Remembered"), run: () => selfAssess('remembered') },
-        { label: t("Forgot"), run: () => selfAssess('not-remembered') },
-      ]} /> : undefined,
+      headerRight: card ? () => flow.revealed
+        ? <Pressable accessibilityRole="button" accessibilityLabel={t('Edit card')} disabled={saving || editingCard}
+            onPress={openEditor} style={({ pressed }) => [styles.editCard, (pressed || saving) && styles.pressed]}>
+            <LibraryIcon name="square.and.pencil" />
+          </Pressable>
+        : <LibraryMenu label={t("Recall options")} icon="ellipsis" actions={[
+            { label: t("Remembered"), run: () => selfAssess('remembered') },
+            { label: t("Forgot"), run: () => selfAssess('not-remembered') },
+          ]} /> : undefined,
     }} />
+    {editingCard && card && <EditCardSheet repository={vocabulary}
+      deck={{ id: card.deckId, targetLanguage: card.targetLanguage, translationLanguage: card.translationLanguage }}
+      original={{ id: card.vocabularyId, text: card.text, translation: card.translation,
+        reading: card.reading, meaningNote: card.meaningNote, acceptedAnswers: alternatives }}
+      onSaved={saveEdit} onClose={() => {
+        busy.current = false;
+        setEditingCard(false);
+      }} />}
     <ScrollView ref={scroll} contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={styles.container}>
     {onClose && !finished && (card || isPractice) && <Button title={t("Back to the deck")} variant="text" onPress={onClose} disabled={saving} style={styles.textButton} />}
@@ -288,7 +328,7 @@ export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, ti
               <Text style={styles.comparison} accessibilityLiveRegion="polite">
                 {t("Compared answer: {heard} → {expected}", { heard: answer.trim(), expected: card.text })}
               </Text>
-              <LibraryIcon name="pencil" size={16} color={colors.muted} />
+              <LibraryIcon name="square.and.pencil" size={16} color={colors.muted} />
             </Pressable>)}
           {isPractice ? (
             <Button title={position === session.cards.length - 1 ? t("Finish") : t("Next")} onPress={nextPracticeCard} />
@@ -309,6 +349,7 @@ export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, ti
 }
 
 const styles = StyleSheet.create({
+  editCard: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   container: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: spacing.screen },
   deckName: { color: colors.muted, fontSize: fontSize.body, fontWeight: '600' },
   textButton: { alignSelf: 'flex-start', paddingHorizontal: 0 },

@@ -16,12 +16,12 @@ import { useWordTranslation } from '../translation/use-word-translation';
 import CardExtras from './CardExtras';
 import { deleteImageFiles } from '../media/media-store';
 import { exampleError, materialChanges, type CardMaterials } from './card-materials';
-import type { UpdateVocabularyItem, VocabularyItem, VocabularyRepository } from './vocabulary';
+import type { EditableWord, UpdateVocabularyItem, VocabularyRepository } from './vocabulary';
 
 type Props = {
-  deck: Deck;
+  deck: Pick<Deck, 'id' | 'targetLanguage' | 'translationLanguage'>;
   loadMaterials: VocabularyRepository['materials'];
-  original?: VocabularyItem;
+  original?: EditableWord;
   saving: boolean;
   error: string | null;
   onClose: () => void;
@@ -29,7 +29,7 @@ type Props = {
   onSave: (words: UpdateVocabularyItem[], remaining: Row[]) => void;
 };
 
-function makeRow(id: number, item?: VocabularyItem) {
+function makeRow(id: number, item?: EditableWord) {
   return {
     id, text: item?.text ?? '', translation: item?.translation ?? '',
     reading: item?.reading ?? '', meaningNote: item?.meaningNote ?? '',
@@ -54,7 +54,7 @@ export default function WordEditor({ deck, loadMaterials, original, session, sav
       if (active) setMaterials(result);
     }).catch(() => { if (active) setLoadError(true); });
     return () => { active = false; };
-  }, [original, loadMaterials, attempt]);
+  }, [original?.id, loadMaterials, attempt]);
   const nextId = useRef(useMemo(() => restored ? nextRowId(restored) : 1, [restored]));
   const entries = useMemo(() => original ? rows : rows.filter(hasContent), [original, rows]);
   useLayoutEffect(() => {
@@ -122,6 +122,7 @@ export default function WordEditor({ deck, loadMaterials, original, session, sav
   }
 
   function save() {
+    if (original && !dirty) return onClose();
     const ready: Row[] = [];
     const remaining: Row[] = [];
     for (const row of entries) {

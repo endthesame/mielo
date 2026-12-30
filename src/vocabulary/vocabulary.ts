@@ -14,6 +14,8 @@ export type VocabularyItem = {
   updatedAt: string;
 };
 
+export type EditableWord = Pick<VocabularyItem, 'id' | 'text' | 'translation' | 'reading' | 'meaningNote' | 'acceptedAnswers'>;
+
 export type NewVocabularyItem = Pick<VocabularyItem, 'deckId' | 'text' | 'translation'> & {
   reading?: string;
   meaningNote?: string;
@@ -22,6 +24,7 @@ export type NewVocabularyItem = Pick<VocabularyItem, 'deckId' | 'text' | 'transl
 export type UpdateVocabularyItem = Omit<NewVocabularyItem, 'deckId'> & MaterialChanges;
 
 export interface VocabularyRepository {
+  subscribeToUpdates(listener: (word: VocabularyItem) => void): () => void;
   materials(wordId: string): Promise<CardMaterials>;
   draftCount(deckId: string): Promise<number>;
   readDraft(deckId: string): Promise<CardDraft | null>;

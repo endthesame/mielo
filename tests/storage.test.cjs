@@ -83,6 +83,8 @@ test('practice includes future and unscheduled cards from the selected deck', as
     const practice = db.prepare(practiceCardsSql).all(JSON.stringify(['d']));
     const spaced = db.prepare(roundCardsSql).all(JSON.stringify(['d']), now, 20, 0);
     assert.deepEqual(practice.map(card => card.cardId), ['due', 'future', 'unscheduled']);
+    assert.deepEqual(practice.map(card => card.vocabularyId), ['due', 'future', 'unscheduled']);
+    assert.equal(spaced[0].vocabularyId, 'due');
     assert.deepEqual(practice.map(card => card.exampleWordId), ['due', null, null]);
     assert.deepEqual(spaced.map(card => card.cardId), ['due']);
     assert.equal(spaced[0].exampleWordId, 'due');

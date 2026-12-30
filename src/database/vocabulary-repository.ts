@@ -23,7 +23,13 @@ export async function listWordsByDecks(deckIds: readonly string[]): Promise<Voca
   return rows.map(({ word: { deletedAt: _deletedAt, ...word } }) => word);
 }
 
+const updateListeners = new Set<(word: VocabularyItem) => void>();
+
 export const vocabularyRepository: VocabularyRepository = {
+  subscribeToUpdates(listener) {
+    updateListeners.add(listener);
+    return () => { updateListeners.delete(listener); };
+  },
   async materials(wordId) {
     const db = await getDatabase();
     const [examples, image] = await Promise.all([examplesRepository.list(wordId), readImage(db, wordId)]);
@@ -109,6 +115,7 @@ export const vocabularyRepository: VocabularyRepository = {
     });
     deleteImageFiles(files);
     if (!item) throw new Error(t("Word not found."));
+    for (const listener of updateListeners) listener(item);
     return item;
   },
 

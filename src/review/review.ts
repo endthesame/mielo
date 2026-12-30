@@ -6,6 +6,7 @@ export type ReviewMode = 'spaced' | 'practice';
 
 export type ReviewCard = {
   cardId: string;
+  vocabularyId: string;
   deckId: string;
   deckName: string;
   targetLanguage: string;

@@ -16,6 +16,7 @@ import type { Deck, DeckRepository } from '../decks/deck';
 import type { UpdateVocabularyItem, VocabularyItem, VocabularyRepository } from './vocabulary';
 import ImportWords from './import/ImportWords';
 import { colors, spacing, radius, fontSize } from '../theme';
+import EditCardSheet from './EditCardSheet';
 import WordEditor from './WordEditor';
 import Button from '../components/Button';
 import EmptyCollection from '../components/EmptyCollection';
@@ -126,22 +127,23 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
     return () => { active = false; };
   }, [deck.id, loadAttempt, repository]);
 
+  useEffect(() => repository.subscribeToUpdates(item => {
+    if (item.deckId === deck.id) {
+      setItems(current => current.map(previous => previous.id === item.id ? item : previous));
+    }
+  }), [deck.id, repository]);
+
   async function saveWords(inputs: UpdateVocabularyItem[], remaining: ManualRow[]) {
-    if (!editor || savingRef.current || loading || loadError) return;
+    if (editor !== 'new' || savingRef.current || loading || loadError) return;
     savingRef.current = true;
     setSaving(true);
     setError(null);
     try {
-      if (editor === 'new') {
-        if (!cards.session) throw new Error('Missing draft session');
-        const added = await cards.session.commit({ source: 'manual', rows: remaining },
-          rest => repository.createMany(deck.id, inputs, rest));
-        cards.finish();
-        setItems(current => [...current, ...added]);
-      } else {
-        const item = await repository.update(editor.id, inputs[0]);
-        setItems(current => current.map(previous => previous.id === item.id ? item : previous));
-      }
+      if (!cards.session) throw new Error('Missing draft session');
+      const added = await cards.session.commit({ source: 'manual', rows: remaining },
+        rest => repository.createMany(deck.id, inputs, rest));
+      cards.finish();
+      setItems(current => [...current, ...added]);
       setEditor(null);
       setWordsOpen(true);
     } catch (err) {
@@ -265,7 +267,7 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
             <Pressable accessibilityRole="button" accessibilityLabel={`${t('Edit')} · ${item.text}`}
               disabled={saving} onPress={() => edit(item)}
               style={({ pressed }) => [styles.wordAction, (pressed || saving) && styles.dimmedAction]}>
-              <LibraryIcon name="pencil" size={18} />
+              <LibraryIcon name="square.and.pencil" size={18} />
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={`${t('Delete')} · ${item.text}`}
               disabled={saving} onPress={() => confirmRemove(item)}
@@ -278,13 +280,14 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
         </View>
       )} />
     </View>
-    {editor && <WordEditor deck={deck} loadMaterials={repository.materials} original={editor === 'new' ? undefined : editor}
+    {editor === 'new' && <WordEditor deck={deck} loadMaterials={repository.materials}
       session={cards.session} saving={saving || cards.busy} error={error} onSave={saveWords}
       onClose={() => {
-        if (editor === 'new') void cards.close(() => setEditor(null));
-        else setEditor(null);
+        void cards.close(() => setEditor(null));
         setError(null);
       }} />}
+    {editor && editor !== 'new' && <EditCardSheet deck={deck} original={editor} repository={repository}
+      onClose={() => setEditor(null)} />}
     {importOpen && cards.session && <ImportWords session={cards.session} generated={generate} deckId={deck.id} deckName={deck.name} targetLanguage={deck.targetLanguage}
       translationLanguage={deck.translationLanguage} existingWords={items} repository={repository}
       onComplete={async () => { setItems(await repository.listByDeck(deck.id)); setWordsOpen(true); }} onFinish={message => {

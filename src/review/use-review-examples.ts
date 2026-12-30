@@ -9,7 +9,7 @@ export type ReviewExamples = {
   select: (index: number) => void;
 };
 
-export function useReviewExamples(wordId: string | null | undefined, load: ReviewRepository['getExamples']): ReviewExamples | null {
+export function useReviewExamples(wordId: string | null | undefined, load: ReviewRepository['getExamples'], revision: number): ReviewExamples | null {
   // Retain only the selection across rounds, not the sentences for the whole deck.
   const choices = useRef(new Map<string, string>());
   const [page, setPage] = useState<{ wordId: string; items: Example[]; index: number } | null>(null);
@@ -25,7 +25,7 @@ export function useReviewExamples(wordId: string | null | undefined, load: Revie
       setPage({ wordId, items, index });
     }).catch(error => console.warn('Could not load review examples', error));
     return () => { active = false; };
-  }, [wordId, load]);
+  }, [wordId, load, revision]);
 
   if (!page || page.wordId !== wordId) return null;
   return {

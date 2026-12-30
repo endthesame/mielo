@@ -7,6 +7,7 @@ import { prepareStudyCloze } from '../cloze/cloze-study';
 import type { Deck } from '../decks/deck';
 import QuizScreen from '../quiz/quiz-screen';
 import type { QuizMode } from '../quiz/quiz';
+import { vocabularyRepository } from '../database/vocabulary-repository';
 import ReviewScreen from '../review/ReviewScreen';
 import { reviewRepository } from '../review/review-repository';
 import type { StudyMode } from './study-scope';
@@ -29,5 +30,5 @@ export default function StudySessionScreen({ decks, mode, title, onBack, onRevie
   if (mode === 'quiz') return <QuizScreen deckIds={deckIds} loadCards={reviewRepository.getPracticeCards}
     preferenceDeckId={grouped ? undefined : deckIds[0]} initialMode={quizMode} onModeChange={onQuizModeChange} />;
   if (mode === 'cloze') return <ClozeScreen loadQuestions={loadQuestions} onBack={onBack} grouped={grouped} />;
-  return <ReviewScreen key={JSON.stringify(deckIds)} initialStart={parseStart(start)} deckIds={deckIds} title={title} mode={mode} repository={reviewRepository} onClose={onReviewClose} />;
+  return <ReviewScreen key={JSON.stringify(deckIds)} initialStart={parseStart(start)} deckIds={deckIds} title={title} mode={mode} repository={reviewRepository} vocabulary={vocabularyRepository} onClose={onReviewClose} />;
 }

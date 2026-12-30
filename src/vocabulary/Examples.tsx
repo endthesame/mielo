@@ -78,7 +78,7 @@ export default function Examples({ word, language, meaning, target, examples, di
           style={({ pressed }) => [styles.summary, pressed && { opacity: 0.6 }]}>
           <View style={styles.line}>
             <View style={{ flex: 1 }}><ExampleSentence example={example} style={styles.sentence} /></View>
-            <LibraryIcon name="pencil" size={15} color={colors.muted} />
+            <LibraryIcon name="square.and.pencil" size={16} color={colors.muted} />
           </View>
           {!example.text.trim() && <Text style={styles.hint}>{t('Enter an example sentence.')}</Text>}
           {!!example.translation && <Text style={styles.hint}>{example.translation}</Text>}

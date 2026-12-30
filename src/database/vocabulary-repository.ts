@@ -1,3 +1,4 @@
+import { libraryChanged } from './library-changes';
 import { draftCount, readDraft, writeDraft } from './vocabulary-drafts';
 import { t } from '../i18n/messages';
 import { randomUUID } from 'expo-crypto';
@@ -47,6 +48,7 @@ export const vocabularyRepository: VocabularyRepository = {
       // File imports leave the card draft untouched.
       if (remaining !== undefined) await writeDraft(tx, deckId, remaining);
     });
+    if (result.added) libraryChanged(deckId);
     return result;
   },
   listByDeck: (deckId) => listWordsByDecks([deckId]),
@@ -90,6 +92,7 @@ export const vocabularyRepository: VocabularyRepository = {
       }
       await writeDraft(tx, deckId, remaining);
     });
+    libraryChanged(deckId);
     return items;
   },
 
@@ -115,6 +118,7 @@ export const vocabularyRepository: VocabularyRepository = {
     });
     deleteImageFiles(files);
     if (!item) throw new Error(t("Word not found."));
+    libraryChanged(item.deckId);
     for (const listener of updateListeners) listener(item);
     return item;
   },
@@ -135,6 +139,7 @@ export const vocabularyRepository: VocabularyRepository = {
       for (const item of media) await tx.runAsync('DELETE FROM media_assets WHERE id = ?', item.id);
       await tx.runAsync('DELETE FROM examples WHERE vocabulary_id = ?', id);
     });
+    libraryChanged();
     deleteImageFiles(files);
   },
 };

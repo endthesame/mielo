@@ -1,3 +1,4 @@
+import { libraryChanged } from './library-changes';
 import { t } from '../i18n/messages';
 import { randomUUID } from 'expo-crypto';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
@@ -74,6 +75,7 @@ export const deckRepository = {
       const { deletedAt: _deletedAt, ...deck } = row;
       updated = deck;
     });
+    libraryChanged(id);
     return updated!;
   },
   async moveToFolder(ids, folderId) {
@@ -103,6 +105,7 @@ export const deckRepository = {
       for (const item of media) await tx.runAsync('DELETE FROM media_assets WHERE id = ?', item.id);
       await tx.runAsync('DELETE FROM examples WHERE vocabulary_id IN (SELECT id FROM vocabulary_items WHERE deck_id = ?)', id);
     });
+    libraryChanged(id);
     deleteImageFiles(files);
   },
 } satisfies DeckRepository & { listByIds(ids: readonly string[]): Promise<Deck[]> };

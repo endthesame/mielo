@@ -1,3 +1,4 @@
+import { widgetsAvailable } from '../widgets/publisher';
 import type { ComponentProps } from 'react';
 import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -40,6 +41,8 @@ export default function SettingsScreen() {
         onPress={() => router.push('/settings/general')} />
       <Category icon="rectangle.stack" title={t('Learning')} detail={t('Daily limit and translation language')}
         onPress={() => router.push('/settings/study')} />
+      {widgetsAvailable && <Category icon="rectangle.on.rectangle" title={t('Widgets')}
+        detail={t('Home Screen and Lock Screen')} onPress={() => router.push('/settings/widgets')} />}
       {availableEngines.length > 0 && <Category icon="mic" title={t('Voice and pronunciation')} detail={t('Voice answers and recognition')}
         onPress={() => router.push('/settings/voice')} />}
       <Category icon="sparkles" title={t('Artificial intelligence')} detail={aiStatus}

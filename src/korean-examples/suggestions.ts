@@ -1,3 +1,4 @@
+import { libraryChanged } from '../database/library-changes';
 import { randomUUID } from 'expo-crypto';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { createGapMatcher } from '../cloze/cloze-gap';
@@ -144,5 +145,6 @@ export async function saveKoreanExamples(deck: Deck, suggestions: Suggestion[]) 
       added++;
     }
   });
+  if (added) libraryChanged(deck.id);
   return added;
 }

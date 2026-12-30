@@ -1,3 +1,4 @@
+import { observeWidgets } from '../widgets/publisher';
 import { useTranslation } from '../i18n/use-translation';
 import { Platform } from 'react-native';
 import { Stack } from 'expo-router/stack';
@@ -27,6 +28,7 @@ export default function RootLayout() {
       .finally(() => { if (active) setReady(true); });
     return () => { active = false; };
   }, []);
+  useEffect(observeWidgets, []);
   if (!ready) return null;
   return <StudyDraftsProvider><GestureHandlerRootView style={{ flex: 1 }} onLayout={() => { void SplashScreen.hideAsync().catch((error) => console.warn('Не удалось скрыть заставку:', error)); }}><Stack screenOptions={{
     headerTintColor: colors.primaryDark, headerTitleStyle: { color: colors.text },
@@ -48,6 +50,9 @@ export default function RootLayout() {
     <Stack.Screen name="study/[id]/index" options={{ title: t("Study together") }} />
     <Stack.Screen name="study/[id]/session" options={{ title: t("Study together") }} />
     <Stack.Screen name="settings/index" options={{ title: t("Settings") }} />
+    <Stack.Screen name="settings/widgets" options={{ title: t("Widgets") }} />
+    <Stack.Screen name="word" options={{ headerShown: false, presentation: 'formSheet',
+      sheetAllowedDetents: [0.55, 1], sheetGrabberVisible: true }} />
     <Stack.Screen name="settings/general" options={{ title: t("General") }} />
     <Stack.Screen name="settings/study" options={{ title: t("Learning") }} />
     <Stack.Screen name="settings/voice" options={{ title: t("Voice and pronunciation") }} />

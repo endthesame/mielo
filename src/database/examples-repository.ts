@@ -1,3 +1,4 @@
+import { libraryChanged } from './library-changes';
 import { randomUUID } from 'expo-crypto';
 import type { DeckExample, Example } from '../vocabulary/example';
 import { getDatabase } from './database';
@@ -51,6 +52,7 @@ export async function saveAiExamples(deck: { id: string; targetLanguage: string;
       added += result.changes;
     }
   });
+  if (added) libraryChanged(deck.id);
   return added;
 }
 

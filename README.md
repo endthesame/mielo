@@ -6,6 +6,7 @@ Mielo is an iOS-first vocabulary app for building flashcard decks and practicing
 
 - **Study** with FSRS spaced repetition, repeatable flashcard practice, multiple choice, and fill-in-the-blank exercises. Practice one deck, several decks, or a folder together. Spaced rounds prioritize due cards and include up to 20 cards. The daily allowance defaults to 10 new cards across all decks. Adjust it in **Settings → Learning** or choose a one-off session from the study menu.
 - **Answer** by typing, speaking, or swiping to assess your recall. Mielo uses Apple’s on-device speech recognizer by default on iOS and offers TinyASR as an optional offline engine. TinyASR supports 12 languages on iOS. Pronunciation playback uses system voices.
+- **Glance at words** in a square or wide Home Screen widget, or below the clock on the iPhone Lock Screen. Choose a deck in **Settings → Widgets**, enable Lock Screen visibility separately, then add Mielo from the iOS widget gallery. By default, the Lock Screen shows only entries whose visible lines fit. Choose **No limit** to include longer entries with an ellipsis. Tapping a word opens its details without changing review progress.
 - **Build decks** by entering one or more cards or importing CSV, TSV, or TXT from a file or pasted text. Cards can include readings, notes, alternative answers, images, and example sentences.
 - **Import Korean words from photos** with on-device Apple Vision OCR. Crop the page, tap recognized words to build a phrase, or select entries from the recognized text. Combine multiple photos and save the cards that are ready.
 - **Resume unfinished cards** from **+ → Continue draft**. Each deck keeps one local draft shared by manual entry, photo import, and AI generation. Starting a new batch replaces it once there is content. Saving ready cards keeps the rest in the draft.
@@ -51,6 +52,8 @@ Mielo uses Expo SDK 58, React Native, TypeScript, and Expo Router. Install Xcode
 npm ci
 npm run ios
 ```
+
+If an existing iOS project predates the widget, run `npx expo prebuild --platform ios --no-install` and `(cd ios && pod install)` before rebuilding. Sign both Mielo and MieloWords with the same team and enable the shared App Group `group.com.mielo.vocabulary` for both targets.
 
 For a physical iPhone, connect and trust the device, enable Developer Mode, and select your development team in Xcode if prompted. [Expo local build guide](https://docs.expo.dev/guides/local-app-development/)
 

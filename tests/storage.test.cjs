@@ -340,3 +340,38 @@ test('startup image cleanup protects staged files referenced by manual drafts', 
     assert.deepEqual(await referencedImageNames(tx), new Set());
   } finally { db.close(); }
 });
+
+test('widget selection wraps around, limits the shared data and leaves FSRS unchanged', () => {
+  const { widgetWordsSql, widgetReserveSql } = require('../src/database/widget-queries.ts');
+  const db = migratedThrough(migrations.length);
+  try {
+    db.exec(`INSERT INTO decks(id,name,target_language,translation_language,created_at,updated_at)
+      VALUES ('d','Deck','ko','ru','t','t');
+      WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 5000)
+      INSERT INTO vocabulary_items(id,deck_id,text,translation,created_at,updated_at)
+      SELECT printf('%04d',i),'d','가다','идти','t','t' FROM n;
+      INSERT INTO learning_cards SELECT id,id,'cue_to_speech','image_or_translation',1,'t',NULL FROM vocabulary_items;
+      UPDATE learning_cards SET enabled=0 WHERE id='4998';
+      UPDATE vocabulary_items SET deleted_at='t' WHERE id='4999';
+      INSERT INTO examples(id,vocabulary_id,text,gap_start,gap_end)
+      VALUES ('a','5000','other',null,null),('b','5000','학교에 갔어요.',4,7);`);
+    const query = db.prepare(widgetWordsSql);
+    const count = db.prepare('select total_changes() n').get().n;
+    const batch = query.all('d','4997','4997');
+    assert.equal(batch.length, 48);
+    assert.equal(batch[0].more, 1);
+    assert.deepEqual(batch.slice(0,3).map(x => x.id), ['4997','5000','0001']);
+    assert.equal(batch[1].example, '학교에 갔어요.');
+    assert.equal(new Set(batch.map(x => x.id)).size,48);
+    assert.equal(db.prepare('select total_changes() n').get().n,count);
+    db.exec("UPDATE vocabulary_items SET text='가', translation='очень длинный перевод' WHERE id='1234'");
+    const reserve = db.prepare(widgetReserveSql);
+    const hidden = reserve.all(0, 'd', 0);
+    assert.equal(hidden.length, 16);
+    assert.equal(hidden[0].id, '1234');
+    assert.ok(hidden.every(word => word.translation === ''));
+    assert.ok(!reserve.all(1, 'd', 1).some(word => word.id === '1234'));
+    db.exec("UPDATE decks SET deleted_at='t'");
+    assert.equal(query.all('d','','').length,0);
+  } finally { db.close(); }
+});

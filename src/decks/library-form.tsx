@@ -110,7 +110,7 @@ export default function LibraryForm({ form, folders, defaultFolder, deckHasWords
         <LanguagePicker learning value={language} onChange={setLanguage} disabled={busy} />
         {language === 'other' && <>
           <Text style={styles.label}>{t("Language code")}</Text>
-          <Text style={styles.hint}>{t("Enter the two-letter ISO 639-1 code or, if unavailable, the three-letter ISO 639-3 code.")}</Text>
+          <Text style={styles.hint}>{t("Enter a two-letter language code, like ko for Korean. If there isn’t one, use the three-letter code.")}</Text>
           <TextInput accessibilityLabel={t("Language code")} style={styles.input} value={customLanguage} onChangeText={setCustomLanguage}
             autoCapitalize="none" autoCorrect={false} placeholder={t("For example, sco")} maxLength={3} editable={!busy} />
         </>}

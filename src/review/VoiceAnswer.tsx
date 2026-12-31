@@ -171,10 +171,10 @@ export default function VoiceAnswer({ children, language, phrase, hints, setting
     setInstalling(true);
     try {
       if (installable === 'system') {
-        setStatus(t("Downloading the Apple language pack…"));
+        setStatus(t("Downloading the system language pack…"));
         await speechEngines[settings.engine].installLanguage?.(language);
       } else {
-        setStatus(t('Checking model…'));
+        setStatus(t('Checking language pack…'));
         await installable.install(value => {
           if (!request.signal.aborted) setStatus(value);
         }, request.signal);
@@ -221,7 +221,7 @@ export default function VoiceAnswer({ children, language, phrase, hints, setting
       if (active.current !== current) return;
       if (availability === 'system_download') {
         setInstallable('system');
-        throw new Error(t("Download the Apple language pack to recognize this language offline."));
+        throw new Error(t("Download the system language pack to recognize speech offline."));
       }
       if (availability === 'download') {
         const download = engine.languageDownload?.(language);
@@ -234,7 +234,7 @@ export default function VoiceAnswer({ children, language, phrase, hints, setting
         }
       }
       if (availability !== 'ready') throw new Error(availability === 'download'
-        ? t('Check the TinyASR pack in Downloads.')
+        ? t('Check the language pack in Downloads.')
         : t("Offline recognition is unavailable for this language. You can type your answer instead."));
       const permission = await requestRecordingPermissionsAsync();
       if (active.current !== current) return;

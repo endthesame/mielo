@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { TranslationPair } from '../translation/engine';
-import { exampleFormat, exampleInstruction, exampleResult } from './examples';
+import { analyzeBatch } from '../cloze/blank';
+import { draftExample, exampleFormat, exampleInstruction, exampleResult } from './examples';
 import { content, task } from './tasks';
 import { AiError, AiBatchError, type Task } from './providers';
 import { importWordKey, pairKey, type WordPair } from '../vocabulary/import/import-row';
@@ -48,7 +49,7 @@ export function vocabularyTask(pair: TranslationPair, options: Generation, count
     z.object({ status: z.enum(['ok', 'language_conflict']), items: z.array(format) }));
 }
 
-export function parseVocabulary(output: unknown, count: number, examples: boolean, existing: Set<string>) {
+export function parseVocabulary(output: unknown, count: number, examples: boolean, existing: Set<string>, language = 'en') {
   const result = z.object({ status: z.enum(['ok', 'language_conflict']), items: z.array(z.unknown()).max(MAX_GENERATED_CARDS) }).safeParse(output);
   if (!result.success) throw new AiError('Could not read the AI response. Try again.');
   if (result.data.status === 'language_conflict') throw new AiError('Check the study language in your prompt.');
@@ -67,9 +68,7 @@ export function parseVocabulary(output: unknown, count: number, examples: boolea
     }
     seen.add(key);
     const example = examples ? exampleResult.safeParse(item.example).data : undefined;
-    rows.push({ text: item.text, translation: item.translation, example: example && {
-      text: example.sentence, translation: example.translation,
-    } });
+    rows.push({ text: item.text, translation: item.translation, example: example && draftExample(language, item.text, example) });
     if (rows.length >= count) break;
   }
   return { rows, terms, duplicates };
@@ -113,7 +112,9 @@ export async function generateVocabulary(run: GenerationRun) {
       throw error;
     }
     if (signal.aborted) return;
-    const batch = parseVocabulary(output, count, plan.examples, seen);
+    const batch = parseVocabulary(output, count, plan.examples, seen, pair.source);
+    await analyzeBatch(pair.source, batch.rows, signal);
+    if (signal.aborted) return;
     for (const row of batch.rows) seen.add(pairKey(row));
     terms = recentSuggestions(terms, batch.terms);
     duplicates += batch.duplicates;

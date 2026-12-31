@@ -250,3 +250,26 @@ test('photo and generated drafts retain conflicts, invalidate consent on edits a
   assert.equal(prepareDraft([approved], deck, 'en').ready[0].separate, true);
   assert.equal(prepareDraft([editDraftWord(approved, { translation: 'лететь' })], deck, 'en').ready.length, 0);
 });
+
+test('AI focus survives draft recovery and import, and renaming invalidates the previous blank', async () => {
+  const { parseVocabulary } = require('../src/ai/generate.ts');
+  const { decodeDraft } = require('../src/vocabulary/drafts/draft.ts');
+  const { prepareDraft } = require('../src/vocabulary/import/photo/draft.ts');
+  const item = { text: '가다', translation: 'идти',
+    example: { sentence: '어제 학교에 갔어요.', translation: 'Вчера я ходил в школу.', focus: '갔어요' } };
+  const { rows } = parseVocabulary({ status: 'ok', items: [item] }, 1, true, new Set(), 'ko');
+  const draft = decodeDraft(JSON.stringify({ source: 'generated', pair: { source: 'ko', target: 'ru' },
+    rows: [{ id: 1, selected: true, ...rows[0] }] }));
+  const db = makeDb();
+  try {
+    await insertImportBatch(adapter(db), 'd', prepareDraft(draft.rows, new ImportIndex()).ready, ids(), now);
+    const read = () => ({ ...db.prepare('SELECT gap_start, gap_end, gap_mode FROM examples').get() });
+    assert.deepEqual(read(), { gap_start: 7, gap_end: 10, gap_mode: 'suggested' });
+    db.exec("UPDATE vocabulary_items SET translation='ходить'");
+    assert.equal(read().gap_start, 7);
+    db.exec("UPDATE vocabulary_items SET text='자다'");
+    assert.deepEqual(read(), { gap_start: null, gap_end: null, gap_mode: 'auto' });
+    db.exec("UPDATE examples SET gap_mode='reading'; UPDATE vocabulary_items SET text='오다'");
+    assert.equal(read().gap_mode, 'reading');
+  } finally { db.close(); }
+});

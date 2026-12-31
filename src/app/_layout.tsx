@@ -58,8 +58,8 @@ export default function RootLayout() {
     <Stack.Screen name="settings/voice" options={{ title: t("Voice and pronunciation") }} />
     <Stack.Screen name="settings/ai" options={{ title: t("Artificial intelligence") }} />
     <Stack.Screen name="settings/downloads" options={{ title: t("Downloads") }} />
-    <Stack.Screen name="debug/ocr" options={{ title: t("Test Korean OCR") }} />
+    <Stack.Screen name="debug/ocr" options={{ title: t("Test Korean text recognition") }} />
     <Stack.Screen name="debug/speech" options={{ title: t("Debug") }} />
-    <Stack.Screen name="debug/translation" options={{ title: t("Test Apple Translation") }} />
+    <Stack.Screen name="debug/translation" options={{ title: t("Test system translation") }} />
   </Stack></GestureHandlerRootView></StudyDraftsProvider>;
 }

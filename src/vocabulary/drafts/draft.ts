@@ -1,6 +1,6 @@
 import { isManagedImageName } from '../../media/image-name';
 import type { CardImage } from '../card-materials';
-import type { Example } from '../example';
+import type { Blank, Example } from '../example';
 import type { TranslationPair } from '../../translation/engine';
 import type { DraftWord } from '../import/photo/draft';
 
@@ -34,6 +34,14 @@ export function nextRowId(rows: { id: number }[]) {
   return rows.reduce((next, row) => Math.max(next, row.id + 1), 0);
 }
 
+function validBlank(example: Partial<Blank> & { text: string }) {
+  const { gap, gapMode, grammar } = example;
+  if (gapMode != null && !['auto', 'manual', 'suggested', 'analyzed', 'reading'].includes(gapMode)) return false;
+  if (grammar != null && typeof grammar !== 'string') return false;
+  return gap == null || (Number.isInteger(gap.start) && Number.isInteger(gap.end) &&
+    gap.start >= 0 && gap.end > gap.start && gap.end <= example.text.trim().length);
+}
+
 export function decodeDraft(payload: string): CardDraft {
   const draft = JSON.parse(payload);
   const manual = draft?.source === 'manual';
@@ -47,7 +55,7 @@ export function decodeDraft(payload: string): CardDraft {
         (manual && ![row.reading, row.meaningNote, row.alternatives].every(value => typeof value === 'string')) ||
         (!manual && typeof row.selected !== 'boolean') ||
         (row.separate !== undefined && typeof row.separate !== 'boolean') ||
-        (row.example && (typeof row.example.text !== 'string' || typeof row.example.translation !== 'string'))) {
+        (row.example && (typeof row.example.text !== 'string' || typeof row.example.translation !== 'string' || !validBlank(row.example)))) {
       throw new Error('Invalid draft row');
     }
     // Restored translations must not be undone by a new translator job after restart.
@@ -57,7 +65,7 @@ export function decodeDraft(payload: string): CardDraft {
     if (manual && row.examples !== undefined && (!Array.isArray(row.examples) ||
       row.examples.some((e: Example) => !e || typeof e.id !== 'string' || typeof e.text !== 'string' ||
         (e.translation !== null && typeof e.translation !== 'string') || e.corpus ||
-        (e.gap !== null && (!Number.isInteger(e.gap?.start) || !Number.isInteger(e.gap?.end)))))) {
+        !validBlank(e)))) {
       throw new Error('Invalid draft examples');
     }
     ids.add(row.id);

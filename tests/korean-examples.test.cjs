@@ -1,7 +1,7 @@
 const { searchTokens } = require('../src/languages/korean/tokens.ts');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { matchExact, matchLemmas } = require('../src/korean-examples/match.ts');
+const { matchExact, matchLemmas } = require('../src/languages/korean/match.ts');
 const { prepareCloze } = require('../src/cloze/cloze-round.ts');
 
 test('Korean corpus matches irregular lemmas and preserves UTF-16 ranges for the entire inflected form', () => {
@@ -56,4 +56,36 @@ test('corpus cloze uses attested forms from other words with compatible grammar'
   const result = prepareCloze(words, examples, 'ko');
   assert.equal(result.length, 2);
   assert.deepEqual(result.find(({ wordId }) => wordId === 'a').options.map(({ label }) => label).sort(), ['먹었어요', '읽었어요']);
+});
+
+test('live Korean analysis uses complete written words, including contracted past tense and phrases', () => {
+  const { locateKorean } = require('../src/languages/korean/match.ts');
+  const token = (lemma, tag, start, end) => ({ form: lemma, lemma, tag, start, end });
+  const go = token('가다', 'VV', 3, 4);
+  const past = token('었', 'EP', 3, 4);
+  const ending = token('어요', 'EF', 4, 6);
+  const sentence = [token('어제', 'MAG', 0, 2), go, past, ending];
+  const found = locateKorean('가다', '어제 갔어요.', [go], sentence);
+  assert.deepEqual(found, { gap: { start: 3, end: 6 }, grammar: 'VV:었어요' });
+  assert.equal(locateKorean('가다', '어제 갔어요. 또 가요.', [go],
+    [...sentence, token('가다', 'VV', 10, 11)]), null);
+  const coffee = token('커피', 'NNG', 3, 5);
+  const particle = token('를', 'JKO', 5, 6);
+  const drink = token('마시다', 'VV', 7, 9);
+  const phrase = [coffee, particle, drink];
+  const match = locateKorean('커피를 마시다', '오늘 커피를 마셨어요.', phrase,
+    [...phrase, token('었','EP',8,9), token('어요','EF',9,11)]);
+  assert.deepEqual(match.gap, { start: 3, end: 11 });
+});
+
+test('typed and generated examples share compatible forms with the corpus', () => {
+  const words = ['먹다', '읽다', '가다'].map((text, i) => ({ id: String(i), text,
+    translation: String(i), reading: null, acceptedAnswers: [] }));
+  const examples = ['먹었어요', '읽었어요', '가요'].map((form, i) => ({
+    id: String(i), wordId: String(i), text: '어제 ' + form, gap: { start: 3, end: 3 + form.length },
+    ...(i === 0 ? { corpus: { grammar: 'VV:었어요' } } : { grammar: i === 1 ? 'VV:었어요' : 'VV:요' }),
+  }));
+  const round = prepareCloze(words, examples, 'ko');
+  assert.equal(round.length, 2);
+  assert.deepEqual(round[0].options.map(option => option.label).sort(), ['먹었어요', '읽었어요']);
 });

@@ -5,7 +5,7 @@ import { t } from '../i18n/messages';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import { File, Paths } from 'expo-file-system';
 
-const DATABASE_VERSION = 13;
+const DATABASE_VERSION = 14;
 
 async function migrate(db: SQLiteDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = ON');
@@ -13,7 +13,7 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
     const row = await transaction.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
     const version = row?.user_version ?? 0;
     if (version > DATABASE_VERSION) {
-      throw new Error(t("This database was created by a newer version of the app."));
+      throw new Error(t("Update Mielo to open this library."));
     }
     if (version === 0) {
       await transaction.execAsync(`
@@ -193,6 +193,20 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
           DELETE FROM vocabulary_drafts WHERE deck_id = NEW.id;
         END;
         PRAGMA user_version = 13;
+      `);
+    }
+    if (version < 14) {
+      await transaction.execAsync(`
+        ALTER TABLE examples ADD COLUMN gap_mode TEXT
+          CHECK (gap_mode IN ('auto', 'manual', 'suggested', 'analyzed', 'reading'));
+        CREATE TRIGGER reset_example_ranges AFTER UPDATE OF text ON vocabulary_items
+        WHEN NEW.text <> OLD.text BEGIN
+          UPDATE examples SET gap_start = NULL, gap_end = NULL, gap_grammar = NULL,
+            highlight_start = NULL, highlight_end = NULL,
+            gap_mode = CASE WHEN gap_mode = 'reading' THEN 'reading' ELSE 'auto' END
+          WHERE vocabulary_id = NEW.id;
+        END;
+        PRAGMA user_version = 14;
       `);
     }
   });

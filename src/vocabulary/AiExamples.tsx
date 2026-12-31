@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { request } from '../ai/client';
 import { Customize, LevelPicker, Send, ui, useOperation } from '../ai/controls';
-import { exampleTask, identifiedExample, type ExampleInput } from '../ai/examples';
+import { analyzeBatch } from '../cloze/blank';
+import { draftExample, exampleTask, identifiedExample, type ExampleInput } from '../ai/examples';
 import { byId } from '../ai/tasks';
 import type { VocabularyItem } from './vocabulary';
 import { countClozeWords } from '../cloze/cloze-round';
-import { createGapMatcher, splitGap } from '../cloze/cloze-gap';
+import SentenceField from './SentenceField';
 import Button from '../components/Button';
 import SelectField from '../components/SelectField';
 import { EditorSheet } from '../components/Sheet';
@@ -16,7 +17,7 @@ import { SelectionMark } from '@/components/SelectionMark';
 import type { Deck } from '../decks/deck';
 import { useTranslation } from '../i18n/use-translation';
 import type { TranslationPair } from '../translation/engine';
-import type { ExampleDraft } from './Examples';
+import type { ExampleDraft } from './example';
 
 function useSuggestions(pair: TranslationPair) {
   const t = useTranslation();
@@ -34,11 +35,15 @@ function useSuggestions(pair: TranslationPair) {
         const valid = byId(output, items, identifiedExample);
         if (signal.aborted) return;
         if (valid.size !== items.length) operation.setError('Some entries were skipped. Check the draft.');
+        const rows = Array.from(valid, ([id, value]) => {
+          const word = batch[Number(id)];
+          return { ...word, example: draftExample(pair.source, word.text, value) };
+        });
+        await analyzeBatch(pair.source, rows, signal);
+        if (signal.aborted) return;
         setResults(current => {
           const next = new Map(current);
-          for (const [id, value] of valid) {
-            next.set(batch[Number(id)].id, { text: value.sentence, translation: value.translation, ai: true });
-          }
+          for (const row of rows) next.set(row.id, row.example);
           return next;
         });
       }
@@ -101,7 +106,6 @@ export default function AiExamples({ deck, onBusyChange, onClose }: {
   const [added, setAdded] = useState<number>();
   const [writing, setWriting] = useState(false);
   const saving = useRef(false);
-  const matcher = useMemo(() => createGapMatcher(deck.targetLanguage), [deck.targetLanguage]);
   useEffect(() => {
     let active = true;
     Promise.all([vocabularyRepository.listByDeck(deck.id), examplesRepository.listByDeck(deck.id)]).then(([all, examples]) => {
@@ -126,7 +130,7 @@ export default function AiExamples({ deck, onBusyChange, onClose }: {
   useEffect(() => {
     const timer = setTimeout(() => {
       const suggestions = Array.from(results, ([id, example]) => ({
-        id, wordId: id, text: example.text.trim(), translation: example.translation, gap: null,
+        ...example, id, wordId: id, text: example.text.trim(), gap: example.gap ?? null,
       })).filter(item => item.text && selected.has(item.id));
       setReadyCount(countClozeWords(allWords, suggestions, deck.targetLanguage));
     }, 250);
@@ -166,8 +170,6 @@ export default function AiExamples({ deck, onBusyChange, onClose }: {
     renderItem={({ item }) => {
       const checked = selected.has(item.id);
       const result = results.get(item.id);
-      const gap = result && matcher.resolve(result.text, item.text, null);
-      const fragment = result && gap ? splitGap(result.text, gap) : null;
       function edit(patch: Partial<ExampleDraft>) {
         if (result) setResults(current => new Map(current).set(item.id, { ...result, ...patch }));
       }
@@ -181,9 +183,8 @@ export default function AiExamples({ deck, onBusyChange, onClose }: {
           <Text style={ui.label}>{item.text} · {item.translation}</Text><SelectionMark checked={checked} />
         </Pressable>
         {checked && result && <>
-          <TextInput style={ui.input} editable={!writing} multiline accessibilityLabel={t('Example sentence')} value={result.text} onChangeText={text => edit({ text })} />
+          <SentenceField example={result} word={item.text} language={deck.targetLanguage} disabled={writing} change={edit} />
           <TextInput style={ui.input} editable={!writing} multiline accessibilityLabel={t('Example translation')} value={result.translation} onChangeText={translation => edit({ translation })} />
-          <Text style={ui.note}>{fragment ? <>{fragment.before}<Text style={ui.label}>{fragment.answer}</Text>{fragment.after}</> : t('For reading only')}</Text>
         </>}
       </View>;
     }} />;

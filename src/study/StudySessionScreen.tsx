@@ -31,7 +31,7 @@ export default function StudySessionScreen({ decks, mode, title, onBack, onRevie
   const deckIds = useMemo(() => decks.map((deck) => deck.id), [decks]);
   const loadQuestions = useCallback(async () => {
     const [content, format] = await Promise.all([
-      loadClozeContent(deckIds),
+      loadClozeContent(decks),
       clozeMode ?? clozePreference.read(deckIds[0]).catch(() => 'choice' as const),
     ]);
     return createClozeRound(decks, content, format);

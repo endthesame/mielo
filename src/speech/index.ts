@@ -18,5 +18,5 @@ export function isAvailableEngine(value: unknown): value is SpeechEngineId {
 }
 
 export function engineLabel(id: SpeechEngineId) {
-  return id === 'ios_native' ? t('Apple (offline)') : 'TinyASR';
+  return id === 'ios_native' ? t('System') : t('With a Mielo pack');
 }

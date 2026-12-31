@@ -101,11 +101,12 @@ test('manual draft restores image, examples and blank without requiring a finish
   assert.throws(() => decodeDraft(JSON.stringify(draft)));
 });
 
-test('editing sentence text resets offsets, editing translation preserves them', () => {
+test('editing sentence text relocates an unambiguous blank, editing translation preserves them', () => {
   const { materialChanges, changeSentence, exampleError } = require('../src/vocabulary/card-materials.ts');
   const example = { id: 'e', text: 'I went home.', translation: null, gap: { start: 2, end: 6 } };
-  const changed = changeSentence(example, 'Yesterday I went home.');
-  assert.equal(changed.gap, null);
+  const changed = changeSentence(example, 'Yesterday I went home.', 'go', 'en');
+  assert.deepEqual(changed.gap, { start: 12, end: 16 });
+  assert.equal(changeSentence(example, 'I went and went.', 'go', 'en').gap, null);
   const updated = { ...example, translation: 'Вчера я пошёл домой.' };
   assert.deepEqual(materialChanges([updated], undefined, [example]).examples, [updated]);
   assert.deepEqual(materialChanges([], undefined, [example]).removedExampleIds, ['e']);

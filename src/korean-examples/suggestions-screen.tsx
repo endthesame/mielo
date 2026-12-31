@@ -53,8 +53,8 @@ export default function SuggestionsScreen({ onRemaining, deck, onBusyChange, onC
     setStatus(t("Preparing search…"));
     if (withKiwi) {
       try {
-        await prepareKiwiModel(percent => setStatus(percent === null ? t("Installing Kiwi model…")
-          : percent ? t("Downloading Kiwi model… {percent}%", { percent }) : t("Downloading Kiwi model…")));
+        await prepareKiwiModel(percent => setStatus(percent === null ? t("Setting up word form analysis…")
+          : percent ? t("Downloading word form analysis… {percent}%", { percent }) : t("Downloading word form analysis…")));
       } catch (reason) {
         setError(asDownloadError(reason).message);
         return;
@@ -117,10 +117,10 @@ export default function SuggestionsScreen({ onRemaining, deck, onBusyChange, onC
           : result.eligible ? t("The collection has no matching examples for these words yet.") : t("Add words to the deck or check the examples in the card editor.")}</Text>
         {onRemaining && !suggestions.length && <Button title={t('Use AI for remaining words')} variant="secondary" onPress={onRemaining} />}
         {result.unresolved.length > 0 && <View style={styles.panel}>
-          <Text style={styles.body}>{t("Words to try with dictionary form search: {count}.", { count: result.unresolved.length })}</Text>
+          <Text style={styles.body}>{t("Words without an exact match: {count}. Try looking for other forms of these words.", { count: result.unresolved.length })}</Text>
           {!hasModel && <Text style={styles.body}>{kiwiDownloadSize
-            ? downloadSizeLabel(kiwiDownloadSize) : t("Model download is unavailable in this build.")}</Text>}
-          <Button title={hasModel ? t("Search by dictionary form") : t("Download model and continue")}
+            ? downloadSizeLabel(kiwiDownloadSize) : t("This pack is unavailable for download.")}</Text>}
+          <Button title={hasModel ? t("Find other word forms") : t("Download pack and search")}
             variant="secondary" disabled={!hasModel && !kiwiDownloadSize} busy={busy} onPress={() => search(true)} />
         </View>}
         {suggestions.length > 0 && <Button title={t("Add examples · {length}", { length: suggestions.length })} busy={busy}

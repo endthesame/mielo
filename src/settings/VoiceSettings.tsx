@@ -52,15 +52,15 @@ export default function VoiceSettings({ onBusyChange }: SettingsProps) {
         stacked={largeText} onValueChange={value => void save(async () => { await setVoiceEnabled(value); setEnabled(value); })} />
       {speech && <>
         {availableEngines.length > 1 && <>
-          <Text style={styles.label}>{t('Recognition engine')}</Text>
-          <SettingsPicker label={t('Recognition engine')} value={speech.engine} expanded={largeText}
+          <Text style={styles.label}>{t('Speech recognition')}</Text>
+          <SettingsPicker label={t('Speech recognition')} value={speech.engine} expanded={largeText}
             disabled={busy} onChange={value => {
               if (value !== speech.engine && isAvailableEngine(value)) void changeSpeech('engine', value);
             }} options={availableEngines.map(value => ({ value, label: engineLabel(value) }))} />
         </>}
         <Text style={styles.caption}>{speech.engine === 'ios_native'
-          ? t('Uses Apple recognition when available for the card’s language.')
-          : t('Download language packs in Downloads or tap the microphone during a review.')}</Text>
+          ? t('Apple recognizes speech offline. For some languages, iOS will ask you to download a pack.')
+          : t('TinyASR works offline. Get a language pack in Downloads or tap the microphone during practice.')}</Text>
         <SettingsToggle label={t('Stop after a pause')} value={speech.autoStop} disabled={busy} stacked={largeText}
           onValueChange={value => void changeSpeech('autoStop', value)} />
         <SettingsToggle label={t('Use deck vocabulary as hints')} value={speech.useHints} disabled={busy} stacked={largeText}
@@ -68,6 +68,6 @@ export default function VoiceSettings({ onBusyChange }: SettingsProps) {
       </>}
       {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
     </View>
-    <SettingsAction title={t('Manage speech models')} disabled={busy} onPress={() => router.push('/settings/downloads')} />
+    <SettingsAction title={t('Manage language packs')} disabled={busy} onPress={() => router.push('/settings/downloads')} />
   </View>;
 }

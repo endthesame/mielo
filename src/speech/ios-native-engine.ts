@@ -21,7 +21,7 @@ const native = requireOptionalNativeModule<NativeSpeech>('MieloSpeech');
 export const appleSpeechAvailable = !!native;
 
 async function begin(request: SpeechRequest, uri: string | null, onText?: (text: string) => void) {
-  if (!native) throw new Error(t("Apple speech recognition is unavailable for this language."));
+  if (!native) throw new Error(t("System speech recognition is unavailable for this language."));
   const module = native;
   if (!await module.authorize()) throw new Error(t("Allow speech recognition in your device settings."));
 
@@ -35,7 +35,7 @@ async function begin(request: SpeechRequest, uri: string | null, onText?: (text:
   const subscription = module.addListener('recognition', (event) => {
     if (event.id !== id) return;
     if (event.failed) {
-      reject(new Error(t("Apple speech recognition couldn’t finish. Try again or type your answer.")));
+      reject(new Error(t("System speech recognition stopped. Try again or type your answer.")));
       return;
     }
     if (event.final) resolve({ candidates: event.candidates.filter((candidate) => candidate.trim()) });
@@ -67,7 +67,7 @@ async function begin(request: SpeechRequest, uri: string | null, onText?: (text:
 export const iosNativeEngine: SpeechEngine = {
   checkAvailability: async (language) => native ? native.availability(language) : 'unavailable',
   async installLanguage(language) {
-    if (!native) throw new Error(t("Apple speech recognition is unavailable for this language."));
+    if (!native) throw new Error(t("System speech recognition is unavailable for this language."));
     await native.installLanguage(language);
   },
   async transcribe(uri, request) {

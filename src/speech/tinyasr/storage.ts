@@ -104,7 +104,7 @@ export async function installPack(pack: Pack, status: (text: string) => void, si
   const dir = new Directory(await storage.prepareModelDirectory(), 'tinyasr');
   dir.create({ idempotent: true });
   clearStaging();
-  status(t('Checking model…'));
+  status(t('Checking language pack…'));
   const needed: Artifact[] = [];
   for (const item of [vad, pack.model]) {
     if (!await verifyInstalled(item)) needed.push(item);
@@ -122,14 +122,14 @@ export async function installPack(pack: Pack, status: (text: string) => void, si
       await downloadFile(item.url, archive, {
         requiredSpace: remaining,
         signal, onProgress: ({ bytesWritten }) => {
-          if (!signal.aborted) status(t('Downloading model: {percent}%', {
+          if (!signal.aborted) status(t('Downloading language pack… {percent}%', {
             percent: Math.min(100, Math.floor(100 * (downloaded + bytesWritten) / total)),
           }));
         },
       });
       downloaded += item.archiveSize;
       checkCancelled(signal);
-      status(t('Verifying model integrity…'));
+      status(t('Checking downloaded files…'));
       if (!await createModelIntegrity(item.archiveSize, item.archiveHash).verify(archive)) {
         throw new DownloadError('damaged');
       }

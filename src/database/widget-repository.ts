@@ -1,3 +1,4 @@
+import { createGapMatcher } from '../cloze/cloze-gap';
 import { activeWidgetCards, widgetReserveSql, widgetWordsSql } from './widget-queries';
 import { boundedWord, parseSettings, reserveModes, type WidgetSettings, type WidgetWord } from '../widgets/rotation';
 import { getDatabase } from './database';
@@ -22,12 +23,14 @@ export async function widgetDetail(deck: string, id: string) {
 export async function widgetWords(deck: string, anchor: string, settings: WidgetSettings) {
   const db = await getDatabase();
   const rows = await db.getAllAsync<{
-    more: number; id: string; text: string; translation: string; example: string | null; meaning: string | null;
+    more: number; language: string; id: string; text: string; translation: string; example: string | null; meaning: string | null;
     start: number | null; end: number | null;
   }>(widgetWordsSql, deck, anchor, anchor);
+  const matcher = rows.length ? createGapMatcher(rows[0].language) : null;
   const words = rows.map(({ id, text, translation, example, meaning, start, end }) => {
+    const exact = example && start === null && matcher?.find(example, text, 'automatic');
     const highlight = example && start !== null && end !== null && start >= 0 && end <= example.length && end > start
-      ? example.slice(start, end) : undefined;
+      ? example.slice(start, end) : example && exact ? example.slice(exact.start, exact.end) : undefined;
     return boundedWord({ id, text, translation, example: example ?? undefined, meaning: meaning ?? undefined, highlight });
   });
   const more = rows[0]?.more === 1;

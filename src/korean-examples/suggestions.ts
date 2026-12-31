@@ -13,7 +13,7 @@ import type { DeckExample } from '../vocabulary/example';
 import type { VocabularyItem } from '../vocabulary/vocabulary';
 import { withCorpus } from './corpus';
 import { tokenizeKorean, unloadKiwi } from '../languages/korean/kiwi-model';
-import { matchExact, matchLemmas, normalizeExample, surfaceTerms, type CorpusToken } from './match';
+import { matchExact, matchLemmas, normalizeExample, surfaceTerms, type CorpusToken } from '../languages/korean/match';
 
 type Word = Pick<VocabularyItem, 'id' | 'text'>;
 export type Suggestion = DeckExample & {
@@ -86,7 +86,7 @@ export async function searchKoreanExamples(deck: Deck, previous?: SearchResult, 
     `, deck.id),
   ]);
   const lookup = new Map(words.map((word) => [word.id, word.text]));
-  const withExamples = new Set(examples.filter(({ corpus, text, gap, wordId }) => corpus || gapMatcher.resolve(text, lookup.get(wordId) ?? '', gap))
+  const withExamples = new Set(examples.filter(({ corpus, text, gap, wordId, gapMode }) => corpus || (gapMode !== 'reading' && gapMatcher.resolve(text, lookup.get(wordId) ?? '', gap)))
     .map(({ wordId }) => wordId));
   const pending = (previous?.unresolved ?? words).filter(({ id, text }) => lookup.get(id) === text && !withExamples.has(id));
   const seen = textSets([...examples, ...dismissed]);
@@ -120,12 +120,12 @@ export async function saveKoreanExamples(deck: Deck, suggestions: Suggestion[]) 
       WHERE d.id = ? AND d.deleted_at IS NULL AND v.deleted_at IS NULL AND d.translation_language = ? AND d.target_language = ?`,
       deck.id, deck.translationLanguage, deck.targetLanguage);
     const lookup = new Map(words.map(({ id, text }) => [id, text]));
-    const rows = await tx.getAllAsync<{ wordId: string; text: string; source_type: string; gap_start: number | null; gap_end: number | null }>(`
-      SELECT e.vocabulary_id AS wordId, e.text, e.source_type, e.gap_start, e.gap_end FROM examples e
+    const rows = await tx.getAllAsync<{ wordId: string; text: string; source_type: string; gap_start: number | null; gap_end: number | null; gap_mode: string | null }>(`
+      SELECT e.vocabulary_id AS wordId, e.text, e.source_type, e.gap_start, e.gap_end, e.gap_mode FROM examples e
       JOIN vocabulary_items v ON v.id = e.vocabulary_id WHERE v.deck_id = ?
     `, deck.id);
-    const existing = new Set(rows.filter(({ wordId, text, source_type, gap_start, gap_end }) => source_type === 'korean-corpus' ||
-      gapMatcher.resolve(text, lookup.get(wordId) ?? '', gap_start === null || gap_end === null ? null : { start: gap_start, end: gap_end }))
+    const existing = new Set(rows.filter(({ wordId, text, source_type, gap_start, gap_end, gap_mode }) => source_type === 'korean-corpus' || (gap_mode !== 'reading' &&
+      gapMatcher.resolve(text, lookup.get(wordId) ?? '', gap_start === null || gap_end === null ? null : { start: gap_start, end: gap_end })))
       .map(({ wordId }) => wordId));
     const dismissed = await tx.getAllAsync<{ wordId: string; text: string }>(`
       SELECT d.vocabulary_id AS wordId, d.normalized_text AS text FROM dismissed_corpus_examples d

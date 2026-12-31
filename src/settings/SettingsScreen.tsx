@@ -48,15 +48,15 @@ export default function SettingsScreen() {
       <Category icon="sparkles" title={t('Artificial intelligence')} detail={aiStatus}
         last={process.env.EXPO_OS !== 'ios'} disabled={profile === undefined} onPress={() => router.push('/settings/ai')} />
       {process.env.EXPO_OS === 'ios' && <Category icon="arrow.down.circle" title={t('Downloads')} last
-        detail={t('Models and Korean examples')}
+        detail={t('Speech packs and Korean study tools')}
         onPress={() => router.push('/settings/downloads')} />}
     </View>
     {__DEV__ && <View style={settingsStyles.section}>
       <Text style={settingsStyles.heading} accessibilityRole="header">{t('Debug')}</Text>
       <View style={styles.group}>
         {availableEngines.length > 0 && <Category icon="waveform" title={t('Test speech recognition')} onPress={() => router.push('/debug/speech')} />}
-        <Category icon="text.viewfinder" title={t('Test Korean OCR')} onPress={() => router.push('/debug/ocr')} last={process.env.EXPO_OS !== 'ios'} />
-        {process.env.EXPO_OS === 'ios' && <Category icon="globe" title={t('Test Apple Translation')}
+        <Category icon="text.viewfinder" title={t('Test Korean text recognition')} onPress={() => router.push('/debug/ocr')} last={process.env.EXPO_OS !== 'ios'} />
+        {process.env.EXPO_OS === 'ios' && <Category icon="globe" title={t('Test system translation')}
           last onPress={() => router.push('/debug/translation')} />}
       </View>
     </View>}

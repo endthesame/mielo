@@ -125,7 +125,7 @@ export default function SpeechScreen() {
       if (controller.signal.aborted) return;
       setNeedsDownload(availability === 'download');
       if (availability === 'download') {
-        setMessage(t('Check the TinyASR pack in Downloads.'));
+        setMessage(t('Check the language pack in Downloads.'));
         return;
       }
       if (availability === 'unsupported' || availability === 'unavailable') {
@@ -133,7 +133,7 @@ export default function SpeechScreen() {
         return;
       }
       if (availability === 'system_download') {
-        setMessage(t("Downloading the Apple language pack…"));
+        setMessage(t("Downloading the system language pack…"));
         await selected.installLanguage?.(language);
       }
       const start = Date.now();
@@ -183,8 +183,8 @@ export default function SpeechScreen() {
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Text style={styles.title} accessibilityRole="header">{t("Test voice recording")}</Text>
-      <Text style={styles.control}>{t("Recognition engine")}</Text>
-      <SelectField label={t("Recognition engine")} value={engine} disabled={isBusy || isRecording}
+      <Text style={styles.control}>{t("Speech recognition")}</Text>
+      <SelectField label={t("Speech recognition")} value={engine} disabled={isBusy || isRecording}
         options={availableEngines.map(id => ({ value: id, label: engineLabel(id) }))}
         onChange={value => { if (isAvailableEngine(value)) setEngine(value); }} />
       <Text style={styles.control}>{t("Language")}</Text>
@@ -201,7 +201,7 @@ export default function SpeechScreen() {
         <Button title={t("Play recording")} variant="secondary" onPress={playRecording} disabled={isBusy} />
         <Button title={t("Transcribe recording")} variant="secondary" onPress={recognizeRecording} disabled={isBusy} />
       </>}
-      {needsDownload && !isRecording && <Button title={t('Manage speech models')} variant="text"
+      {needsDownload && !isRecording && <Button title={t('Manage language packs')} variant="text"
         onPress={() => router.push('/settings/downloads')} disabled={isBusy} />}
       {transcription !== null && <Text style={styles.result}>{t("Result: {value}", { value: transcription })}</Text>}
       {diagnostics ? <Text style={styles.result} selectable>{diagnostics}</Text> : null}

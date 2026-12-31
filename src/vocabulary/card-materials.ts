@@ -1,3 +1,4 @@
+import { relocateBlank } from '../cloze/blank';
 import type { Example } from './example';
 
 export type CardImage = { name: string; mimeType?: string };
@@ -23,15 +24,20 @@ export function materialChanges(examples: Example[] | undefined, image: CardImag
     examples: kept.filter(item => {
       const old = previous.get(item.id);
       return !old || old.text !== item.text || old.translation !== item.translation ||
-        !!old.ai !== !!item.ai || old.gap?.start !== item.gap?.start || old.gap?.end !== item.gap?.end;
+        !!old.ai !== !!item.ai || old.gapMode !== item.gapMode || old.grammar !== item.grammar ||
+        old.gap?.start !== item.gap?.start || old.gap?.end !== item.gap?.end;
     }),
   };
 }
 
-export function changeSentence(item: Example, text: string): Example {
+export function resetExampleWord<T extends Partial<Example>>(item: T): T {
+  return { ...item, gap: null, gapMode: item.gapMode === 'reading' ? 'reading' : 'auto',
+    grammar: null, corpus: item.corpus && { ...item.corpus, highlight: null, grammar: null } };
+}
+
+export function changeSentence<T extends { text: string } & Partial<Example>>(item: T, text: string, word: string, language: string): T {
   if (text.trim() === item.text.trim()) return { ...item, text };
-  // Positions in the previous sentence no longer describe the edited text.
-  return { ...item, text, gap: null, corpus: item.corpus && {
+  return { ...item, text, ...relocateBlank(item, text.trim(), word, language), corpus: item.corpus && {
     ...item.corpus, highlight: null, grammar: null,
   } };
 }

@@ -1,3 +1,5 @@
+import type { ExampleDraft } from '../example';
+
 export const MAX_IMPORT_ROWS = 5000;
 export type WordPair = { text: string; translation: string };
 
@@ -5,7 +7,7 @@ export type ImportRow = WordPair & {
   line: number;
   reading: string;
   meaningNote: string;
-  example?: WordPair;
+  example?: ExampleDraft;
   separate?: boolean;
 };
 

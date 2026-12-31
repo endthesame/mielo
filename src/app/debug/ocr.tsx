@@ -31,7 +31,7 @@ function OCRTest() {
     let temporaryFile: string | undefined;
     try {
       if (!koreanOCR || !await koreanOCR.isSupported()) {
-        setError(t("Korean OCR is unavailable in this build or on this device."));
+        setError(t("Korean text recognition is unavailable here."));
         return;
       }
       if (!active.current) return;

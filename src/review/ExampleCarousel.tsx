@@ -10,7 +10,7 @@ import { useTranslation } from '../i18n/use-translation';
 import { colors, fontSize, spacing } from '../theme';
 import TranslatableSentence from '../practice/translatable-sentence';
 import { cardLayout } from '../practice/card-motion';
-import { exampleParts } from './example-selection';
+import { exampleParts } from '../vocabulary/example';
 import PronunciationButton from './PronunciationButton';
 import type { ReviewExamples } from './use-review-examples';
 

@@ -43,7 +43,7 @@ export function useAiTranslation(pair: TranslationPair, apply: Apply, undo: (ope
     }
     if (items.length === 1 && profile.instant) {
       Alert.alert(t('Translate'), items[0].text, [
-        ...(local ? [{ text: t('On device'), onPress: local }] : []),
+        ...(local ? [{ text: t('System translation'), onPress: local }] : []),
         { text: t('Translate with {name}', { name: recipient(profile) }), onPress: () => start(items) },
         { text: t('Customize'), onPress: open },
         { text: t('Cancel'), style: 'cancel' },
@@ -52,7 +52,7 @@ export function useAiTranslation(pair: TranslationPair, apply: Apply, undo: (ope
     }
     if (!local) return open();
     Alert.alert(t('Translate'), undefined, [
-      { text: t('On device'), onPress: local },
+      { text: t('System translation'), onPress: local },
       { text: t('Translate with {name}', { name: recipient(profile) }), onPress: open },
       { text: t('Cancel'), style: 'cancel' },
     ]);

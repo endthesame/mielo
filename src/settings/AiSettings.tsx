@@ -85,7 +85,7 @@ function ConnectionForm({ saved, onBusyChange }: SettingsProps & { saved: Profil
         setFinished(true);
       }
     } catch (reason) {
-      setError(reason instanceof AiError ? t(reason.label) : t(action === 'test' ? 'AI is unavailable. Try again later.' : 'Could not update secure storage. Try again.'));
+      setError(reason instanceof AiError ? t(reason.label) : t(action === 'test' ? 'AI is unavailable. Try again later.' : 'Couldn’t update your AI connection. Try again.'));
     } finally { setBusy(false); onBusyChange(false); setTesting(false); }
   }
 
@@ -95,9 +95,9 @@ function ConnectionForm({ saved, onBusyChange }: SettingsProps & { saved: Profil
         value={config.enabled} onValueChange={enabled => change({ enabled })} />
     </View>
     <View style={settingsStyles.section}>
-      <Text style={settingsStyles.heading} accessibilityRole="header">{t('Provider')}</Text>
+      <Text style={settingsStyles.heading} accessibilityRole="header">{t('AI service')}</Text>
       <View style={settingsStyles.card}>
-        <SelectField label={t('Provider')} inset disabled={busy} value={config.provider} options={[
+        <SelectField label={t('AI service')} inset disabled={busy} value={config.provider} options={[
           { value: 'gemini', label: 'Google Gemini' }, { value: 'claude', label: 'Anthropic Claude' },
           { value: 'custom', label: t('OpenAI-compatible') },
         ]} onChange={value => {
@@ -106,20 +106,21 @@ function ConnectionForm({ saved, onBusyChange }: SettingsProps & { saved: Profil
           change({ provider: next, model: models[next], base: '', images: next !== 'custom', strict: next !== 'custom' });
         }} />
         {custom && <>
-          <Text style={settingsStyles.label}>{t('Base URL')}</Text>
+          <Text style={settingsStyles.label}>{t('Service address')}</Text>
           <TextInput style={[ui.input, styles.input]} value={config.base} editable={!busy} placeholder="https://example.org/v1" placeholderTextColor={colors.muted}
-            accessibilityLabel={t('Base URL')} autoCorrect={false} autoCapitalize="none" keyboardType="url" onChangeText={base => change({ base })} />
+            accessibilityLabel={t('Service address')} autoCorrect={false} autoCapitalize="none" keyboardType="url" onChangeText={base => change({ base })} />
           {!!url && <Text style={settingsStyles.caption}>{url}</Text>}
         </>}
-        <Text style={settingsStyles.label}>{t('Model ID')}</Text>
-        {!custom && <SelectField label={t('Model ID')} inset disabled={busy} value={manual ? 'other' : 'preset'} options={[
+        <Text style={settingsStyles.label}>{t('Model name')}</Text>
+        {!custom && <SelectField label={t('Model name')} inset disabled={busy} value={manual ? 'other' : 'preset'} options={[
           { value: 'preset', label: models[config.provider] }, { value: 'other', label: t('Use own model') },
         ]} onChange={value => {
           setManual(value === 'other');
           change({ model: value === 'other' ? '' : models[config.provider], images: value === 'preset' });
         }} />}
-        {(custom || manual) && <TextInput style={[ui.input, styles.input]} value={config.model} editable={!busy} accessibilityLabel={t('Model ID')} autoCapitalize="none" autoCorrect={false}
+        {(custom || manual) && <TextInput style={[ui.input, styles.input]} value={config.model} editable={!busy} accessibilityLabel={t('Model name')} autoCapitalize="none" autoCorrect={false}
           onChangeText={model => change({ model, images: model === models[config.provider] && !custom })} />}
+        {(custom || manual) && <Text style={settingsStyles.caption}>{t('Use the exact model ID from your service.')}</Text>}
         <Text style={settingsStyles.label}>{t('API key')}</Text>
         <TextInput style={[ui.input, styles.input]} value={key} editable={!busy} accessibilityLabel={t('API key')} secureTextEntry autoComplete="off"
           placeholder={reuse ? t('Key saved · Enter to replace') : undefined} placeholderTextColor={colors.muted}
@@ -141,8 +142,8 @@ function ConnectionForm({ saved, onBusyChange }: SettingsProps & { saved: Profil
         {(custom || manual) && <AiToggle label={t('Image support')}
           detail={t('Enable if the model accepts photos as input.')}
           value={config.images} stacked={largeText} disabled={busy} onValueChange={images => change({ images })} />}
-        {custom && <AiToggle label="JSON Schema"
-          detail={t('Enable if the API can return responses in a specified JSON format.')}
+        {custom && <AiToggle label={t('Fixed response format')}
+          detail={t('Enable if your service supports JSON Schema so Mielo can read the parts of each card separately.')}
           value={config.strict} stacked={largeText} disabled={busy} onValueChange={strict => change({ strict })} />}
         {!!url && <AiToggle label={t('Quick translation')}
           detail={t('Allow sending a single word or phrase to {name} when you choose AI translation, without another confirmation. API charges may apply.', { name: recipient(config) })}

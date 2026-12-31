@@ -27,7 +27,7 @@ async function inspect(resource: Resource): Promise<Installation> {
 export default function KoreanDownloadSettings(props: Props) {
   const t = useTranslation();
   return <View style={styles.section}>
-    <Text style={styles.heading} accessibilityRole="header">{t('Korean examples')}</Text>
+    <Text style={styles.heading} accessibilityRole="header">{t('Korean study tools')}</Text>
     <View style={[styles.card, local.group]}>
       <DownloadRow resource="corpus" {...props} />
       <DownloadRow resource="kiwi" {...props} />
@@ -40,7 +40,7 @@ function DownloadRow({ resource, disabled, onBusyChange }: Props & { resource: R
   const { width, fontScale } = useWindowDimensions();
   const stacked = width < 360 || fontScale > 1.3;
   const corpus = resource === 'corpus';
-  const name = corpus ? t('Example data') : t('Kiwi · Dictionary form search');
+  const name = corpus ? t('Example library') : t('Word forms');
   const bytes = corpus ? remoteCorpus?.size : kiwiDownloadSize;
   const [installation, setInstallation] = useState<Installation>('checking');
   const [operation, setOperation] = useState<Operation>();
@@ -87,8 +87,8 @@ function DownloadRow({ resource, disabled, onBusyChange }: Props & { resource: R
   }
 
   function confirmDelete() {
-    Alert.alert(corpus ? t('Delete example data?') : t('Delete the Kiwi model?'),
-      corpus ? t('Saved examples will stay in your decks.') : t('You can download the model again to search by dictionary form.'), [
+    Alert.alert(corpus ? t('Delete the example library?') : t('Remove word form analysis?'),
+      corpus ? t('Saved examples will stay in your decks.') : t('Exact matches will still work. You can download the pack again anytime.'), [
         { text: t('Cancel'), style: 'cancel' },
         { text: t('Delete'), style: 'destructive', onPress: () => void run('delete') },
       ]);
@@ -96,11 +96,11 @@ function DownloadRow({ resource, disabled, onBusyChange }: Props & { resource: R
 
   function caption() {
     if (typeof operation === 'number') return t('Downloading data… {value}', { value: operation }) + '%';
-    if (operation === 'verify') return corpus ? t('Checking downloaded data…') : t('Installing Kiwi model…');
+    if (operation === 'verify') return corpus ? t('Checking downloaded data…') : t('Setting up word form analysis…');
     if (operation === 'cancel') return t('Cancelling…');
     if (operation === 'delete') return t('Refreshing downloads…');
     if (installation === 'checking') return t('Checking…');
-    if (installation === 'broken') return corpus ? t('Couldn’t open the downloaded data.') : t('The model is incomplete. Download it again.');
+    if (installation === 'broken') return corpus ? t('Couldn’t open the downloaded data.') : t('The download is incomplete. Download the pack again.');
     if (installation === 'missing') return bytes ? downloadSizeLabel(bytes) : t('Downloads are currently unavailable.');
     return installedSizeLabel(installation.size);
   }
@@ -131,6 +131,9 @@ function DownloadRow({ resource, disabled, onBusyChange }: Props & { resource: R
       </View>
       {action()}
     </View>
+    <Text style={styles.caption}>{corpus
+      ? t('Find example sentences with translations offline.')
+      : t('Kiwi finds different forms of a word in examples and helps check answers in fill-in-the-blank exercises.')}</Text>
     {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
   </View>;
 }

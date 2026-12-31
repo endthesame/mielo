@@ -1,6 +1,7 @@
 import { randomOrder, shuffle } from '../practice/shuffle';
 import type { DeckExample } from '../vocabulary/example';
 import type { VocabularyItem } from '../vocabulary/vocabulary';
+import { resolveBlank } from './blank';
 import { createGapMatcher, splitGap } from './cloze-gap';
 
 type Word = Pick<VocabularyItem, 'id' | 'text' | 'translation' | 'reading' | 'acceptedAnswers'>;
@@ -22,11 +23,6 @@ function wordCount(value: string) {
   return value.trim().split(/\s+/u).length;
 }
 
-function resolveGap(matcher: ReturnType<typeof createGapMatcher>, example: DeckExample, word: string) {
-  if (example.corpus && !example.gap) return null;
-  return matcher.resolve(example.text, word, example.gap);
-}
-
 // Import previews only need the number of playable blanks, never distractors.
 export function countClozeWords(words: readonly Pick<Word, 'id' | 'text'>[], examples: readonly DeckExample[], language: string) {
   const matcher = createGapMatcher(language);
@@ -34,7 +30,7 @@ export function countClozeWords(words: readonly Pick<Word, 'id' | 'text'>[], exa
   const ready = new Set<string>();
   for (const example of examples) {
     const word = byId.get(example.wordId);
-    if (word && !ready.has(example.wordId) && resolveGap(matcher, example, word)) ready.add(example.wordId);
+    if (word && !ready.has(example.wordId) && resolveBlank(matcher, example, word)) ready.add(example.wordId);
   }
   return ready.size;
 }
@@ -64,9 +60,9 @@ export function prepareCloze(words: readonly Word[], examples: readonly DeckExam
 
   const formsByGrammar = new Map<string, { key: string; label: string; wordId: string }[]>();
   for (const example of examples) {
-    const grammar = example.corpus?.grammar;
+    const grammar = example.grammar ?? example.corpus?.grammar;
     const owner = entriesById.get(example.wordId);
-    if (grammar && example.gap && owner && matcher.resolve(example.text, owner.word.text, example.gap)) {
+    if (example.gapMode !== 'reading' && grammar && example.gap && owner && matcher.resolve(example.text, owner.word.text, example.gap)) {
       const label = splitGap(example.text, example.gap).answer;
       const key = matcher.key(label);
       const pool = formsByGrammar.get(grammar) ?? [];
@@ -119,11 +115,11 @@ export function prepareCloze(words: readonly Word[], examples: readonly DeckExam
     if (!entry) continue;
 
     for (const example of shuffle(group)) {
-      const gap = resolveGap(matcher, example, entry.word.text);
+      const gap = resolveBlank(matcher, example, entry.word.text);
       if (!gap) continue;
       const { before, answer, after } = splitGap(example.text, gap);
       const answerKey = matcher.key(answer);
-      const options = choices(entry, answer, answerKey, before, after, example.corpus?.grammar);
+      const options = choices(entry, answer, answerKey, before, after, example.grammar ?? example.corpus?.grammar);
       if (mode === 'choice' && !options.length) continue;
       round.push({
         language, exampleId: example.id, wordId, before, answer, after, answerKey,

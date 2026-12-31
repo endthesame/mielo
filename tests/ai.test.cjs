@@ -161,3 +161,14 @@ test('short responses never trigger an extra request and cancellation ignores la
     assert.deepEqual(results, cancel ? [8] : [8, 7, 6]);
   }
 });
+
+test('a generated example survives missing, repeated and invalid focus suggestions', () => {
+  const { draftExample, exampleResult } = require('../src/ai/examples.ts');
+  const draft = (sentence, focus) => draftExample('en', 'go',
+    exampleResult.parse({ sentence, translation: 'Пример', focus }));
+  assert.deepEqual(draft('She went home.', 'went').gap, { start: 4, end: 8 });
+  assert.equal(draft('She went home.', 'we').gap, null);
+  assert.equal(draft('She went home.', undefined).gap, null);
+  assert.equal(draft('I went, then went back.', 'went').gap, null);
+  assert.deepEqual(draft('Please go home.', 'home').gap, { start: 7, end: 9 });
+});

@@ -163,10 +163,10 @@ export default function GeneratedImport({ pair, deckName, existingWords, busy, m
     busy={busy} message={message} onChange={value => { setCopied(''); setDraft(value); }} onMore={ai ? () => showEditor(true) : undefined}
     sources={<View style={ui.group}>
       {!!plan.topic && <Text style={ui.note}>{plan.topic}</Text>}
-      {plan.examples && <Text style={ui.note}>{t('Missing examples can be added later.')}</Text>}
+      {plan.examples && !draft.some(row => row.example) && <Text style={ui.note}>{t('Missing examples can be added later.')}</Text>}
       {duplicateNote}
       {result && amount > 0 && send}
-      <Button title={t('Copy TSV')} variant="text" disabled={busy} onPress={() => void copy()} />
+      <Button title={t('Copy as a table')} variant="text" disabled={busy} onPress={() => void copy()} />
       {!!copied && <Text style={ui.note}>{copied}</Text>}
     </View>}
     onSave={({ ready, remaining }) => save(ready, 0, () => setDraft(remaining), remaining.length ? undefined : onFinish, remaining)} />;

@@ -1,8 +1,12 @@
+import { resetExampleWord } from '../../card-materials';
 import type { DraftWord } from './draft';
 
 export function editDraftWord(row: DraftWord, patch: { text: string } | { translation: string }): DraftWord {
   const translation = 'translation' in patch ? patch.translation : row.translatedBy ? '' : row.translation;
-  return { ...row, ...patch, separate: undefined, ...(row.example ? { needsReview: true } : {}), translation, translatedBy: undefined, revision: (row.revision ?? 0) + 1 };
+  const changed = 'text' in patch && patch.text.trim() !== row.text.trim();
+  const example = changed && row.example ? resetExampleWord(row.example) : row.example;
+  return { ...row, ...patch, separate: undefined, ...(example ? { example, needsReview: true } : {}),
+    translation, translatedBy: undefined, revision: (row.revision ?? 0) + 1 };
 }
 
 export function canTranslateDraftWord(row: DraftWord & { checked: boolean }): boolean {

@@ -47,23 +47,23 @@ export default function TinyDownloads({ disabled, onBusyChange }: SettingsProps 
     try {
       if (action === 'delete') {
         await deleteTinyPack(pack);
-        setStatus(t('Model deleted.'));
+        setStatus(t('Language pack deleted.'));
       } else {
-        setStatus(t('Checking model…'));
+        setStatus(t('Checking language pack…'));
         if (action === 'verify') {
           if (!await verifiedPaths(pack)) {
-            setError(t('The model is incomplete. Download it again.'));
+            setError(t('The download is incomplete. Download the pack again.'));
             setStatus('');
             return;
           }
         } else await prepareTinyPack(pack, setStatus, task.signal);
-        setStatus(t('Model ready.'));
+        setStatus(t('Language pack ready.'));
       }
     } catch (reason) {
       setStatus('');
       if (!task.signal.aborted) {
-        setError(action === 'delete' ? t('Couldn’t delete the model.')
-          : action === 'verify' ? t('Couldn’t verify the model. Try again.')
+        setError(action === 'delete' ? t('Couldn’t delete the language pack.')
+          : action === 'verify' ? t('Couldn’t verify the language pack. Try again.')
           : asDownloadError(reason).message);
       }
     } finally {
@@ -92,9 +92,10 @@ export default function TinyDownloads({ disabled, onBusyChange }: SettingsProps 
   const blocked = disabled || busy;
   return <View style={styles.section}>
     <View style={local.header}>
-      <Text style={styles.heading} accessibilityRole="header">TinyASR</Text>
+      <Text style={[styles.heading, local.heading]} accessibilityRole="header">{t('Voice answer packs')}</Text>
       {total > 0 && <Text style={styles.caption}>{formatMegabytes(total)}</Text>}
     </View>
+    <Text style={styles.caption}>{t('Mielo uses these packs for offline recognition with TinyASR. iOS manages system packs separately.')}</Text>
     <View style={[styles.card, local.group]}>
       {rows.map(({ pack, info }, index) => {
         const name = packTitle(pack);
@@ -106,7 +107,7 @@ export default function TinyDownloads({ disabled, onBusyChange }: SettingsProps 
             {working ? <Text style={styles.caption} accessibilityLiveRegion="polite">{status}</Text>
               : <Text style={styles.caption}>{formatMegabytes(info.installed)}</Text>}
             {!working && !info.ready && !(active === pack && error) && <Text style={styles.caption}>{bytes === null
-              ? t('Model download is unavailable in this build.') : t('The model is incomplete. Download it again.')}</Text>}
+              ? t('This pack is unavailable for download.') : t('The download is incomplete. Download the pack again.')}</Text>}
           </View>
           {working && operation === 'download'
             ? <SettingsAction title={t('Cancel')} onPress={() => controller.current?.abort()} />
@@ -114,8 +115,8 @@ export default function TinyDownloads({ disabled, onBusyChange }: SettingsProps 
               actions={[
                 ...(info.ready ? [{ label: t('Verify'), run: () => void run(pack, 'verify') }]
                   : bytes ? [{ label: t('Download language pack'), run: () => confirmDownload(pack, bytes) }] : []),
-                { label: t('Delete model'), destructive: true, run: () =>
-                  Alert.alert(t('Delete model?'), name, [
+                { label: t('Delete language pack'), destructive: true, run: () =>
+                  Alert.alert(t('Delete language pack?'), name, [
                     { text: t('Cancel'), style: 'cancel' },
                     { text: t('Delete'), style: 'destructive', onPress: () => void run(pack, 'delete') },
                   ]) },
@@ -127,7 +128,7 @@ export default function TinyDownloads({ disabled, onBusyChange }: SettingsProps 
         style={({ pressed }) => [local.row, rows.length > 0 && local.divider, (blocked || pressed) && local.dimmed]}>
         <AppIcon name="plus" size={18} />
         <Text style={[styles.label, local.add]}>{t('Add language')}</Text>
-      </Pressable> : !rows.length && <Text style={[styles.caption, local.empty]}>{t('Model download is unavailable in this build.')}</Text>}
+      </Pressable> : !rows.length && <Text style={[styles.caption, local.empty]}>{t('This pack is unavailable for download.')}</Text>}
     </View>
     {!busy && !!status && <Text style={styles.caption} accessibilityLiveRegion="polite">{status}</Text>}
     {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
@@ -141,7 +142,8 @@ function packTitle(pack: Pack) {
 }
 
 const local = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  heading: { flex: 1 },
   group: { paddingVertical: 0, gap: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 52, paddingVertical: spacing.xs },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },

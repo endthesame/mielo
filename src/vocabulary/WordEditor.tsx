@@ -15,7 +15,7 @@ import TranslationField from '../translation/TranslationField';
 import { useWordTranslation } from '../translation/use-word-translation';
 import CardExtras from './CardExtras';
 import { deleteImageFiles } from '../media/media-store';
-import { exampleError, materialChanges, type CardMaterials } from './card-materials';
+import { exampleError, materialChanges, resetExampleWord, type CardMaterials } from './card-materials';
 import type { EditableWord, UpdateVocabularyItem, VocabularyRepository } from './vocabulary';
 
 type Props = {
@@ -81,6 +81,9 @@ export default function WordEditor({ deck, loadMaterials, original, session, sav
   const target = translationLanguageName(deck.translationLanguage, locale);
   const first = rows[0];
   const previous = materials?.examples ?? [];
+  const renamed = original && original.text !== first.text.trim();
+  const displayedMaterials = renamed && materials
+    ? { ...materials, examples: previous.map(resetExampleWord) } : materials;
   const edits = original && materialChanges(first.examples, first.image, previous);
   const dirty = original ? first.text !== original.text || first.translation !== original.translation ||
     first.reading !== (original.reading ?? '') || first.meaningNote !== (original.meaningNote ?? '') ||
@@ -95,6 +98,9 @@ export default function WordEditor({ deck, loadMaterials, original, session, sav
       if (row.id !== id) return row;
       if (patch.text !== undefined || patch.translation !== undefined) {
         row = { ...row, revision: row.revision + 1, translatedBy: undefined };
+      }
+      if (patch.text !== undefined && patch.text.trim() !== row.text.trim() && row.examples) {
+        row = { ...row, examples: row.examples.map(resetExampleWord) };
       }
       if (patch.text !== undefined && row.machine) return { ...row, ...patch, translation: '', machine: false };
       return { ...row, ...patch };
@@ -204,11 +210,13 @@ export default function WordEditor({ deck, loadMaterials, original, session, sav
                 void translator.start(row.id, row.text, target, translation => change(row.id, { translation, machine: true })) : undefined),
             } : undefined} />
           {showError && <Text accessibilityRole="alert" style={styles.warning}>{t("Enter a word and a translation.")}</Text>}
+          {renamed && previous.some(example => example.gap) &&
+            <Text style={styles.detailText}>{t('Word changed. Check the blanks in your examples.')}</Text>}
           {exampleIssue && <Text accessibilityRole="alert" style={styles.warning}>{t(exampleIssue)}</Text>}
           {original && !materials ? loadError ?
             <Button title={t('Retry loading examples and image')} variant="text" onPress={() => setAttempt(value => value + 1)} />
             : <ActivityIndicator /> :
-            <CardExtras row={row} saved={materials} language={deck.targetLanguage} target={deck.translationLanguage}
+            <CardExtras row={row} saved={displayedMaterials} language={deck.targetLanguage} target={deck.translationLanguage}
               disabled={saving} checkpoint={session?.checkpoint} change={patch => change(row.id, patch)} />}
         </View>;
       })}

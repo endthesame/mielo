@@ -4,7 +4,7 @@ import { checkCandidates, cleanPhrase, type Candidate } from './candidates';
 export type DraftWord = Omit<Candidate, 'source'> & {
   separate?: boolean;
   translation: string;
-  example?: { text: string; translation: string };
+  example?: ImportRow['example'];
   needsReview?: boolean;
   revision?: number;
   translatedBy?: string;

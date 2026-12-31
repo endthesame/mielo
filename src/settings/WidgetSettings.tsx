@@ -89,7 +89,7 @@ export default function WidgetSettings({ onBusyChange }: SettingsProps) {
     void change({ ...prefs, display: { ...prefs.display, [format]: { ...options, ...patch } } });
   }
 
-  if (!widgetsAvailable) return <Text style={ui.caption}>{t('Widgets require a new iOS build.')}</Text>;
+  if (!widgetsAvailable) return <Text style={ui.caption}>{t('Update Mielo to use widgets.')}</Text>;
   if (error) return <View style={ui.section}>
     <Text style={ui.error}>{t('Couldn’t update widgets.')}</Text>
     <Button title={t('Try again')} onPress={() => setAttempt(x => x + 1)} />

@@ -33,7 +33,7 @@ export function releaseTinyModel() {
 }
 
 function requireIdle() {
-  if (active) throw new Error(t('Couldn’t start the speech recognition model.'));
+  if (active) throw new Error(t('Couldn’t start speech recognition.'));
 }
 
 export function cleanTinyStaging() {
@@ -64,20 +64,20 @@ async function load({ language, signal }: SpeechRequest, status: (text: string) 
   requireIdle();
   const pack = selectPack(language);
   const code = recognitionCode(language);
-  if (!native || !pack || signal?.aborted) throw new Error(t('The current model doesn’t support this language.'));
+  if (!native || !pack || signal?.aborted) throw new Error(t('The selected speech recognition option doesn’t support this language.'));
   if (pack !== loaded) {
-    status(t('Checking model…'));
+    status(t('Checking language pack…'));
     const paths = await verifiedPaths(pack);
-    if (!paths || signal?.aborted) throw new Error(t('Check the TinyASR pack in Downloads.'));
+    if (!paths || signal?.aborted) throw new Error(t('Check the language pack in Downloads.'));
     await unload();
-    status(t('Loading model into memory…'));
+    status(t('Preparing speech recognition…'));
     try {
       const languages = await native.load(paths.model, paths.vad);
       if (!languages.includes(code) || !pack.languages.every(lang => languages.includes(recognitionCode(lang)))) throw new Error('Unexpected languages');
       loaded = pack;
     } catch {
       await native.unload();
-      throw new Error(t('Couldn’t start the speech recognition model.'));
+      throw new Error(t('Couldn’t start speech recognition.'));
     }
   }
   return { asr: native, code };

@@ -1,5 +1,5 @@
-import type { SearchToken } from '../languages/korean/tokens';
-import { createGapMatcher, type ClozeGap } from '../cloze/cloze-gap';
+import { searchTokens, type Morpheme, type SearchToken } from './tokens';
+import { createGapMatcher, type ClozeGap } from '../../cloze/cloze-gap';
 
 export type CorpusToken = [lemma: string, pos: string, start: number, end: number];
 export type Match = { highlight: ClozeGap; gap: ClozeGap | null; grammar: string | null };
@@ -46,4 +46,23 @@ export function matchLemmas(text: string, word: string, tokens: CorpusToken[], q
     locations.push({ start: Math.min(...parts.map((part) => part[2])), end: Math.max(...parts.map((part) => part[3])) });
   }
   return locations.length === 1 ? gapAndGrammar(text, word, locations[0], tokens, 1) : null;
+}
+
+export function locateKorean(word: string, text: string, query: Morpheme[], sentence: Morpheme[]) {
+  const tokens = searchTokens(sentence);
+  const terms = searchTokens(query);
+  const match = matchLemmas(text, word, tokens.map(t => [t.lemma, t.pos, t.start, t.end]), terms);
+  if (!match?.gap) return null;
+  const { gap } = match;
+  // Expanding a stem to its written form must not absorb a neighbouring lexical word.
+  const inside = tokens.filter(token => token.start < gap.end && token.end > gap.start);
+  if (inside.length !== terms.length || inside[0]?.start !== gap.start) return null;
+  // Kiwi separates the past tense even when it shares a syllable with the stem (갔어요).
+  const grammar = inside.map((term, index) => {
+    const end = inside[index + 1]?.start ?? gap.end;
+    const endings = sentence.filter(token => token.end > term.start && token.end <= end &&
+      /^(EP|EF|EC|ETM|ETN|J.*)$/.test(token.tag));
+    return term.pos + ':' + endings.map(token => token.form).join('');
+  }).join('|');
+  return { gap, grammar };
 }

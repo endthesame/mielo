@@ -200,3 +200,37 @@ test('a stalled model cannot block the round or start more checks', async () => 
   assert.equal(checks, 1);
   session.dispose();
 });
+
+const { selectionGap, resolveBlank, canAnalyze, analyzeBlank } = require('../src/cloze/blank.ts');
+
+test('native selection trims spaces, preserves UTF-16 and rejects partial, repeated or exposed answers', () => {
+  const en = createGapMatcher('en');
+  const select = (text, word, passage) => {
+    const start = text.indexOf(passage);
+    return selectionGap(en, text, word, { start, end: start + passage.length });
+  };
+  assert.deepEqual(select('📚 She went home.', 'go', ' went '), { start: 7, end: 11 });
+  assert.equal(select('The cat sleeps.', 'cat', 'ca'), null);
+  assert.equal(select('Go home, then go back.', 'go', 'Go'), null);
+  assert.equal(select('She went home to go shopping.', 'go', 'went'), null);
+  assert.equal(select('She went home.', 'go', 'She went home'), null);
+});
+
+test('reading-only and manual choices take precedence over automatic analysis', async () => {
+  const word = '가다';
+  const text = '어제 학교에 갔어요.';
+  const marked = { text, gap: { start: 7, end: 10 }, gapMode: 'manual' };
+  const reading = { text: '우리 학교', gap: null, gapMode: 'reading' };
+  assert.equal(resolveBlank(createGapMatcher('ko'), reading, '학교'), null);
+  assert.equal(canAnalyze('ko', '학교', reading), false);
+  assert.equal(canAnalyze('ko', word, marked), false);
+  assert.equal(canAnalyze('ko', word, { text }), true);
+  assert.equal(canAnalyze('en', 'go', { text: 'She went home.' }), false);
+  const session = createFormSession({ ko: async () => ({
+    locate: async () => ({ gap: marked.gap, grammar: 'VV:어요' }),
+  }) });
+  assert.deepEqual(await analyzeBlank(session, 'ko', word, { text }),
+    { gap: marked.gap, grammar: 'VV:어요', gapMode: 'analyzed' });
+  session.dispose();
+  assert.equal(await analyzeBlank(session, 'ko', word, { text }), undefined);
+});

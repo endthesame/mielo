@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { initialExample, exampleParts } = require('../src/review/example-selection.ts');
+const { exampleParts } = require('../src/vocabulary/example.ts');
+const { initialExample } = require('../src/review/example-selection.ts');
 
 test('choose a random example once and keep it by ID even if examples move', t => {
   const items = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];

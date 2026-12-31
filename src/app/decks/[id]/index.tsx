@@ -22,7 +22,7 @@ export default function DeckRoute() {
     const open = (source: string) => router.push({ pathname: '/decks/[id]/examples', params: { id: deckId, source } });
     if (!corpus || !ai) return open(corpus ? 'corpus' : 'ai');
     Alert.alert(t('Find examples'), undefined, [
-      { text: t('Korean corpus'), onPress: () => open('corpus') },
+      { text: t('Example library'), onPress: () => open('corpus') },
       { text: t('AI examples'), onPress: () => open('ai') },
       { text: t('Cancel'), style: 'cancel' },
     ]);

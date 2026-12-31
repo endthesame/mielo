@@ -66,7 +66,7 @@ export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft 
         ]);
         if (!active) return;
         const ids = decks.map((deck) => deck.id);
-        const [content, cards] = await Promise.all([loadClozeContent(ids), reviewRepository.getPracticeCards(ids)]);
+        const [content, cards] = await Promise.all([loadClozeContent(decks), reviewRepository.getPracticeCards(ids)]);
         if (active) setPreview({ decks, folderName: folder?.name, content, cards });
       } catch (reason) {
         if (!active) return;

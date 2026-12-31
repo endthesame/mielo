@@ -17,6 +17,9 @@ import { prepareDraft, type DraftWord } from './draft';
 import { candidateIssues } from './WordField';
 import { canTranslateDraftWord, editDraftWord } from './draft-translation';
 import { usePhotoTranslation } from './use-photo-translation';
+import { resolveBlank } from '../../../cloze/blank';
+import { createGapMatcher } from '../../../cloze/cloze-gap';
+import SentenceField from '../../SentenceField';
 import TranslationConflict from '../TranslationConflict';
 import PhotoImportStep from './PhotoImportStep';
 import { photoImportStyle as layout } from './photo-import-style';
@@ -41,6 +44,11 @@ export default function TranslationDraft({ generated, draft, existingWords, sour
   const locale = useInterfaceLanguage();
   const existing = useMemo(() => new ImportIndex(existingWords), [existingWords]);
   const batch = useMemo(() => prepareDraft(draft, existing, pair.source), [draft, existing, pair.source]);
+  const blankCount = useMemo(() => {
+    if (!generated || !batch.rows.some(row => row.example)) return null;
+    const matcher = createGapMatcher(pair.source);
+    return batch.ready.filter(row => row.example && resolveBlank(matcher, row.example, row.text)).length;
+  }, [batch, pair.source, generated]);
   const eligible = batch.rows.filter(canTranslateDraftWord);
   const needsTranslation = !batch.ready.length && eligible.length > 0;
   const translator = usePhotoTranslation(pair, onChange);
@@ -79,6 +87,9 @@ export default function TranslationDraft({ generated, draft, existingWords, sour
             <Text style={styles.deckName}>{t("{deck} · Cards: {count}", { deck: deckName, count: draft.length })}</Text>
             {onMore && <Button variant="text" title={t(generated ? 'Edit prompt' : "Add another photo")} onPress={onMore} disabled={busy || draft.length >= MAX_IMPORT_ROWS} />}
           </View>
+          {blankCount !== null && <Text style={styles.direction}>
+            {t('Fill-in-the-blank exercises ready: {ready}', { ready: blankCount })}
+          </Text>}
           {(available || progress || translator.availability === 'unsupported') && <Text style={styles.direction}>
             {translationLanguageName(pair.source, locale)} → {target}
           </Text>}
@@ -144,7 +155,7 @@ export default function TranslationDraft({ generated, draft, existingWords, sour
             {item.previous && <TranslationConflict previous={item.previous} selected={!!item.separate}
               disabled={busy} onToggle={() => onChange(current => current.map(row => row.id === item.id
                 ? { ...row, selected: true, separate: !row.separate } : row))} />}
-            {item.example && <ExampleFields onBlur={onBlur} row={item} busy={busy} change={patch =>
+            {item.example && <ExampleFields language={pair.source} onBlur={onBlur} row={item} busy={busy} change={patch =>
               onChange(current => current.map(row => row.id === item.id ? { ...row, ...patch } : row))} />}
           </View>;
         }} />
@@ -164,7 +175,7 @@ export default function TranslationDraft({ generated, draft, existingWords, sour
   </SafeAreaView>;
 }
 
-function ExampleFields({ row, busy, change, onBlur }: { onBlur: () => void; row: DraftWord; busy: boolean; change: (patch: Partial<DraftWord>) => void }) {
+function ExampleFields({ row, busy, change, onBlur, language }: { language: string; onBlur: () => void; row: DraftWord; busy: boolean; change: (patch: Partial<DraftWord>) => void }) {
   const t = useTranslation();
   const [open, setOpen] = useState(false);
   const example = row.example;
@@ -173,8 +184,8 @@ function ExampleFields({ row, busy, change, onBlur }: { onBlur: () => void; row:
     <Button title={open ? t('Example') : example.text || t('Example')} expanded={open} variant="text"
       align="start" onPress={() => setOpen(!open)} />
     {open && <>
-      <TextInput onBlur={onBlur} style={styles.input} multiline editable={!busy} accessibilityLabel={t('Example sentence')}
-        value={example.text} onChangeText={text => change({ example: { ...example, text } })} />
+      <SentenceField example={example} language={language} word={row.text} onBlur={onBlur}
+        disabled={busy} change={next => change({ example: next })} />
       <TextInput onBlur={onBlur} style={styles.input} multiline editable={!busy} accessibilityLabel={t('Example translation')}
         value={example.translation} onChangeText={translation => change({ example: { ...example, translation } })} />
       <Button title={t('Remove example')} variant="destructive" disabled={busy} onPress={() => change({ example: undefined })} />

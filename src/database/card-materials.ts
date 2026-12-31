@@ -1,5 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { normalizeExample } from '../korean-examples/match';
+import { normalizeExample } from '../languages/korean/match';
 import type { CardImage, MaterialChanges } from '../vocabulary/card-materials';
 
 export async function referencedImageNames(db: SQLiteDatabase) {
@@ -31,19 +31,20 @@ export async function writeMaterials(tx: SQLiteDatabase, wordId: string, changes
   }
   for (const example of changes.examples ?? []) {
     const result = await tx.runAsync(`INSERT INTO examples
-      (id, vocabulary_id, text, translation, source_type, gap_start, gap_end) VALUES (?, ?, ?, ?, ?, ?, ?)
+      (id, vocabulary_id, text, translation, source_type, gap_start, gap_end, gap_mode, gap_grammar) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         text = excluded.text, translation = excluded.translation,
         source_type = CASE WHEN excluded.source_type = 'ai' THEN 'ai' ELSE source_type END,
-        gap_start = excluded.gap_start, gap_end = excluded.gap_end,
-        gap_grammar = CASE WHEN text = excluded.text AND gap_start IS excluded.gap_start
+        gap_mode = excluded.gap_mode, gap_start = excluded.gap_start, gap_end = excluded.gap_end,
+        gap_grammar = CASE WHEN excluded.gap_grammar IS NOT NULL THEN excluded.gap_grammar
+          WHEN text = excluded.text AND gap_start IS excluded.gap_start
           AND gap_end IS excluded.gap_end THEN gap_grammar END,
         highlight_start = CASE WHEN text = excluded.text THEN highlight_start END,
         highlight_end = CASE WHEN text = excluded.text THEN highlight_end END,
         translation_original = CASE WHEN translation IS excluded.translation THEN translation_original ELSE 0 END
       WHERE vocabulary_id = excluded.vocabulary_id`,
       example.id, wordId, example.text, example.translation, example.ai ? 'ai' : 'manual',
-      example.gap?.start ?? null, example.gap?.end ?? null);
+      example.gap?.start ?? null, example.gap?.end ?? null, example.gapMode ?? null, example.grammar ?? null);
     if (!result.changes) throw new Error('Example belongs to another word');
   }
   const image = changes.image;

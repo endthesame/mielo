@@ -4,7 +4,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Button from '../../../components/Button';
-import { LibraryIcon } from '../../../decks/library-controls';
+import { AppIcon } from '@/components/AppIcon';
 import { useTranslation } from '../../../i18n/use-translation';
 import { colors, fontSize, radius, spacing } from '../../../theme';
 import { cleanPhrase } from './candidates';
@@ -84,7 +84,7 @@ export default function PhotoSelectionSheet({
         <View style={styles.titleRow}>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t("Back")}
             style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
-            <LibraryIcon name="chevron.left" size={18} />
+            <AppIcon name="chevron.left" size={18} />
           </Pressable>
           <Text accessibilityRole="header" style={styles.title}>{t("Build a phrase from photo")}</Text>
         </View>
@@ -99,7 +99,7 @@ export default function PhotoSelectionSheet({
                 accessibilityLabel={t(increase ? "Zoom in" : "Zoom out")} accessibilityState={{ disabled }}
                 disabled={disabled} onPress={() => changeZoom(increase)}
                 style={({ pressed }) => [styles.iconButton, (disabled || pressed) && styles.pressed]}>
-                <LibraryIcon name={increase ? "plus" : "minus"} size={16} />
+                <AppIcon name={increase ? "plus" : "minus"} size={16} />
               </Pressable>;
             })}
           </View>
@@ -128,7 +128,7 @@ export default function PhotoSelectionSheet({
             accessibilityState={{ disabled: !words.length }} disabled={!words.length}
             onPress={() => { void photo.current?.clearSelection(); }}
             style={({ pressed }) => [styles.iconButton, !words.length && styles.hidden, pressed && styles.pressed]}>
-            <LibraryIcon name="xmark" size={16} />
+            <AppIcon name="xmark" size={16} />
           </Pressable>
         </View>
         <View style={styles.selectionStatus}>
@@ -146,7 +146,7 @@ export default function PhotoSelectionSheet({
                 style={({ pressed }) => [styles.chip, pressed && styles.pressed]}>
                 <Text style={styles.chipPosition}>{index + 1}</Text>
                 <Text style={styles.chipWord}>{word.text}</Text>
-                <LibraryIcon name="xmark" size={12} />
+                <AppIcon name="xmark" size={12} />
               </Pressable>)}
             </ScrollView>
             : added ? <Animated.Text entering={confirmation} numberOfLines={1}

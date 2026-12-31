@@ -1,10 +1,11 @@
+import { Stack } from 'expo-router';
 import { useTranslation } from '../i18n/use-translation';
-import { Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import Button from '../components/Button';
+import { RouteStatus } from '../navigation/RouteStatus';
 
 export default function NotFound() {
   const t = useTranslation();
-  const router = useRouter();
-  return <View style={{ padding: 24 }}><Text>{t("Screen not found.")}</Text><Button title={t("My decks")} variant="text" onPress={() => router.replace('/decks')} /></View>;
+  return <>
+    <Stack.Screen options={{ title: 'Mielo' }} />
+    <RouteStatus message={t('Screen not found.')} />
+  </>;
 }

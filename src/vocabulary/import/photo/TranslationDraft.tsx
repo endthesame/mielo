@@ -2,7 +2,8 @@ import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction }
 import { FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Button from '../../../components/Button';
-import { SelectionMark, LibraryIcon } from '../../../decks/library-controls';
+import { SelectionMark } from '@/components/SelectionMark';
+import { AppIcon } from '@/components/AppIcon';
 import { useInterfaceLanguage, useTranslation } from '../../../i18n/use-translation';
 import { translationLanguageName } from '../../../languages/translation-preference';
 import { useAiTranslation } from '../../../translation/use-ai-translation';
@@ -115,7 +116,7 @@ export default function TranslationDraft({ generated, draft, existingWords, sour
                 accessibilityState={{ disabled: busy }} disabled={busy}
                 onPress={() => onChange(current => current.filter(row => row.id !== item.id))}
                 style={({ pressed }) => [styles.remove, (pressed || busy) && styles.dimmed]}>
-                <LibraryIcon name="xmark" color={colors.text} size={17} />
+                <AppIcon name="xmark" color={colors.text} size={17} />
               </Pressable>
             </View>
             <View style={styles.field}>

@@ -20,7 +20,8 @@ import { defaultSpeechSettings, readSpeechSettings } from '../speech/speech-sett
 import { pickSpeechHints } from '../speech/context-hints';
 import type { SpeechGrade } from '../speech/grader';
 import SpokenResult, { type RecordingControls } from './SpokenResult';
-import { LibraryIcon, LibraryMenu } from '../decks/library-controls';
+import { AppIcon } from '@/components/AppIcon';
+import { IconMenu } from '@/components/IconMenu';
 import PhraseProgress from './PhraseProgress';
 import { speechLanguage, speechParts } from '../speech/speech-language';
 import { colors, spacing, radius, fontSize, studyCard } from '../theme';
@@ -241,9 +242,9 @@ export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, ti
       headerRight: card ? () => flow.revealed
         ? <Pressable accessibilityRole="button" accessibilityLabel={t('Edit card')} disabled={saving || editingCard}
             onPress={openEditor} style={({ pressed }) => [styles.editCard, (pressed || saving) && styles.pressed]}>
-            <LibraryIcon name="square.and.pencil" />
+            <AppIcon name="square.and.pencil" />
           </Pressable>
-        : <LibraryMenu label={t("Recall options")} icon="ellipsis" actions={[
+        : <IconMenu label={t("Recall options")} icon="ellipsis" actions={[
             { label: t("Remembered"), run: () => selfAssess('remembered') },
             { label: t("Forgot"), run: () => selfAssess('not-remembered') },
           ]} /> : undefined,
@@ -328,7 +329,7 @@ export default function ReviewScreen({ initialStart, deckIds: initialDeckIds, ti
               <Text style={styles.comparison} accessibilityLiveRegion="polite">
                 {t("Compared answer: {heard} → {expected}", { heard: answer.trim(), expected: card.text })}
               </Text>
-              <LibraryIcon name="square.and.pencil" size={16} color={colors.muted} />
+              <AppIcon name="square.and.pencil" size={16} color={colors.muted} />
             </Pressable>)}
           {isPractice ? (
             <Button title={position === session.cards.length - 1 ? t("Finish") : t("Next")} onPress={nextPracticeCard} />

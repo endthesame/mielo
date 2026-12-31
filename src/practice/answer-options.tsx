@@ -1,8 +1,8 @@
+import { AppIcon } from '@/components/AppIcon';
 import { useEffect } from 'react';
 import SuccessMark from './success-mark';
 import { playSuccessHaptic } from '../utils/haptics';
 import { useTranslation } from '../i18n/use-translation';
-import { Host, Icon } from '@expo/ui';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, fontSize, radius, spacing } from '../theme';
 
@@ -38,7 +38,7 @@ export default function AnswerOptions({ options, answerKey, selected, onChoose }
             <Text style={[styles.label, nativeMarks && styles.inlineLabel]}>{label}</Text>
             {nativeMarks ? <View style={styles.mark} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               {correct ? <SuccessMark animate={selected === key} /> : wrong &&
-                <Host matchContents pointerEvents="none"><Icon name="xmark" size={fontSize.body} color={colors.danger} /></Host>}
+                <AppIcon name="xmark" size={fontSize.body} color={colors.danger} />}
             </View> : status ? <Text style={[styles.status, wrong && styles.statusWrong]}>{status}</Text> : null}
           </Pressable>
         );

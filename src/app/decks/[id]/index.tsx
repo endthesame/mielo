@@ -1,13 +1,13 @@
 import { useTranslation } from '../../../i18n/use-translation';
 import { useAi } from '../../../ai/connection';
-import { Alert, Text, View } from 'react-native';
+import { Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useDeck } from '../../../navigation/use-deck';
 import VocabularyScreen from '../../../vocabulary/VocabularyScreen';
 import { deckRepository } from '../../../database/deck-repository';
 import { vocabularyRepository } from '../../../database/vocabulary-repository';
 import { supportsKoreanExamples } from '../../../korean-examples/suggestions';
-import Button from '../../../components/Button';
+import { DeckStatus } from '@/navigation/RouteStatus';
 
 export default function DeckRoute() {
   const t = useTranslation();
@@ -15,7 +15,7 @@ export default function DeckRoute() {
   const router = useRouter();
   const { deck, loading, error } = useDeck(id);
   const ai = useAi();
-  if (!deck) return <View style={{ padding: 24 }}><Text>{loading ? t("Loading deck…") : error ? t("Couldn’t load the deck.") : t("Deck not found.")}</Text>{!loading && <Button title={t("My decks")} variant="text" onPress={() => router.replace('/decks')} />}</View>;
+  if (!deck) return <DeckStatus loading={loading} error={error} />;
   const corpus = supportsKoreanExamples(deck);
   const deckId = deck.id;
   function findExamples() {

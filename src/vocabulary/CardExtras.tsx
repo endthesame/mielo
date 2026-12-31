@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { LibraryIcon } from '../decks/library-controls';
+import { AppIcon } from '@/components/AppIcon';
 import { useTranslation } from '../i18n/use-translation';
 import WordImage from '../media/WordImage';
 import { colors, fontSize, radius, spacing } from '../theme';
@@ -40,7 +40,7 @@ export default function CardExtras({ row, saved, language, target, disabled, che
       disabled={disabled} onPress={() => toggle(key)}
       style={({ pressed }) => [styles.control, pressed && styles.pressed]}>
       <Text style={[styles.label, { color }, (active || filled) && styles.emphasis]}>{title}</Text>
-      <LibraryIcon name={active ? 'chevron.up' : 'chevron.down'} size={11} color={color} />
+      <AppIcon name={active ? 'chevron.up' : 'chevron.down'} size={11} color={color} />
     </Pressable>;
   }
 

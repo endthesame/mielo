@@ -1,3 +1,4 @@
+import { isManagedImageName } from '../../media/image-name';
 import type { CardImage } from '../card-materials';
 import type { Example } from '../example';
 import type { TranslationPair } from '../../translation/engine';
@@ -51,8 +52,7 @@ export function decodeDraft(payload: string): CardDraft {
     }
     // Restored translations must not be undone by a new translator job after restart.
     if (row.translatedBy) row.translatedBy = 'restored';
-    if (manual && row.image != null && (typeof row.image.name !== 'string' ||
-      !/^[a-f0-9-]{36}\.(jpg|png|webp|heic)$/i.test(row.image.name) ||
+    if (manual && row.image != null && (!isManagedImageName(row.image.name) ||
       (row.image.mimeType !== undefined && typeof row.image.mimeType !== 'string'))) throw new Error('Invalid draft image');
     if (manual && row.examples !== undefined && (!Array.isArray(row.examples) ||
       row.examples.some((e: Example) => !e || typeof e.id !== 'string' || typeof e.text !== 'string' ||

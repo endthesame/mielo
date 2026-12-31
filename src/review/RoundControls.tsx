@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import Button from '../components/Button';
-import { LibraryMenu } from '../decks/library-controls';
+import { IconMenu } from '@/components/IconMenu';
 import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
 import { colors, fontSize, spacing } from '../theme';
 import { localDay, planRound, type DailyBudget, type QueueCounts, type ReviewStart } from './study-load';
@@ -79,7 +79,7 @@ export default function RoundControls({ queue, onStart, onRetry, onDone, reviews
           {reviewsOnly ? t('Reviews only · {count}', { count: counts.due }) : <QueueLabel {...queue} />}
         </Text>
       </View>
-      <LibraryMenu label={t('Study options')} icon="ellipsis" disabled={disabled} actions={actions} />
+      <IconMenu label={t('Study options')} icon="ellipsis" disabled={disabled} actions={actions} />
     </View>
     {counts.invalid > 0 && <Text style={styles.hint}>{t('Some cards have invalid review data and were skipped.')}</Text>}
     {!budget && <>

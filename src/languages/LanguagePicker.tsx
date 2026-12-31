@@ -2,7 +2,7 @@ import { Sheet } from '../components/Sheet';
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput } from 'react-native';
 import SelectField from '../components/SelectField';
-import { SelectionMark } from '../decks/library-controls';
+import { SelectionMark } from '@/components/SelectionMark';
 import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
 import { colors, fontSize, radius, spacing } from '../theme';
 import { languages } from './languages';

@@ -1,8 +1,9 @@
+import { removeUnreferencedImages } from '../media/media-store';
 import { referencedImageNames } from './card-materials';
 import { migrateLegacySpeech } from './legacy-speech';
 import { t } from '../i18n/messages';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
-import { Directory, File, Paths } from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
 
 const DATABASE_VERSION = 13;
 
@@ -197,19 +198,6 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
   });
 }
 
-// Remove only app-created files that are not referenced by any database record.
-// This completes cleanup if the app closed between updating the database and deleting a file.
-async function removeUnreferencedImages(db: SQLiteDatabase): Promise<void> {
-  const directory = new Directory(Paths.document, 'media', 'images');
-  if (!directory.exists) return;
-  const referenced = await referencedImageNames(db);
-  for (const entry of directory.list()) {
-    if (entry instanceof File && /^[a-f0-9-]{36}\.(jpg|png|webp|heic)$/i.test(entry.name) && !referenced.has(entry.name)) {
-      try { entry.delete(); } catch (error) { console.warn('Не удалось очистить изображение:', error); }
-    }
-  }
-}
-
 let databasePromise: Promise<SQLiteDatabase> | undefined;
 
 export function getDatabase(): Promise<SQLiteDatabase> {
@@ -226,7 +214,7 @@ export function getDatabase(): Promise<SQLiteDatabase> {
         } catch (error) {
           console.warn('Could not clean up legacy speech files. Will retry on next launch.', error);
         }
-        try { await removeUnreferencedImages(db); }
+        try { await removeUnreferencedImages(() => referencedImageNames(db)); }
         catch (error) { console.warn('Не удалось очистить неиспользуемые изображения:', error); }
         return db;
       } catch (error) {

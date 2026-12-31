@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput } from 'react-native';
 import { Sheet } from '../components/Sheet';
 import { deckRepository } from '../database/deck-repository';
-import { LibraryIcon } from '../decks/library-controls';
+import { AppIcon } from '@/components/AppIcon';
 import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
 import { languageName } from '../languages/languages';
 import { speechLanguage } from '../speech/speech-language';
@@ -45,7 +45,7 @@ export default function TinyLanguageSheet({ options, onSelect, onClose }: Props)
         style={({ pressed }) => [styles.row, pressed && styles.dimmed]}>
         <Text style={styles.name}>{item.name}</Text>
         <Text style={styles.caption}>{formatMegabytes(item.bytes)}</Text>
-        <LibraryIcon name="arrow.down.circle" />
+        <AppIcon name="arrow.down.circle" />
       </Pressable>} />
   </Sheet>;
 }

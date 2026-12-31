@@ -4,26 +4,26 @@ import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useConnection } from '../ai/connection';
 import { recipient } from '../ai/providers';
-import { LibraryIcon } from '../decks/library-controls';
+import { AppIcon } from '@/components/AppIcon';
 import { useTranslation } from '../i18n/use-translation';
 import { availableEngines } from '../speech';
 import { colors, fontSize, radius, spacing } from '../theme';
 import { settingsStyles } from './settings-styles';
 
 function Category({ icon, title, detail, onPress, disabled, last }: {
-  icon: ComponentProps<typeof LibraryIcon>['name'];
+  icon: ComponentProps<typeof AppIcon>['name'];
   title: string; detail?: string; onPress: () => void; disabled?: boolean; last?: boolean;
 }) {
   return <Pressable accessibilityRole="button" disabled={disabled} accessibilityState={{ disabled }}
     accessibilityLabel={detail ? title + '. ' + detail : title} onPress={onPress}
     style={({ pressed }) => [styles.row, pressed && styles.pressed, disabled && styles.disabled]}>
-    <View style={styles.icon}><LibraryIcon name={icon} size={19} /></View>
+    <View style={styles.icon}><AppIcon name={icon} size={19} /></View>
     <View style={[styles.content, !last && styles.divider]}>
       <View style={styles.copy}>
         <Text style={styles.title}>{title}</Text>
         {!!detail && <Text style={settingsStyles.caption}>{detail}</Text>}
       </View>
-      <LibraryIcon name="chevron.right" size={13} color={colors.muted} />
+      <AppIcon name="chevron.right" size={13} color={colors.muted} />
     </View>
   </Pressable>;
 }

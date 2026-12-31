@@ -1,5 +1,5 @@
 import { Redirect } from 'expo-router';
-import { releasePickerFile } from '../../vocabulary/import/photo/picker-file';
+import { releasePickerFile } from '../../media/picker-file';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text } from 'react-native';

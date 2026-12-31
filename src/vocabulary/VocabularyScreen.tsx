@@ -10,7 +10,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } 
 import { Alert, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Stack } from 'expo-router';
 import DeckCover from '../decks/deck-cover';
-import { LibraryIcon, LibraryMenu } from '../decks/library-controls';
+import { AppIcon } from '@/components/AppIcon';
+import { IconMenu } from '@/components/IconMenu';
 import ModeRow from '../study/mode-row';
 import type { Deck, DeckRepository } from '../decks/deck';
 import type { UpdateVocabularyItem, VocabularyItem, VocabularyRepository } from './vocabulary';
@@ -199,8 +200,8 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
         <View key={items.length ? 'search-add' : 'add'} style={[styles.toolbar, { width: items.length ? 88 : 44 }]}>
         {items.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel={t("Search words")}
           style={({ pressed }) => [styles.search, pressed && styles.pressed]}
-          onPress={() => { setWordsOpen(true); setSearchPending(true); scrollToWords(); }}><LibraryIcon name="magnifyingglass" size={19} /></Pressable>}
-        <LibraryMenu label={t("Add")} icon="plus" disabled={saving || cards.busy}
+          onPress={() => { setWordsOpen(true); setSearchPending(true); scrollToWords(); }}><AppIcon name="magnifyingglass" size={19} /></Pressable>}
+        <IconMenu label={t("Add")} icon="plus" disabled={saving || cards.busy}
         actions={[
           ...(cards.count ? [{ label: t('Continue draft ({count})', { count: cards.count }), run: resumeDraft }] : []),
           { label: t("Add word"), run: addWord },
@@ -236,7 +237,7 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
             }}
             style={({ pressed }) => [styles.wordsToggle, pressed && styles.pressed]}>
             <Text style={styles.wordsTitle}>{t("List of words")}</Text>
-            <LibraryIcon name={wordsOpen ? 'chevron.up' : 'chevron.down'} size={13} color={colors.muted} />
+            <AppIcon name={wordsOpen ? 'chevron.up' : 'chevron.down'} size={13} color={colors.muted} />
           </Pressable>
       </View>}
       {!loading && !loadError && items.length === 0 &&
@@ -267,12 +268,12 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
             <Pressable accessibilityRole="button" accessibilityLabel={`${t('Edit')} · ${item.text}`}
               disabled={saving} onPress={() => edit(item)}
               style={({ pressed }) => [styles.wordAction, (pressed || saving) && styles.dimmedAction]}>
-              <LibraryIcon name="square.and.pencil" size={18} />
+              <AppIcon name="square.and.pencil" size={18} />
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={`${t('Delete')} · ${item.text}`}
               disabled={saving} onPress={() => confirmRemove(item)}
               style={({ pressed }) => [styles.wordAction, (pressed || saving) && styles.dimmedAction]}>
-              <LibraryIcon name="trash" size={17} color={colors.danger} />
+              <AppIcon name="trash" size={17} color={colors.danger} />
             </Pressable>
           </View>
           {item.reading && <Text style={styles.hint}>{item.reading}</Text>}

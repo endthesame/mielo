@@ -12,7 +12,7 @@ import SelectField from '../components/SelectField';
 import { EditorSheet } from '../components/Sheet';
 import { examplesRepository, saveAiExamples } from '../database/examples-repository';
 import { vocabularyRepository } from '../database/vocabulary-repository';
-import { SelectionMark } from '../decks/library-controls';
+import { SelectionMark } from '@/components/SelectionMark';
 import type { Deck } from '../decks/deck';
 import { useTranslation } from '../i18n/use-translation';
 import type { TranslationPair } from '../translation/engine';

@@ -12,7 +12,7 @@ import Button from '../components/Button';
 import { deckRepository } from '../database/deck-repository';
 import { folderRepository } from '../database/folder-repository';
 import type { Deck } from '../decks/deck';
-import { LibraryIcon } from '../decks/library-controls';
+import { AppIcon } from '@/components/AppIcon';
 import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
 import { quizModes } from '../quiz/quiz-preferences';
 import { QuizLaunchControls } from '../quiz/quiz-launch-row';
@@ -141,7 +141,7 @@ export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft 
                 onPress={() => setSelectedIds((ids) => ids.filter((id) => id !== deck.id))}
                 style={({ pressed }) => [styles.chip, chipWidth, pressed && styles.pressed]}>
                 <Text style={styles.chipText}>{deck.name}</Text>
-                <LibraryIcon name="xmark" size={12} />
+                <AppIcon name="xmark" size={12} />
               </Pressable>;
             })}
           </View>}
@@ -162,7 +162,7 @@ export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft 
         {selection.words.length > 0 && <Pressable accessibilityRole="button" accessibilityState={{ expanded: showWords }}
           style={({ pressed }) => [styles.wordToggle, pressed && styles.pressed]} onPress={() => setShowWords((value) => !value)}>
           <Text style={styles.heading}>{t("Words in this session")}</Text>
-          <LibraryIcon name={showWords ? 'chevron.up' : 'chevron.down'} size={14} />
+          <AppIcon name={showWords ? 'chevron.up' : 'chevron.down'} size={14} />
         </Pressable>}
       </>}
       </View>} />

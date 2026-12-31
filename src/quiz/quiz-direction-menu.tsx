@@ -1,5 +1,6 @@
+import { AppIcon } from '@/components/AppIcon';
 import { useTranslation } from '../i18n/use-translation';
-import { Host, Icon, Picker } from '@expo/ui';
+import { Host, Picker } from '@expo/ui';
 import ActionMenu from '../components/ActionMenu';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, fontSize, radius, spacing } from '../theme';
@@ -22,9 +23,7 @@ export default function QuizDirectionMenu({ value, onChange, disabled, allowsMod
   const choices = quizModes.filter(({ key }) => !allowsMode || allowsMode(key));
   const chevron = (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Host matchContents pointerEvents="none">
-        <Icon name="chevron.down" size={12} color={colors.primaryDark} />
-      </Host>
+      <AppIcon name="chevron.down" size={12} color={colors.primaryDark} />
     </View>
   );
 

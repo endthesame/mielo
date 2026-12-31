@@ -7,8 +7,7 @@ import { useTranslation } from '../i18n/use-translation';
 import { asWave } from '../speech/audio-attempt';
 import type { DiffSegment, SpeechGrade } from '../speech/grader';
 import { pronunciationEngine } from '../pronunciation';
-import { Host, Icon } from '@expo/ui';
-import { LibraryIcon } from '../decks/library-controls';
+import { AppIcon } from '@/components/AppIcon';
 import { colors, fontSize, radius, spacing } from '../theme';
 
 export type RecordingControls = { stop: () => void };
@@ -66,7 +65,7 @@ export default function SpokenResult({ grade, audio, visible, expected, ref }: {
     </View>}
     <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
       style={({ pressed }) => [styles.disclosure, pressed && styles.pressed]}>
-      <LibraryIcon name={expanded ? 'chevron.down' : 'chevron.right'} size={12} color={colors.muted} />
+      <AppIcon name={expanded ? 'chevron.down' : 'chevron.right'} size={12} color={colors.muted} />
       <Text style={styles.label}>{t("Transcript")}</Text>
     </Pressable>
     {expanded && <View style={styles.heard}>
@@ -74,7 +73,7 @@ export default function SpokenResult({ grade, audio, visible, expected, ref }: {
       <Pressable style={({ pressed }) => [styles.play, playing && styles.playing, pressed && styles.pressed]}
         accessibilityRole="button" accessibilityLabel={playing ? t("Stop playback") : t("Hear my recording")}
         onPress={() => void play()}>
-        <Host matchContents pointerEvents="none"><Icon name={playing ? 'stop.fill' : 'play.fill'} size={18} color={colors.primaryDark} /></Host>
+        <AppIcon name={playing ? 'stop.fill' : 'play.fill'} size={18} color={colors.primaryDark} />
       </Pressable>
     </View>}
     {error && <Text style={styles.miss} accessibilityLiveRegion="polite">{t("Couldn’t play the recording.")}</Text>}

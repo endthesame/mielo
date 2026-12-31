@@ -113,3 +113,15 @@ test('editing sentence text resets offsets, editing translation preserves them',
   assert.ok(exampleError([{ ...updated, text: '' }], [example]));
   assert.ok(exampleError([example, { ...example, id: 'new', ai: true }], [example]));
 });
+
+test('image cleanup only owns generated names and keeps older image references readable', () => {
+  const { isImageName, isManagedImageName } = require('../src/media/image-name.ts');
+  assert.equal(isImageName('a123.jpg'), true);
+  assert.equal(isManagedImageName('a123.jpg'), false);
+  const id = '1c06cfda-d8d1-44db-ac93-dc4844ea2c8a';
+  for (const ext of ['jpg', 'png', 'webp', 'heic']) assert.equal(isManagedImageName(id + '.' + ext), true);
+  for (const name of [null, '../' + id + '.jpg', id + '.txt', id + '.jpg.bak']) {
+    assert.equal(isImageName(name), false);
+    assert.equal(isManagedImageName(name), false);
+  }
+});

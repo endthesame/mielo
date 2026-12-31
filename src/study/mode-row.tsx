@@ -1,19 +1,19 @@
 import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { LibraryIcon } from '../decks/library-controls';
+import { AppIcon } from '@/components/AppIcon';
 import { colors, fontSize, spacing } from '../theme';
 
 export const modeIconSize = 38;
 
 export default function ModeRow({ title, icon, onPress, disabled, divider = true }: {
-  title: string; icon: ComponentProps<typeof LibraryIcon>['name']; onPress: () => void; disabled?: boolean; divider?: boolean;
+  title: string; icon: ComponentProps<typeof AppIcon>['name']; onPress: () => void; disabled?: boolean; divider?: boolean;
 }) {
   return <View style={[styles.row, divider && styles.divider]}>
     <Pressable accessibilityRole="button" disabled={disabled} accessibilityState={{ disabled }}
       onPress={onPress} style={({ pressed }) => [styles.link, !divider && styles.withMenu, (pressed || disabled) && styles.dim]}>
-      <View style={[styles.tile, icon === 'text.alignleft' && styles.cloze, icon === 'square.grid.2x2' && styles.quiz]}><LibraryIcon name={icon} size={18} /></View>
+      <View style={[styles.tile, icon === 'text.alignleft' && styles.cloze, icon === 'square.grid.2x2' && styles.quiz]}><AppIcon name={icon} size={18} /></View>
       <Text style={styles.title}>{title}</Text>
-      <LibraryIcon name="chevron.right" size={13} color={colors.muted} />
+      <AppIcon name="chevron.right" size={13} color={colors.muted} />
     </Pressable>
   </View>;
 }

@@ -7,7 +7,8 @@ import { cleanTinyStaging, deleteTinyPack, prepareTinyPack } from '../speech/tin
 import { packs, type Pack } from '../speech/tinyasr/models';
 import { packInfo, sharedSize, verifiedPaths } from '../speech/tinyasr/storage';
 import { downloadSizeLabel, formatMegabytes } from '../utils/download-size';
-import { LibraryIcon, LibraryMenu } from '../decks/library-controls';
+import { AppIcon } from '@/components/AppIcon';
+import { IconMenu } from '@/components/IconMenu';
 import { colors, spacing } from '../theme';
 import TinyLanguageSheet from './TinyLanguageSheet';
 import { languageOptions } from './tiny-language-options';
@@ -109,7 +110,7 @@ export default function TinyDownloads({ disabled, onBusyChange }: SettingsProps 
           </View>
           {working && operation === 'download'
             ? <SettingsAction title={t('Cancel')} onPress={() => controller.current?.abort()} />
-            : <LibraryMenu icon="ellipsis" label={t('Actions for {name}', { name })} disabled={blocked}
+            : <IconMenu icon="ellipsis" label={t('Actions for {name}', { name })} disabled={blocked}
               actions={[
                 ...(info.ready ? [{ label: t('Verify'), run: () => void run(pack, 'verify') }]
                   : bytes ? [{ label: t('Download language pack'), run: () => confirmDownload(pack, bytes) }] : []),
@@ -124,7 +125,7 @@ export default function TinyDownloads({ disabled, onBusyChange }: SettingsProps 
       {options.length > 0 ? <Pressable accessibilityRole="button" disabled={blocked}
         accessibilityState={{ disabled: blocked }} onPress={() => setChoosing(true)}
         style={({ pressed }) => [local.row, rows.length > 0 && local.divider, (blocked || pressed) && local.dimmed]}>
-        <LibraryIcon name="plus" size={18} />
+        <AppIcon name="plus" size={18} />
         <Text style={[styles.label, local.add]}>{t('Add language')}</Text>
       </Pressable> : !rows.length && <Text style={[styles.caption, local.empty]}>{t('Model download is unavailable in this build.')}</Text>}
     </View>

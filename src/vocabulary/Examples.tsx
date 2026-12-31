@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { createGapMatcher, splitGap, type ClozeGap } from '../cloze/cloze-gap';
 import GapSentence from '../cloze/gap-sentence';
-import { LibraryIcon } from '../decks/library-controls';
+import { AppIcon } from '@/components/AppIcon';
 import Button from '../components/Button';
 import { randomUUID } from 'expo-crypto';
 import { ExampleSentence, ExampleSource } from '../korean-examples/example-sentence';
@@ -56,7 +56,7 @@ export default function Examples({ word, language, meaning, target, examples, di
             <Text style={styles.label}>{t('Example sentence')}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel={t('Delete example')} disabled={disabled}
               style={({ pressed }) => [styles.icon, pressed && { opacity: 0.6 }]} onPress={() => remove(example)}>
-              <LibraryIcon name="trash" color={colors.danger} size={16} />
+              <AppIcon name="trash" color={colors.danger} size={16} />
             </Pressable>
           </View>
           <TextInput accessibilityLabel={t('Example sentence')} style={styles.input} value={example.text}
@@ -78,7 +78,7 @@ export default function Examples({ word, language, meaning, target, examples, di
           style={({ pressed }) => [styles.summary, pressed && { opacity: 0.6 }]}>
           <View style={styles.line}>
             <View style={{ flex: 1 }}><ExampleSentence example={example} style={styles.sentence} /></View>
-            <LibraryIcon name="square.and.pencil" size={16} color={colors.muted} />
+            <AppIcon name="square.and.pencil" size={16} color={colors.muted} />
           </View>
           {!example.text.trim() && <Text style={styles.hint}>{t('Enter an example sentence.')}</Text>}
           {!!example.translation && <Text style={styles.hint}>{example.translation}</Text>}

@@ -1,5 +1,5 @@
+import { AppIcon } from './AppIcon';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Host, Icon } from '@expo/ui';
 import ActionMenu from './ActionMenu';
 import { colors, fontSize, radius, spacing } from '../theme';
 
@@ -17,9 +17,7 @@ export default function SelectField(props: Props) {
   const selected = 'selected' in props ? props.selected : props.options.find(item => item.value === props.value)?.label;
   const content = <>
     <Text style={styles.label}>{selected}</Text>
-    <Host matchContents pointerEvents="none" accessibilityElementsHidden>
-      <Icon name="chevron.up.chevron.down" size={14} color={colors.primaryDark} />
-    </Host>
+    <AppIcon name="chevron.up.chevron.down" size={14} color={colors.primaryDark} />
   </>;
   const style = [styles.field, inset && styles.inset, disabled && styles.dimmed];
   const accessibility = { accessible: true, accessibilityRole: 'button' as const, accessibilityLabel: label,

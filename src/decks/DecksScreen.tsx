@@ -20,7 +20,10 @@ import { useStudyDrafts } from '../study/study-drafts';
 import { colors, fontSize, radius, spacing } from '../theme';
 import type { Deck, DeckRepository } from './deck';
 import { loadDeckCounts, type DeckCounts } from './deck-counts';
-import { DeckTransferSheet, libraryAddButtonSize, LibraryIcon, LibraryMenu, SelectionMark } from './library-controls';
+import { DeckTransferSheet } from './DeckTransferSheet';
+import { prominentMenuSize, IconMenu } from '@/components/IconMenu';
+import { AppIcon } from '@/components/AppIcon';
+import { SelectionMark } from '@/components/SelectionMark';
 import DeckCover, { DeckStamp } from './deck-cover';
 import EmptyFolder from './empty-folder';
 import FolderTabs from './folder-tabs';
@@ -235,7 +238,7 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
             </Text>
           </View>
           <View style={styles.due}>
-            {typeof due === 'number' && <LibraryIcon name="clock" size={14} color={due ? colors.primaryDark : colors.muted} />}
+            {typeof due === 'number' && <AppIcon name="clock" size={14} color={due ? colors.primaryDark : colors.muted} />}
             <Text style={[styles.dueText, !due && styles.hint]}>{due?.toLocaleString(locale) ?? '—'}</Text>
           </View>
         </>}
@@ -244,7 +247,7 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
         </View>}
       </Pressable>
       {!selection && <View style={showCover ? styles.coverActions : styles.deckActions}>
-        <LibraryMenu label={t("Actions for {name}", { name: deck.name })} icon="ellipsis" disabled={saving} actions={[
+        <IconMenu label={t("Actions for {name}", { name: deck.name })} icon="ellipsis" disabled={saving} actions={[
           { label: t("Spaced repetition"), run: () => startReview(deck),
             disabled: !rounds.get(deck.id)?.size },
           { label: t("Edit deck"), run: () => showForm({ kind: 'deck', deck }) },
@@ -265,7 +268,7 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
     accessibilityState={{ selected: selection !== null }}
     onPress={() => setSelection(selection ? null : new Set())}
     style={({ pressed }) => [styles.select, selection && styles.selectionToggle, pressed && styles.pressed]}>
-    <LibraryIcon name={selection ? 'checkmark.square.fill' : 'checkmark.square'} size={21} />
+    <AppIcon name={selection ? 'checkmark.square.fill' : 'checkmark.square'} size={21} />
   </Pressable>;
   const rows: QueueCounts[] = [];
   const rounds = new Map<string, ReturnType<typeof planRound>>();
@@ -284,13 +287,13 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
   const folderPickerButton = !folderId && folders.length > 0 && (
     <Pressable accessibilityRole="button" accessibilityLabel={t("Folders")}
       onPress={() => setFolderPicker(true)} style={({ pressed }) => [styles.select, pressed && styles.pressed]}>
-      <LibraryIcon name="folder" size={20} />
+      <AppIcon name="folder" size={20} />
     </Pressable>
   );
 
   const listControls = <View style={styles.toolbar}>{selectControl}{folderPickerButton}</View>;
 
-  const addControl = !selection && !unavailableFolder && <LibraryMenu
+  const addControl = !selection && !unavailableFolder && <IconMenu
     label={t("Add")} icon="plus" prominent disabled={saving || loading}
     actions={[
       { label: t("New deck"), run: () => showForm({ kind: 'deck' }) },
@@ -300,13 +303,13 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
   const showFloatingAdd = !loading && !loadError && Boolean(addControl);
   const addButtonBottom = insets.bottom + spacing.md;
   const listBottomPadding = showFloatingAdd
-    ? addButtonBottom + libraryAddButtonSize + spacing.xs
+    ? addButtonBottom + prominentMenuSize + spacing.xs
     : spacing.sm + (selection ? 0 : insets.bottom);
 
   return <>
     {folderId && <Stack.Screen options={{
       title: folder?.name ?? t("Folder"),
-      headerRight: folder && !selection ? () => <LibraryMenu label={t("Folder actions")} icon="ellipsis" disabled={saving}
+      headerRight: folder && !selection ? () => <IconMenu label={t("Folder actions")} icon="ellipsis" disabled={saving}
         actions={[
           { label: t("Rename folder"), run: () => showForm({ kind: 'folder', folder }) },
           { label: t("Delete folder"), run: () => confirmDeleteFolder(folder), destructive: true },
@@ -356,7 +359,7 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
                 : <>
                   <Button title={t("Study folder")} variant="text" align="start" style={styles.folderStudy}
                     disabled={!folderIds.length || aggregate(folderIds, 'words') === 0} onPress={() => openStudy(folderIds, folder.id)} />
-                  {!folderId && <LibraryMenu label={t("Folder actions")} icon="ellipsis" disabled={saving}
+                  {!folderId && <IconMenu label={t("Folder actions")} icon="ellipsis" disabled={saving}
                     actions={folderActions(folder, folderIds)} />}
                 </>}
               {listControls}
@@ -391,9 +394,9 @@ export default function DecksScreen({ repository, folderId, rootAccessory }: Pro
         renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityState={{ selected: (folder?.id ?? null) === item.id }}
           onPress={() => { setFolderFilter(item.id); setFolderPicker(false); }}
           style={({ pressed }) => [styles.folderLink, pressed && styles.pressed]}>
-          <LibraryIcon name="folder" size={18} />
+          <AppIcon name="folder" size={18} />
           <Text style={styles.folderText}>{item.name}</Text>
-          {(folder?.id ?? null) === item.id && <LibraryIcon name="checkmark" size={16} />}
+          {(folder?.id ?? null) === item.id && <AppIcon name="checkmark" size={16} />}
         </Pressable>} />
     </Sheet>}
     {selection && <Animated.View entering={selectionEntrance}>

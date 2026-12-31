@@ -1,8 +1,8 @@
+import { AppIcon } from '@/components/AppIcon';
 import { useTranslation } from '../i18n/use-translation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import CardHeadline from './CardHeadline';
-import { Host, Icon } from '@expo/ui';
 import { useFocusEffect } from 'expo-router';
 import { pronunciationEngine } from '../pronunciation';
 import { colors, fontSize, radius, spacing } from '../theme';
@@ -66,9 +66,7 @@ export default function PronunciationButton({ text, language, onPlay, children }
     accessibilityHint={sentence ? undefined : t("Tap again to replay the word")}
     accessibilityState={{ busy: playing }}
     style={({ pressed }) => [styles.button, playing && styles.playing, pressed && styles.pressed]}>
-    <Host matchContents pointerEvents="none">
-      <Icon name={playing ? 'speaker.wave.3.fill' : 'speaker.wave.2'} size={sentence ? 17 : 20} color={colors.primaryDark} />
-    </Host>
+    <AppIcon name={playing ? 'speaker.wave.3.fill' : 'speaker.wave.2'} size={sentence ? 17 : 20} color={colors.primaryDark} />
   </Pressable>;
   return <View style={styles.container}>
     <View style={[styles.row, compact && styles.compact]}>

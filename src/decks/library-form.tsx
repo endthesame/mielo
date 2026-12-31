@@ -3,7 +3,7 @@ import { useLocales } from 'expo-localization';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { deckPaper, papers, type DeckColor } from './deck-palette';
-import { LibraryIcon } from './library-controls';
+import { AppIcon } from '@/components/AppIcon';
 import { EditorSheet } from '../components/Sheet';
 import Button from '../components/Button';
 import type { Folder } from '../folders/folder';
@@ -100,7 +100,7 @@ export default function LibraryForm({ form, folders, defaultFolder, deckHasWords
             onPress={() => setColor(item.id)} style={({ pressed }) => [styles.choice, width < 382 && styles.compactChoice, pressed && { opacity: 0.6 }]}>
             <View style={[styles.swatch, { backgroundColor: item.paper, borderColor: item.ink + '55' },
               color === item.id && { borderColor: item.ink, borderWidth: 2 }]}>
-              {color === item.id && <LibraryIcon name="checkmark" size={16} color={item.ink} />}
+              {color === item.id && <AppIcon name="checkmark" size={16} color={item.ink} />}
             </View>
           </Pressable>)}
         </View>

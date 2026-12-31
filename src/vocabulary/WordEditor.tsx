@@ -5,7 +5,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, Text
 import Button from '../components/Button';
 import { Sheet } from '../components/Sheet';
 import type { Deck } from '../decks/deck';
-import { LibraryIcon } from '../decks/library-controls';
+import { AppIcon } from '@/components/AppIcon';
 import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
 import { translationLanguageName } from '../languages/translation-preference';
 import { colors, fontSize, radius, spacing } from '../theme';
@@ -151,7 +151,7 @@ export default function WordEditor({ deck, loadMaterials, original, session, sav
       accessibilityState={{ disabled, busy: saving }} disabled={disabled} onPress={save}
       style={({ pressed }) => [styles.icon, (pressed || disabled) && styles.dimmed]}>
       <View style={styles.save}>
-        {saving ? <ActivityIndicator color={colors.surface} /> : <LibraryIcon name="checkmark" size={18} color={colors.surface} />}
+        {saving ? <ActivityIndicator color={colors.surface} /> : <AppIcon name="checkmark" size={18} color={colors.surface} />}
       </View>
     </Pressable>}>
     {ai.sheet}
@@ -175,7 +175,7 @@ export default function WordEditor({ deck, loadMaterials, original, session, sav
             <Text accessibilityRole="header" style={styles.number}>{t("Card {value}", { value: number })}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel={t("Remove card {value} from draft", { value: number })}
               disabled={saving} onPress={() => remove(row)} style={({ pressed }) => [styles.icon, pressed && styles.dimmed]}>
-              <LibraryIcon name="xmark" color={colors.muted} size={16} />
+              <AppIcon name="xmark" color={colors.muted} size={16} />
             </Pressable>
           </View>}
 
@@ -214,7 +214,7 @@ export default function WordEditor({ deck, loadMaterials, original, session, sav
       })}
       {!original && <Pressable accessibilityRole="button" onPress={append} disabled={saving}
         style={({ pressed }) => [styles.add, (pressed || saving) && styles.dimmed]}>
-        <LibraryIcon name="plus" size={17} />
+        <AppIcon name="plus" size={17} />
         <Text style={styles.addText}>{t("Add another card")}</Text>
       </Pressable>}
       {!original && ai.available && empty.length > 1 && <Button variant="text" disabled={saving || translator.busy || ai.busy}

@@ -1,3 +1,4 @@
+import { isImageName, isManagedImageName } from './image-name';
 import { t } from '../i18n/messages';
 import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
@@ -7,7 +8,7 @@ const images = new Directory(Paths.document, 'media', 'images');
 
 export function imageUri(fileName: string): string {
   // Use the identifier stored in the database, not an absolute device path.
-  if (!/^[a-f0-9-]+\.(jpg|png|webp|heic)$/i.test(fileName)) throw new Error(t("Invalid image name."));
+  if (!isImageName(fileName)) throw new Error(t("Invalid image name."));
   return new File(images, fileName).uri;
 }
 
@@ -31,4 +32,16 @@ export function stageImage(sourceUri: string, mimeType?: string): CardImage {
 
 export function imageExists(image: CardImage) {
   return new File(imageUri(image.name)).exists;
+}
+
+// A crash can interrupt file deletion after a database commit. Only sweep at startup,
+// before editors can stage new images that have not yet been saved to a draft.
+export async function removeUnreferencedImages(loadReferences: () => Promise<ReadonlySet<string>>) {
+  if (!images.exists) return;
+  const referenced = await loadReferences();
+  for (const entry of images.list()) {
+    if (entry instanceof File && isManagedImageName(entry.name) && !referenced.has(entry.name)) {
+      try { entry.delete(); } catch (error) { console.warn('Could not remove unused image:', error); }
+    }
+  }
 }

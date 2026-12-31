@@ -1,3 +1,4 @@
+import { AppIcon } from '@/components/AppIcon';
 import { useAi } from '../../../ai/connection';
 import type { TranslationPair } from '../../../translation/engine';
 import ExtractCards from './ExtractCards';
@@ -6,13 +7,12 @@ import PaperFan from '../../../components/PaperFan';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Host, Icon } from '@expo/ui';
 import * as ImagePicker from 'expo-image-picker';
 import Button from '../../../components/Button';
 import { useTranslation } from '../../../i18n/use-translation';
 import { colors, fontSize, radius, spacing } from '../../../theme';
 import { koreanOCR, type ImageRegion, type TextObservation } from './ocr';
-import { releasePickerFile } from './picker-file';
+import { releasePickerFile } from '@/media/picker-file';
 import type { checkPhotoFragment } from './draft';
 import PhotoPreview from './PhotoPreview';
 import PhotoSelectionSheet from './PhotoSelectionSheet';
@@ -170,7 +170,7 @@ export default function PhotoImport({ local, pair, onExtract, deckName, topActio
         <Text accessibilityRole="header" style={layout.title}>{t("Words from a photo")}</Text>
         <Text style={layout.hint}>{t(local ? "Photograph a Korean textbook page or choose an existing photo." : 'Choose a page or photograph it to create cards.')}</Text>
         <View style={styles.deck}>
-          <Host matchContents accessibilityElementsHidden><Icon name="rectangle.stack" size={17} color={colors.primaryDark} /></Host>
+          <AppIcon name="rectangle.stack" size={17} color={colors.primaryDark} />
           <Text style={styles.deckName}>{deckName}</Text>
         </View>
         <Button title={t("Take a photo")} disabled={picking} onPress={() => pick(true)} />

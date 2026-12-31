@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { SelectionMark } from '../../decks/library-controls';
+import { SelectionMark } from '@/components/SelectionMark';
 import { useTranslation } from '../../i18n/use-translation';
 import { colors, fontSize, spacing } from '../../theme';
 import type { ImportRow } from './import-row';

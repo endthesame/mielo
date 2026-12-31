@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useTranslation } from '../../../i18n/use-translation';
 import { colors, radius, spacing } from '../../../theme';
 

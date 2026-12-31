@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Rating, type CardInput, type Grade } from 'ts-fsrs';
-import { LibraryIcon } from '../decks/library-controls';
+import { AppIcon } from '@/components/AppIcon';
 import type { Message } from '../i18n/messages';
 import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
 import { colors, fontSize, radius, spacing } from '../theme';
@@ -42,7 +42,7 @@ export default function RatingChoices({ stateJson, saving, onRate }: {
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: helpOpen }}
         accessibilityLabel={t(helpOpen ? "Hide rating guide" : "How to choose a rating")}
         style={({ pressed }) => [styles.help, pressed && styles.pressed]} onPress={() => setHelpOpen((open) => !open)}>
-        <LibraryIcon name="questionmark.circle" size={18} />
+        <AppIcon name="questionmark.circle" size={18} />
       </Pressable>
     </View>
     <View style={styles.options}>

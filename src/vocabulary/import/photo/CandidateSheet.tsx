@@ -5,7 +5,7 @@ import { useMemo, useRef, useState } from 'react';
 import { FlatList, ScrollView, Keyboard, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Button from '../../../components/Button';
-import { LibraryIcon } from '../../../decks/library-controls';
+import { AppIcon } from '@/components/AppIcon';
 import { useTranslation } from '../../../i18n/use-translation';
 import { colors, fontSize, radius, spacing } from '../../../theme';
 import { importWordKey, pairKey, type WordPair, MAX_IMPORT_ROWS } from '../import-row';
@@ -35,7 +35,7 @@ export default function CandidateSheet({ pair, review, existingWords, draftWords
   const [showSource, setShowSource] = useState(!review.rows.length);
   const [fragment, setFragment] = useState('');
   const [manual, setManual] = useState('');
-  const [sourceMessage, setSourceMessage] = useState('');
+  const [sourceMessage, setSourceMessage] = useState<{ text: string; warning: boolean }>();
   const existing = useMemo(() => new Set(existingWords.map(pairKey)), [existingWords]);
   const draft = useMemo(() => new Set(draftWords.map(pairKey)), [draftWords]);
   const rows = checkCandidates(review.rows, existing, draft, pair.source);
@@ -45,7 +45,14 @@ export default function CandidateSheet({ pair, review, existingWords, draftWords
   const limit = rows.length >= MAX_IMPORT_ROWS;
 
   function update(id: number, patch: Partial<Pick<Candidate, 'text' | 'selected'>>) {
+    setSourceMessage(undefined);
     const next = review.rows.map(row => row.id === id ? { ...row, ...patch, translation: patch.text === undefined ? row.translation : undefined } : row);
+    onChange(applySelection(next, existing, draft, pair.source));
+  }
+
+  function toggleAll() {
+    setSourceMessage(undefined);
+    const next = review.rows.map(row => ({ ...row, selected: !count }));
     onChange(applySelection(next, existing, draft, pair.source));
   }
 
@@ -56,12 +63,12 @@ export default function CandidateSheet({ pair, review, existingWords, draftWords
       const match = rows.find(item => importWordKey(item.text) === importWordKey(row.text));
       const issue = checkCandidates([row], existing, draft, pair.source)[0].issue;
       if (issue || match?.checked) {
-        setSourceMessage(t(candidateIssues[issue ?? 'duplicate']));
+        setSourceMessage({ text: t(candidateIssues[issue ?? 'duplicate']), warning: true });
         return;
       }
       if (match) update(match.id, { selected: true });
       else onChange(applySelection([...review.rows, row], existing, draft, pair.source));
-      setSourceMessage(t("Added to selection: {word}", { word: row.text }));
+      setSourceMessage({ text: t("Added to selection: {word}", { word: row.text }), warning: false });
       return;
     }
     Keyboard.dismiss();
@@ -100,7 +107,7 @@ export default function CandidateSheet({ pair, review, existingWords, draftWords
         <View style={styles.toolbar}>
           <Pressable accessibilityRole="button" accessibilityLabel={t("Back")}
             style={({ pressed }) => [styles.back, pressed && styles.pressed]} onPress={onClose}>
-            <LibraryIcon name="chevron.left" size={18} />
+            <AppIcon name="chevron.left" size={18} />
           </Pressable>
           <Text accessibilityRole="header" style={styles.title}>{t("Review results")}</Text>
         </View>
@@ -111,7 +118,7 @@ export default function CandidateSheet({ pair, review, existingWords, draftWords
             <PhotoImportStep step={2} />
             <Text accessibilityRole="header" style={layout.title}>{t("What would you like to add?")}</Text>
             <Text style={layout.hint}>{t("Choose the words and phrases you want to keep.")}</Text>
-            {ai && !!review.source && <Button title={t('Extract from text')} variant="secondary" onPress={() => setExtract(true)} />}
+            {ai && !!review.source && <Button title={t('Extract from text')} variant="secondary" onPress={() => { setSourceMessage(undefined); setExtract(true); }} />}
             {(review.hasMore || more) && <Text style={styles.hint}>{t('More entries may remain. Select another area to continue.')}</Text>}
             <View style={styles.counters}>
               <Text style={styles.hint}>{t("Found: {count}", { count: rows.length })}</Text>
@@ -121,17 +128,20 @@ export default function CandidateSheet({ pair, review, existingWords, draftWords
             {!review.ambiguous && !rows.length && <Text style={styles.hint}>{t("No clear vocabulary entries found. Select a phrase in the source text.")}</Text>}
             <View style={styles.tools}>
               {!!review.source && <Button title={showSource ? t("Hide source text") : t("Show source text")} variant="text"
-                expanded={showSource} onPress={() => { setFragment(''); setSourceMessage(''); setShowSource(!showSource); }} />}
+                expanded={showSource} onPress={() => { setFragment(''); setSourceMessage(undefined); setShowSource(!showSource); }} />}
               {rows.length > 0 && <Button variant="text" title={count ? t("Clear selection") : t("Select all words")}
-                onPress={() => onChange(applySelection(review.rows.map(row => ({ ...row, selected: !count })), existing, draft, pair.source))} />}
+                onPress={toggleAll} />}
             </View>
             {showSource && <>
               <TextInput readOnly multiline value={review.source} style={styles.source}
                 accessibilityLabel={t("Source text")} onSelectionChange={({ nativeEvent: { selection } }) => {
                   setFragment(review.source.slice(selection.start, selection.end).trim());
-                  setSourceMessage('');
+                  setSourceMessage(undefined);
                 }} />
               <Button title={t("Add selected text")} disabled={!fragment || limit} onPress={() => add(fragment, fragment)} />
+              {sourceMessage && <Text accessibilityLiveRegion="polite" style={sourceMessage.warning ? styles.warning : styles.hint}>
+                {sourceMessage.text}
+              </Text>}
             </>}
           </View>}
           renderItem={({ item, index }) => <WordField item={item} index={index} first={index === 0} last={index === rows.length - 1}

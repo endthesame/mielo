@@ -1,6 +1,6 @@
 import type { ComponentPropsWithRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { LibraryIcon } from '../decks/library-controls';
+import { AppIcon } from '@/components/AppIcon';
 import { colors, fontSize, spacing } from '../theme';
 
 type Props = ComponentPropsWithRef<typeof TextInput> & {
@@ -18,7 +18,7 @@ export default function TranslationField({ action, feedback, style, value, ...in
         disabled={action.disabled || action.busy} onPress={action.run}
         style={({ pressed }) => [styles.action, (pressed || action.disabled) && styles.dimmed]}>
         {action.busy ? <ActivityIndicator size="small" color={colors.primaryDark} />
-          : <LibraryIcon name="translate" size={19} />}
+          : <AppIcon name="translate" size={19} />}
       </Pressable>}
     </View>
     {!!feedback && <Text accessibilityLiveRegion="polite" style={styles.feedback}>{feedback}</Text>}

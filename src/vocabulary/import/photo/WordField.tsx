@@ -1,3 +1,4 @@
+import { SelectionMark } from '@/components/SelectionMark';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTranslation } from '../../../i18n/use-translation';
@@ -28,9 +29,7 @@ export default function WordField({ item, index, first, last, onChange, children
       accessibilityLabel={item.text || t("Row {value}", { value: index + 1 })}
       onPress={() => onChange({ selected: !item.checked })}
       style={({ pressed }) => [styles.target, pressed && styles.pressed]}>
-      <View style={[styles.box, item.checked && styles.checked]}>
-        {item.checked && <Text allowFontScaling={false} style={styles.tick}>✓</Text>}
-      </View>
+      <SelectionMark checked={item.checked} />
     </Pressable>
     <View style={styles.field}>
       <TextInput multiline scrollEnabled={false} autoCorrect={false} value={item.text}
@@ -49,9 +48,6 @@ const styles = StyleSheet.create({
   first: { borderTopLeftRadius: radius.input, borderTopRightRadius: radius.input },
   last: { borderBottomWidth: 1, borderBottomLeftRadius: radius.input, borderBottomRightRadius: radius.input },
   target: { width: 44, height: 48, justifyContent: 'center', alignItems: 'center' },
-  box: { width: 20, height: 20, borderWidth: 1, borderColor: colors.muted, borderRadius: 5, alignItems: 'center', justifyContent: 'center' },
-  checked: { backgroundColor: colors.primary, borderColor: colors.primary },
-  tick: { color: colors.surface, fontSize: fontSize.body, fontWeight: '700' },
   pressed: { opacity: 0.6 },
   field: { flex: 1, paddingRight: spacing.xs, paddingBottom: spacing.xxs },
   input: { fontSize: fontSize.body, fontWeight: '600', color: colors.text, minHeight: 48, paddingVertical: spacing.sm },

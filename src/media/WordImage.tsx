@@ -5,6 +5,7 @@ import Button from '../components/Button';
 import { useTranslation } from '../i18n/use-translation';
 import { colors, radius, spacing } from '../theme';
 import type { CardImage } from '../vocabulary/card-materials';
+import { releasePickerFile } from './picker-file';
 import { imageUri, stageImage } from './media-store';
 
 type Props = {
@@ -25,7 +26,11 @@ export default function WordImage({ image, disabled, onChange }: Props) {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
       if (!result.canceled) {
         const asset = result.assets[0];
-        onChange(stageImage(asset.uri, asset.mimeType));
+        try {
+          onChange(stageImage(asset.uri, asset.mimeType));
+        } finally {
+          releasePickerFile(asset.uri);
+        }
       }
     } catch { setError(t("Couldn’t save the image.")); }
     finally { setBusy(false); }

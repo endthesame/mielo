@@ -1,9 +1,9 @@
+import { AppIcon } from '@/components/AppIcon';
 import { asDownloadError } from '../downloads/errors';
 import { useTranslation } from '../i18n/use-translation';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { requestRecordingPermissionsAsync, setAudioModeAsync, useAudioStream } from 'expo-audio';
-import { Host, Icon } from '@expo/ui';
 import { AudioAttempt } from '../speech/audio-attempt';
 import type { SpeechGrade } from '../speech/grader';
 import { SpokenAnswerAttempt } from '../speech/spoken-answer-attempt';
@@ -282,7 +282,7 @@ export default function VoiceAnswer({ children, language, phrase, hints, setting
     }} style={({ pressed }) => [styles.button, phase === 'listening' && styles.active, pressed && styles.pressed]}
       accessibilityRole="button" accessibilityLabel={phase === 'idle' ? t("Start voice input") : t("Stop voice input")}
       accessibilityState={{ busy: phase === 'preparing' || phase === 'finishing', disabled: installing || phase === 'finishing', selected: phase === 'listening' }}>
-      <Host matchContents pointerEvents="none"><Icon name={phase === 'idle' ? 'mic' : 'mic.fill'} size={22} color={colors.warmInk} /></Host>
+      <AppIcon name={phase === 'idle' ? 'mic' : 'mic.fill'} size={22} color={colors.warmInk} />
     </Pressable>
     {phase === 'listening' && <VoiceWave levels={levels} />}
     </View>

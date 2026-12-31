@@ -1,6 +1,6 @@
 import type { File } from 'expo-file-system';
-import { DownloadError } from '../downloads/errors';
-import { downloadFile } from '../downloads/file';
+import { DownloadError } from './errors';
+import { downloadFile } from './file';
 
 // null marks the transition from network transfer to local verification.
 export type DownloadProgress = (percent: number | null) => void;

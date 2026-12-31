@@ -7,7 +7,8 @@ import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { loadClozeContent } from '../cloze/cloze-content';
-import { prepareStudyCloze } from '../cloze/cloze-study';
+import { ClozeLaunchControls } from '../cloze/cloze-launch-row';
+import { createClozeRound } from '../cloze/cloze-study';
 import Button from '../components/Button';
 import { deckRepository } from '../database/deck-repository';
 import { folderRepository } from '../database/folder-repository';
@@ -38,6 +39,7 @@ export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft 
   const drafts = useStudyDrafts();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [selectedIds, setSelectedIds] = useState<readonly string[]>(draft.scope.deckIds);
+  const [clozeMode, setClozeMode] = useState(draft.clozeMode);
   const [quizMode, setQuizMode] = useState(draft.quizMode);
   const [updating, setUpdating] = useState(true);
   const [error, setError] = useState(false);
@@ -85,11 +87,14 @@ export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft 
     const ids = decks.map((deck) => deck.id);
     const words = preview?.content.words.filter((word) => selected.has(word.deckId)) ?? [];
     const cards = preview?.cards.filter((card) => selected.has(card.deckId)) ?? [];
-    const clozeCount = preview ? prepareStudyCloze(decks, { words, examples: preview.content.examples }, Infinity).length : 0;
     const pool = prepareQuiz(cards);
     const availableModes = new Set(quizModes.filter(({ key }) => canStartQuiz(pool, key)).map(({ key }) => key));
-    return { decks, ids, words, deckNames: new Map(decks.map(({ id, name }) => [id, name])), practiceCount: cards.length, clozeCount, availableModes };
+    return { decks, ids, words, deckNames: new Map(decks.map(({ id, name }) => [id, name])), practiceCount: cards.length, availableModes };
   }, [preview, selectedIds]);
+
+  const clozeCount = useMemo(() => preview ? createClozeRound(selection.decks,
+    { words: selection.words, examples: preview.content.examples }, clozeMode, Infinity).questions.length : 0,
+    [preview, selection, clozeMode]);
 
   const queue = useQueue(selection.ids, !updating && !error);
 
@@ -156,8 +161,9 @@ export default function StudyHub({ id, draft }: { id: string; draft: StudyDraft 
             allowsMode={(mode) => selection.availableModes.has(mode)} onChange={(mode: QuizMode) => { setQuizMode(mode); draft.quizMode = mode; }}
             onStart={() => launch('quiz')} />
           {!selection.availableModes.has('mixed') && <Text style={styles.hint}>{t("You need at least two cards with different answers.")}</Text>}
-          <ModeRow title={t("Fill in the blank")} icon="text.alignleft" disabled={updating || error || !selection.clozeCount} onPress={() => launch('cloze')} />
-          <Text style={styles.hint}>{selection.clozeCount ? t("Available exercises: {count}", { count: selection.clozeCount }) : t("No examples ready for this mode.")}</Text>
+          <ClozeLaunchControls mode={clozeMode} onChange={mode => { setClozeMode(mode); draft.clozeMode = mode; }}
+            disabled={updating || error || !clozeCount} onStart={() => launch('cloze')} />
+          <Text style={styles.hint}>{clozeCount ? t("Available exercises: {count}", { count: clozeCount }) : t("No examples ready for this mode.")}</Text>
         </View>
         {selection.words.length > 0 && <Pressable accessibilityRole="button" accessibilityState={{ expanded: showWords }}
           style={({ pressed }) => [styles.wordToggle, pressed && styles.pressed]} onPress={() => setShowWords((value) => !value)}>

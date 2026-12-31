@@ -39,7 +39,7 @@ function GroupSession({ draft, mode }: { draft: StudyDraft; mode: StudyMode }) {
   return <>
     <Stack.Screen options={{ title }} />
     {decks?.length ? <StudySessionScreen grouped decks={decks} mode={mode} title={t("Study together")}
-      quizMode={initialMode} onQuizModeChange={(value) => { draft.quizMode = value; }} onBack={() => router.back()} /> :
+      clozeMode={draft.clozeMode} quizMode={initialMode} onQuizModeChange={(value) => { draft.quizMode = value; }} onBack={() => router.back()} /> :
       <StudyUnavailable loading={!decks && !error} error={error} onRetry={() => { setError(false); setAttempt((value) => value + 1); }} />}
   </>;
 }

@@ -1,4 +1,4 @@
-import { downloadVerifiedFile, type DownloadProgress } from './download';
+import { downloadVerifiedFile, type DownloadProgress } from '../downloads/verified-file';
 import { DownloadError } from '../downloads/errors';
 import { Directory, File, Paths } from 'expo-file-system';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';

@@ -95,3 +95,108 @@ test('combined cloze shares choices only among decks studying the same language'
   for (const { options } of questions) assert.deepEqual(options.map(({ key }) => key).sort(), ['cat', 'dog']);
   assert.deepEqual(prepareStudyCloze([], { words, examples }), []);
 });
+
+const { createClozeRound } = require('../src/cloze/cloze-study.ts');
+const { checkClozeInput, summarizeCloze } = require('../src/cloze/cloze-answer.ts');
+const { countClozeWords } = require('../src/cloze/cloze-round.ts');
+const { createFormSession } = require('../src/languages/word-forms.ts');
+const { sameKoreanLexemes } = require('../src/languages/korean/tokens.ts');
+
+test('one marked example is playable without options and does not change the default format', () => {
+  const decks = [{ id: 'd', name: 'Lesson', targetLanguage: 'ko' }];
+  const words = [{ ...word('go', '가다'), deckId: 'd' }];
+  const text = '어제 학교에 갔어요.';
+  const gap = { start: text.indexOf('갔'), end: text.indexOf('.') };
+  const examples = [example('1', 'go', text, gap)];
+  const round = createClozeRound(decks, { words, examples }, 'choice');
+  assert.equal(round.mode, 'type');
+  assert.equal(round.fallback, true);
+  assert.deepEqual(round.questions[0].options, []);
+  assert.equal(round.questions[0].answer, '갔어요');
+  assert.equal(countClozeWords(words, [...examples, ...examples], 'ko'), 1);
+  assert.equal(createClozeRound(decks, { words, examples }, 'type').fallback, false);
+  words.push({ ...word('eat', '먹다'), deckId: 'd' });
+  assert.equal(createClozeRound(decks, { words, examples }, 'choice').mode, 'choice');
+  assert.equal(createClozeRound(decks, { words, examples }, 'type').questions[0].options.length, 2);
+});
+
+test('typed prompts keep their own language, reject leaked answers and respect corpus exclusions', () => {
+  const decks = ['ko', 'en'].map(code => ({ id: code, targetLanguage: code, name: code }));
+  const words = decks.map(({ id }) => ({ ...word(id, id === 'ko' ? '사과' : 'eat'), deckId: id }));
+  const examples = [example('k', 'ko', '사과 주세요.'), example('e', 'en', 'We eat now.')];
+  const round = createClozeRound(decks, { words, examples }, 'type');
+  assert.deepEqual(round.questions.map(q => q.language).sort(), ['en', 'ko']);
+  assert.ok(round.questions.every(q => q.options.length === 0));
+  const invalid = [example('x', 'en', 'Eat and eat.', { start: 0, end: 3 }), { ...examples[1], corpus: {} }];
+  assert.deepEqual(prepareCloze(words, invalid, 'en', { mode: 'type' }), []);
+  assert.equal(countClozeWords(words, invalid, 'en'), 0);
+});
+
+function target(language, answer) {
+  return { language, answer, answerKey: createGapMatcher(language).key(answer) };
+}
+
+test('exact answers use language normalization before loading optional analyzers', async () => {
+  const unexpected = () => assert.fail('analyzer should not run');
+  for (const [language, answer, typed] of [['ko', '갔어요', '갔어요'.normalize('NFD')], ['es', 'Tomé café', ' tomé   CAFÉ '], ['tr', 'I', 'ı']]) {
+    assert.equal((await checkClozeInput(target(language, answer), typed, unexpected)).result, 'correct');
+  }
+});
+
+test('form analyzers load once per language, are optional, and cannot award full credit', async () => {
+  let opened = 0, closed = 0;
+  const session = createFormSession({ ko: async () => {
+    opened++;
+    return { async sameLexemes(a, b) { return a === '갔어요' && b === '가다'; }, async dispose() { closed++; } };
+  } });
+  const grade = async (lang, value) => (await checkClozeInput(target(lang, '갔어요'), value, session.sameLexemes)).result;
+  assert.equal(await grade('en', '가다'), 'different');
+  assert.equal(opened, 0);
+  assert.equal(await grade('ko-KR', '가다'), 'form');
+  assert.equal(await grade('ko', '먹다'), 'different');
+  assert.equal(opened, 1);
+  session.dispose();
+  assert.equal(await grade('ko', '가다'), 'different');
+  assert.equal(closed, 1);
+  for (const load of [async () => null, async () => { throw Error('unavailable'); },
+    async () => ({ async sameLexemes() { throw Error('native error'); } })]) {
+    const fallback = createFormSession({ ko: load });
+    assert.equal((await checkClozeInput(target('ko', '갔어요'), '가다', fallback.sameLexemes)).result, 'different');
+    fallback.dispose();
+  }
+});
+
+test('Korean feedback compares full ordered lexical sequences, including derived verbs', () => {
+  const token = (lemma, tag, start = 0, end = 1) => ({ form: lemma, lemma, tag, start, end });
+  const go = token('가다', 'VV');
+  const past = token('었', 'EP');
+  const end = token('어요', 'EF');
+  const school = token('학교', 'NNG', 0, 2);
+  assert.ok(sameKoreanLexemes([go, past, end], [go, token('다', 'EF')]));
+  assert.ok(sameKoreanLexemes([token('공부','NNG',0,2), token('하','XSV',2,3), past, end], [token('공부하다','VV')]));
+  assert.ok(sameKoreanLexemes([school, go, past, end], [school, go]));
+  for (const wrong of [[go, school], [school], [school, go, go], [school, token('안','MAG'), go],
+    [school, token('가다','NNG')], [school, go, token('ABC','SL')]]) {
+    assert.equal(sameKoreanLexemes([school, go, past, end], wrong), false);
+  }
+  assert.equal(sameKoreanLexemes([end], [past]), false);
+});
+
+test('typed, hinted and revealed answers are accounted separately', () => {
+  assert.deepEqual(summarizeCloze([
+    { via: 'typed', result: 'correct' }, { via: 'hint', result: 'correct' },
+    { via: 'typed', result: 'form' }, { via: 'typed', result: 'different' },
+    { via: 'hint', result: 'incorrect' }, { via: 'reveal', result: 'revealed' },
+  ]), { correct: 2, independent: 1, hinted: 1, revealed: 1 });
+});
+
+test('a stalled model cannot block the round or start more checks', async () => {
+  let checks = 0;
+  const session = createFormSession({ ko: async () => ({
+    sameLexemes() { checks++; return new Promise(() => {}); },
+  }) }, 5);
+  assert.equal(await session.sameLexemes('ko', '갔어요', '가다'), false);
+  assert.equal(await session.sameLexemes('ko', '갔어요', '갔습니다'), false);
+  assert.equal(checks, 1);
+  session.dispose();
+});

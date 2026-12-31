@@ -1,13 +1,14 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
-  Easing, FadeIn, FadeOut, ReduceMotion, useAnimatedStyle, useReducedMotion,
+  Easing, ReduceMotion, useAnimatedStyle, useReducedMotion,
   useSharedValue, withSpring, withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { useTranslation } from '../i18n/use-translation';
 import { colors, fontSize, spacing } from '../theme';
+import TranslatableSentence from '../practice/translatable-sentence';
 import { cardLayout } from '../practice/card-motion';
 import { exampleParts } from './example-selection';
 import PronunciationButton from './PronunciationButton';
@@ -15,8 +16,6 @@ import type { ReviewExamples } from './use-review-examples';
 
 const ease = Easing.bezier(0.23, 1, 0.32, 1);
 const timing = { duration: 180, easing: ease, reduceMotion: ReduceMotion.System };
-const show = FadeIn.duration(150).reduceMotion(ReduceMotion.System);
-const hide = FadeOut.duration(100).reduceMotion(ReduceMotion.System);
 
 type Props = { examples: ReviewExamples; word: string; language: string; onPlay?: () => void };
 
@@ -26,14 +25,12 @@ export default function ExampleCarousel({ examples, word, language, onPlay }: Pr
   const count = items.length;
   const current = items[index];
   const parts = useMemo(() => exampleParts(current, word, language), [current, word, language]);
-  const [translated, setTranslated] = useState(false);
   const reduced = useReducedMotion();
   const drag = useSharedValue(0);
   const direction = useRef(0);
 
   function move(step: number) {
     direction.current = step;
-    setTranslated(false);
     select((index + step + count) % count);
   }
 
@@ -81,18 +78,12 @@ export default function ExampleCarousel({ examples, word, language, onPlay }: Pr
   return <Animated.View layout={cardLayout} style={styles.container}>
     <GestureDetector gesture={pan}>
       <Animated.View style={[styles.page, slide]} collapsable={false}>
-        <PronunciationButton key={current.id} text={current.text} language={language} onPlay={onPlay}>
-          {current.translation ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: translated }}
-            accessibilityLabel={current.text} accessibilityHint={t(translated ? 'Hide translation' : 'Show translation')}
-            onPress={() => setTranslated(value => !value)}
-            style={({ pressed }) => [styles.target, pressed && styles.pressed]}>
-            {text}
-            <View style={[styles.chevron, translated && styles.open]} />
-          </Pressable> : text}
-        </PronunciationButton>
-        {translated && current.translation && <Animated.Text lineBreakStrategyIOS="hangul-word" entering={show} exiting={hide} style={styles.translation}>
-          {current.translation}
-        </Animated.Text>}
+        <TranslatableSentence key={current.id} inline label={current.text} translation={current.translation}
+          wrapSentence={sentence => <PronunciationButton text={current.text} language={language} onPlay={onPlay}>
+            {sentence}
+          </PronunciationButton>}>
+          {text}
+        </TranslatableSentence>
       </Animated.View>
     </GestureDetector>
     {count > 1 && <Animated.View layout={cardLayout} style={styles.controls}>
@@ -112,13 +103,8 @@ export default function ExampleCarousel({ examples, word, language, onPlay }: Pr
 const styles = StyleSheet.create({
   container: { marginTop: spacing.xs, paddingHorizontal: spacing.sm, marginHorizontal: -spacing.sm, alignSelf: 'stretch', overflow: 'hidden' },
   page: { minHeight: 44, justifyContent: 'center' },
-  target: { minHeight: 44, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingLeft: 12, gap: 5 },
-  chevron: { width: 7, height: 7, borderColor: colors.muted, borderRightWidth: 1.5, borderBottomWidth: 1.5,
-    marginBottom: 4, transform: [{ rotate: '45deg' }] },
-  open: { marginBottom: -4, transform: [{ rotate: '225deg' }] },
   sentence: { flexShrink: 1, color: colors.text, fontSize: fontSize.body, lineHeight: 24, textAlign: 'center' },
   highlight: { fontWeight: '700', color: colors.primaryDark },
-  translation: { color: colors.muted, fontSize: fontSize.caption, lineHeight: 20, textAlign: 'center' },
   controls: { alignItems: 'center' },
   indicator: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 44, minHeight: 44, gap: 5 },
   dot: { height: 6, width: 6, borderRadius: 3, backgroundColor: colors.muted, opacity: 0.42 },

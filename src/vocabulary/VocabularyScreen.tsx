@@ -23,6 +23,7 @@ import Button from '../components/Button';
 import EmptyCollection from '../components/EmptyCollection';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import type { ReviewMode } from '../review/review';
+import ClozeLaunchRow from '../cloze/cloze-launch-row';
 import QuizLaunchRow from '../quiz/quiz-launch-row';
 
 type Props = { deck: Deck; repository: VocabularyRepository; getCounts: DeckRepository['getCounts']; onReview: (mode: ReviewMode, start?: ReviewStart) => void; onQuiz: () => void; onCloze: () => void; onFindExamples?: () => void };
@@ -223,8 +224,8 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
         <Text accessibilityRole="header" style={styles.label}>{t("Other modes")}</Text>
         <ModeRow title={t("Review all cards")} icon="rectangle.stack" onPress={() => onReview('practice')} disabled={saving} />
         <QuizLaunchRow deckId={deck.id} onStart={onQuiz} disabled={saving || items.length < 2} />
-        <ModeRow title={t("Fill in the blank")} icon="text.alignleft" onPress={onCloze} disabled={saving || items.length < 2} />
-        {items.length < 2 && <Text style={styles.hint}>{t("Multiple choice and fill-in-the-blank practice require at least two words.")}</Text>}
+        {items.length < 2 && <Text style={styles.hint}>{t("You need at least two cards with different answers.")}</Text>}
+        <ClozeLaunchRow deckId={deck.id} onStart={onCloze} disabled={saving} />
       </View>}
       {items.length > 0 && <View onLayout={(event) => { wordsOffset.current = event.nativeEvent.layout.y; }}>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: wordsOpen }}

@@ -1,6 +1,7 @@
+const { searchTokens } = require('../src/languages/korean/tokens.ts');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { matchExact, matchLemmas, searchTokens } = require('../src/korean-examples/match.ts');
+const { matchExact, matchLemmas } = require('../src/korean-examples/match.ts');
 const { prepareCloze } = require('../src/cloze/cloze-round.ts');
 
 test('Korean corpus matches irregular lemmas and preserves UTF-16 ranges for the entire inflected form', () => {

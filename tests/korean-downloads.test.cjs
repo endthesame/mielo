@@ -4,7 +4,7 @@ const { test } = require('node:test');
 // Replace only the native file transfer. Keep the actual progress and integrity checks.
 const transfer = require.resolve('../src/downloads/file.ts');
 require.cache[transfer] = { exports: { downloadFile: (_, file, options) => file.receive(options) } };
-const { downloadVerifiedFile } = require('../src/korean-examples/download.ts');
+const { downloadVerifiedFile } = require('../src/downloads/verified-file.ts');
 delete require.cache[transfer];
 
 const source = { url: 'https://example.com/archive', size: 1000, sha256: 'expected' };

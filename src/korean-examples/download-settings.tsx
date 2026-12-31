@@ -8,7 +8,7 @@ import { settingsStyles as styles } from '../settings/settings-styles';
 import { colors, spacing } from '../theme';
 import { downloadSizeLabel, installedSizeLabel } from '../utils/download-size';
 import { deleteCorpus, remoteCorpus, getCorpusInfo, installCorpus } from './corpus';
-import { deleteKiwiModel, getKiwiModelInfo, kiwiDownloadSize, prepareKiwiModel } from './kiwi-model';
+import { deleteKiwiModel, getKiwiModelInfo, kiwiDownloadSize, prepareKiwiModel } from '../languages/korean/kiwi-model';
 
 type Props = SettingsProps & { disabled: boolean };
 type Resource = 'corpus' | 'kiwi';

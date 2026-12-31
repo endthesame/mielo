@@ -7,7 +7,7 @@ function createDrafts() {
   return {
     create(scope: StudyScope) {
       const id = randomUUID();
-      drafts.set(id, { scope, quizMode: 'mixed' });
+      drafts.set(id, { scope, quizMode: 'mixed', clozeMode: 'choice' });
       return id;
     },
     get: (id: string) => drafts.get(id),

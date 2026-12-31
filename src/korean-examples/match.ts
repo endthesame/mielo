@@ -1,35 +1,12 @@
+import type { SearchToken } from '../languages/korean/tokens';
 import { createGapMatcher, type ClozeGap } from '../cloze/cloze-gap';
 
-type Morpheme = { lemma: string; tag: string; start: number; end: number; form: string };
 export type CorpusToken = [lemma: string, pos: string, start: number, end: number];
-export type SearchToken = { lemma: string; pos: string; start: number; end: number; particlesAfter: string[] };
 export type Match = { highlight: ClozeGap; gap: ClozeGap | null; grammar: string | null };
-const lexical = new Set(['NNG', 'NNP', 'NNB', 'NP', 'NR', 'VV', 'VA', 'VX', 'VCP', 'VCN', 'MM', 'MAG', 'MAJ', 'IC']);
-const predicate = /^(VV|VA|VX|VCP|VCN)$/u;
 const matcher = createGapMatcher('ko');
 
 export const normalizeExample = (text: string) => text.normalize('NFC').trim().replace(/\s+/gu, ' ');
 export const surfaceTerms = (text: string) => normalizeExample(text).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
-
-export function searchTokens(tokens: Morpheme[]) {
-  const result: SearchToken[] = [];
-  for (const token of tokens) {
-    const pos = token.tag.split('-')[0];
-    const previous = result.at(-1);
-    // The core API returns derivational suffixes separately. Mirror JOIN_AFFIX for contiguous stems.
-    if (previous && !previous.particlesAfter.length && previous.end === token.start && /^X(SV|SA|SN)$/u.test(pos)) {
-      const stem = predicate.test(previous.pos) ? previous.lemma.slice(0, -1) : previous.lemma;
-      previous.pos = pos === 'XSV' ? 'VV' : pos === 'XSA' ? 'VA' : 'NNG';
-      previous.lemma = (stem + token.form + (pos === 'XSN' ? '' : '다')).normalize('NFC');
-      previous.end = token.end;
-    } else if (lexical.has(pos)) {
-      result.push({ lemma: token.lemma.normalize('NFC'), pos, start: token.start, end: token.end, particlesAfter: [] });
-    } else if (previous && pos.startsWith('J')) {
-      previous.particlesAfter.push(token.form);
-    }
-  }
-  return result;
-}
 
 function gapAndGrammar(text: string, word: string, highlight: ClozeGap, tokens: CorpusToken[], locations: number): Match {
   const words = [...text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)];

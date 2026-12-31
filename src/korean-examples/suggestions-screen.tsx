@@ -8,7 +8,7 @@ import { colors, fontSize, radius, spacing } from '../theme';
 import { downloadSizeLabel, formatMegabytes } from '../utils/download-size';
 import { getCorpusInfo, installCorpus, remoteCorpus } from './corpus';
 import { ExampleSentence, ExampleSource } from './example-sentence';
-import { hasKiwiModel, kiwiDownloadSize, prepareKiwiModel } from './kiwi-model';
+import { hasKiwiModel, kiwiDownloadSize, prepareKiwiModel } from '../languages/korean/kiwi-model';
 import { countReadyExamples, saveKoreanExamples, searchKoreanExamples, type SearchResult } from './suggestions';
 
 type Props = { onRemaining?: () => void; deck: Deck; onBusyChange: (busy: boolean) => void; onClose: () => void; onOpenSettings: () => void };

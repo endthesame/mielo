@@ -1,4 +1,4 @@
-import { DownloadError } from '../downloads/errors';
+import { DownloadError } from '../../downloads/errors';
 import { Directory, File, type FileHandle } from 'expo-file-system';
 import { Gunzip } from 'fflate';
 

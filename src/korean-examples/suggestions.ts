@@ -1,8 +1,9 @@
+import { searchTokens } from '../languages/korean/tokens';
 import { libraryChanged } from '../database/library-changes';
 import { randomUUID } from 'expo-crypto';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { createGapMatcher } from '../cloze/cloze-gap';
-import { prepareCloze } from '../cloze/cloze-round';
+import { countClozeWords } from '../cloze/cloze-round';
 import { getDatabase } from '../database/database';
 import { examplesRepository } from '../database/examples-repository';
 import { vocabularyRepository } from '../database/vocabulary-repository';
@@ -11,8 +12,8 @@ import { canonicalLanguageTag } from '../languages/translation-preference';
 import type { DeckExample } from '../vocabulary/example';
 import type { VocabularyItem } from '../vocabulary/vocabulary';
 import { withCorpus } from './corpus';
-import { tokenizeKorean, unloadKiwi } from './kiwi-model';
-import { matchExact, matchLemmas, normalizeExample, searchTokens, surfaceTerms, type CorpusToken } from './match';
+import { tokenizeKorean, unloadKiwi } from '../languages/korean/kiwi-model';
+import { matchExact, matchLemmas, normalizeExample, surfaceTerms, type CorpusToken } from './match';
 
 type Word = Pick<VocabularyItem, 'id' | 'text'>;
 export type Suggestion = DeckExample & {
@@ -107,11 +108,8 @@ export async function searchKoreanExamples(deck: Deck, previous?: SearchResult, 
 }
 
 export async function countReadyExamples(deck: Deck, suggestions: Suggestion[]) {
-  const [words, examples] = await Promise.all([vocabularyRepository.listByDeck(deck.id), examplesRepository.listByDeck(deck.id)]);
-  const ids = new Set(suggestions.map(({ id }) => id));
-  return prepareCloze(words, [...examples, ...suggestions], deck.targetLanguage, {
-    limit: Infinity, onlyExampleIds: ids,
-  }).length;
+  const words = await vocabularyRepository.listByDeck(deck.id);
+  return countClozeWords(words, suggestions, deck.targetLanguage);
 }
 
 export async function saveKoreanExamples(deck: Deck, suggestions: Suggestion[]) {

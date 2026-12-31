@@ -14,9 +14,9 @@ const tint = {
 
 const reveal = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
 
-export default function QuestionCard({ children, result, advancing }: {
+export default function QuestionCard({ children, result, label, advancing }: {
   advancing: boolean;
-  children: ReactNode; result?: 'correct' | 'incorrect';
+  children: ReactNode; label?: string; result?: 'correct' | 'incorrect';
 }) {
   const t = useTranslation();
   const reduced = useReducedMotion();
@@ -25,7 +25,7 @@ export default function QuestionCard({ children, result, advancing }: {
     {result && <Animated.View entering={reveal} style={styles.status}>
       {result === 'correct' && <SuccessMark />}
       <Text style={result === 'correct' ? styles.correctLabel : styles.incorrectLabel} accessibilityLiveRegion="polite">
-        {t(result === 'correct' ? "Correct" : "Incorrect")}
+        {label ?? t(result === 'correct' ? "Correct" : "Incorrect")}
       </Text>
     </Animated.View>}
     {children}

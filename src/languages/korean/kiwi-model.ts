@@ -1,5 +1,5 @@
-import { downloadVerifiedFile, type DownloadProgress } from './download';
-import { DownloadError } from '../downloads/errors';
+import { downloadVerifiedFile, type DownloadProgress } from '../../downloads/verified-file';
+import { DownloadError } from '../../downloads/errors';
 import { Directory, File, Paths } from 'expo-file-system';
 import { Kiwi } from 'kiwi-nlp-expo';
 import { extractModel, modelManifests, type ModelVersion } from './model-archive';
@@ -73,8 +73,9 @@ export async function tokenizeKorean(text: string) {
 }
 
 export async function unloadKiwi() {
-  await engine?.unload();
+  const current = engine;
   engine = undefined;
+  await current?.unload();
 }
 
 async function removeInstalledModels() {

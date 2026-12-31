@@ -5,7 +5,7 @@ import { Customize, LevelPicker, Send, ui, useOperation } from '../ai/controls';
 import { exampleTask, identifiedExample, type ExampleInput } from '../ai/examples';
 import { byId } from '../ai/tasks';
 import type { VocabularyItem } from './vocabulary';
-import { prepareCloze } from '../cloze/cloze-round';
+import { countClozeWords } from '../cloze/cloze-round';
 import { createGapMatcher, splitGap } from '../cloze/cloze-gap';
 import Button from '../components/Button';
 import SelectField from '../components/SelectField';
@@ -128,7 +128,7 @@ export default function AiExamples({ deck, onBusyChange, onClose }: {
       const suggestions = Array.from(results, ([id, example]) => ({
         id, wordId: id, text: example.text.trim(), translation: example.translation, gap: null,
       })).filter(item => item.text && selected.has(item.id));
-      setReadyCount(prepareCloze(allWords, suggestions, deck.targetLanguage, { limit: suggestions.length }).length);
+      setReadyCount(countClozeWords(allWords, suggestions, deck.targetLanguage));
     }, 250);
     return () => clearTimeout(timer);
   }, [results, selected, allWords, deck.targetLanguage]);

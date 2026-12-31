@@ -1,3 +1,4 @@
+import { createGapMatcher } from '../../../cloze/cloze-gap';
 import { ImportIndex, pairKey, MAX_IMPORT_ROWS, type ImportRow } from '../import-row';
 import { checkCandidates, cleanPhrase, type Candidate } from './candidates';
 
@@ -9,6 +10,14 @@ export type DraftWord = Omit<Candidate, 'source'> & {
   revision?: number;
   translatedBy?: string;
 };
+
+// Offer context only for complete, unambiguous text on a single source line.
+export function contextSentence(text: string, sentence?: string) {
+  if (!sentence || /[\r\n|=]|\s[-–—]\s|\p{Script=Cyrillic}/u.test(sentence)) return;
+  const line = cleanPhrase(sentence);
+  if (!/[.!?。？！]$/u.test(line) || line.length > 500) return;
+  if (createGapMatcher('ko').find(line, text, 'automatic')) return line;
+}
 
 export function appendWords(draft: DraftWord[], words: string[], firstId: number): DraftWord[] {
   return draft.concat(words.map((text, index) => ({
@@ -45,5 +54,5 @@ export function prepareDraft(draft: DraftWord[], existing: ImportIndex, language
       line: index + 1, text: cleanPhrase(row.text), translation, reading: '', meaningNote: '',
     });
   });
-  return { rows, ready, remaining };
+  return { rows, ready, remaining, skipped: rows.length - ready.length - remaining.length };
 }

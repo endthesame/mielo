@@ -1,4 +1,4 @@
-import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Button from '../../../components/Button';
@@ -42,6 +42,12 @@ type Props = {
 export default function TranslationDraft({ generated, draft, existingWords, sources, deckName, pair, busy, message, onChange, onMore, onBlur, onSave }: Props) {
   const t = useTranslation();
   const locale = useInterfaceLanguage();
+  const [removed, setRemoved] = useState<{ row: DraftWord; index: number }>();
+  useEffect(() => {
+    if (!removed || !draft.length) return;
+    const timeout = setTimeout(() => setRemoved(undefined), 6500);
+    return () => clearTimeout(timeout);
+  }, [removed, draft.length]);
   const existing = useMemo(() => new ImportIndex(existingWords), [existingWords]);
   const batch = useMemo(() => prepareDraft(draft, existing, pair.source), [draft, existing, pair.source]);
   const blankCount = useMemo(() => {
@@ -82,10 +88,10 @@ export default function TranslationDraft({ generated, draft, existingWords, sour
           {sources}
           {!generated && <PhotoImportStep step={3} />}
           <Text accessibilityRole="header" style={layout.title}>{t("Check your cards")}</Text>
-          {!generated && <Text style={layout.hint}>{t("Check the words and enter their translations.")}</Text>}
+          {!draft.length && <Text style={layout.hint}>{t('No cards in this draft.')}</Text>}
           <View style={styles.deckRow}>
             <Text style={styles.deckName}>{t("{deck} · Cards: {count}", { deck: deckName, count: draft.length })}</Text>
-            {onMore && <Button variant="text" title={t(generated ? 'Edit prompt' : "Add another photo")} onPress={onMore} disabled={busy || draft.length >= MAX_IMPORT_ROWS} />}
+            {onMore && <Button variant="text" title={t(generated ? 'Edit prompt' : "Add another photo")} onPress={onMore} disabled={busy || translating || ai.busy || draft.length >= MAX_IMPORT_ROWS} />}
           </View>
           {blankCount !== null && <Text style={styles.direction}>
             {t('Fill-in-the-blank exercises ready: {ready}', { ready: blankCount })}
@@ -111,6 +117,9 @@ export default function TranslationDraft({ generated, draft, existingWords, sour
           {showBulk && <Button title={t('Fill translations ({count})', { count: eligible.length })}
             variant="secondary" disabled={busy || ai.busy} onPress={() => ai.choose(eligible, translator.available ? () => void translator.start(eligible, target) : undefined)} />}
         </View>}
+        ListFooterComponent={!generated && onMore && draft.length > 3
+          ? <Button title={t("Add another photo")} variant="text" onPress={onMore}
+            disabled={busy || translating || ai.busy || draft.length >= MAX_IMPORT_ROWS} /> : undefined}
         renderItem={({ item, index }) => {
           const number = index + 1;
           return <View style={styles.card}>
@@ -125,7 +134,10 @@ export default function TranslationDraft({ generated, draft, existingWords, sour
               </Text>
               <Pressable accessibilityRole="button" accessibilityLabel={t("Remove card {value} from draft", { value: number })}
                 accessibilityState={{ disabled: busy }} disabled={busy}
-                onPress={() => onChange(current => current.filter(row => row.id !== item.id))}
+                onPress={() => {
+                  if (!generated) setRemoved({ row: draft[index], index });
+                  onChange(current => current.filter(row => row.id !== item.id));
+                }}
                 style={({ pressed }) => [styles.remove, (pressed || busy) && styles.dimmed]}>
                 <AppIcon name="xmark" color={colors.text} size={17} />
               </Pressable>
@@ -155,20 +167,39 @@ export default function TranslationDraft({ generated, draft, existingWords, sour
             {item.previous && <TranslationConflict previous={item.previous} selected={!!item.separate}
               disabled={busy} onToggle={() => onChange(current => current.map(row => row.id === item.id
                 ? { ...row, selected: true, separate: !row.separate } : row))} />}
+            {!generated && item.sentence && !item.example && <View style={styles.field}>
+              <Text style={styles.label}>{item.sentence}</Text>
+              <Button title={t("Use sentence as example")} variant="text" align="start" disabled={busy}
+                onPress={() => onChange(current => current.map(row => {
+                  if (row.id !== item.id || !row.sentence) return row;
+                  const gap = createGapMatcher(pair.source).find(row.sentence, row.text, 'automatic');
+                  return { ...row, example: { ai: false, text: row.sentence, translation: '', gap }, needsReview: false };
+                }))} />
+            </View>}
             {item.example && <ExampleFields language={pair.source} onBlur={onBlur} row={item} busy={busy} change={patch =>
               onChange(current => current.map(row => row.id === item.id ? { ...row, ...patch } : row))} />}
           </View>;
         }} />
       <View style={layout.footer}>
-        <Button title={busy ? t("Adding…") : t("Add ready entries ({count})", { count: batch.ready.length })}
-          disabled={!batch.ready.length || ai.busy} busy={busy} onPress={() => {
+        {removed && <View style={styles.deckRow}>
+          <Text style={styles.hint} accessibilityLiveRegion="polite">{t('Card removed')}</Text>
+          <Button title={t('Undo')} variant="text" disabled={busy} onPress={() => {
+            onChange(rows => [...rows.slice(0, removed.index), removed.row, ...rows.slice(removed.index)]);
+            setRemoved(undefined);
+          }} />
+        </View>}
+        {!!draft.length && <Button title={busy ? t("Adding…") : t("Add to deck ({count})", { count: batch.ready.length })}
+          disabled={!batch.ready.length || ai.busy || translating} busy={busy} onPress={() => {
+            setRemoved(undefined);
             translator.cancelForSave();
             onSave(batch);
-          }} />
-        <Text style={styles.hint} accessibilityLiveRegion="polite">
-          {t("Ready: {ready} of {total}", { ready: batch.ready.length, total: draft.length })}
-          {needsTranslation && !message && ` · ${t("Enter a translation to add a card.")}`}
-        </Text>
+          }} />}
+        {!message && !!draft.length && <Text style={styles.hint} accessibilityLiveRegion="polite">
+          {needsTranslation ? t("Enter a translation to add a card.") : batch.remaining.length
+            ? t('Cards left in the draft: {count}', { count: batch.remaining.length })
+            : t("Ready: {ready} of {total}", { ready: batch.ready.length, total: draft.length })}
+          {!!batch.skipped && ' · ' + t('Duplicates skipped: {count}', { count: batch.skipped })}
+        </Text>}
         {!!message && <Text accessibilityLiveRegion="polite" style={styles.hint}>{message}</Text>}
       </View>
     </KeyboardAvoidingView>

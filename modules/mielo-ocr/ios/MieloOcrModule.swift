@@ -11,6 +11,14 @@ private struct ImageRegion: Record {
   var rect: CGRect { CGRect(x: x, y: y, width: width, height: height) }
 }
 
+private struct WordBox: Record {
+  @Field var text: String = ""
+  @Field var x: Double = 0
+  @Field var y: Double = 0
+  @Field var width: Double = 0
+  @Field var height: Double = 0
+}
+
 public final class MieloOcrModule: Module {
   private let queue = DispatchQueue(label: "com.mielo.ocr", qos: .userInitiated)
 
@@ -32,6 +40,11 @@ public final class MieloOcrModule: Module {
 
     View(PhotoWordComposerView.self) {
       Events("onAnalysis", "onSelection", "onZoom")
+      Prop("wordBoxes") { (view: PhotoWordComposerView, boxes: [WordBox]) in
+        view.wordBoxes = boxes.map { KoreanOCR.PhotoWord(text: $0.text,
+          bounds: CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height)) }
+      }
+      Prop("initialSelection") { (view: PhotoWordComposerView, ids: [Int]) in view.initialSelection = ids }
       Prop("uri") { (view: PhotoWordComposerView, uri: String) in view.uri = uri }
       Prop("region") { (view: PhotoWordComposerView, region: ImageRegion?) in view.region = region?.rect }
       AsyncFunction("clearSelection") { (view: PhotoWordComposerView) in view.clearSelection() }

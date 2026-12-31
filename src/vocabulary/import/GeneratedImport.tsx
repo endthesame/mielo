@@ -169,5 +169,5 @@ export default function GeneratedImport({ pair, deckName, existingWords, busy, m
       <Button title={t('Copy as a table')} variant="text" disabled={busy} onPress={() => void copy()} />
       {!!copied && <Text style={ui.note}>{copied}</Text>}
     </View>}
-    onSave={({ ready, remaining }) => save(ready, 0, () => setDraft(remaining), remaining.length ? undefined : onFinish, remaining)} />;
+    onSave={({ ready, remaining, skipped }) => save(ready, skipped, () => setDraft(remaining), remaining.length ? undefined : onFinish, remaining)} />;
 }

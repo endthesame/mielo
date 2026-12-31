@@ -54,25 +54,16 @@ enum KoreanOCR {
     let bounds: CGRect
   }
 
-  static func recognizeWords(in image: CGImage) throws -> [PhotoWord] {
-    let request = try makeRequest()
-    try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
-
-    return (request.results ?? []).flatMap { observation -> [PhotoWord] in
-      guard let candidate = observation.topCandidates(1).first else { return [] }
-      let words = candidate.string.split(whereSeparator: \.isWhitespace)
-      return words.compactMap { word in
-        let text = word.trimmingCharacters(in: .punctuationCharacters)
-        guard !text.isEmpty,
-              let box = try? candidate.boundingBox(for: word.startIndex..<word.endIndex)?.boundingBox,
-              !box.isEmpty,
-              words.count == 1 || box.width < observation.boundingBox.width * 0.98
-        else { return nil }
-
-        // Coordinates are relative to the upright image displayed in the composer.
-        return PhotoWord(text: text, bounds: CGRect(x: box.minX, y: 1 - box.maxY,
-                                                   width: box.width, height: box.height))
-      }
+  // Word boxes use crop coordinates, line boxes use full-photo coordinates.
+  private static func wordBoxes(_ candidate: VNRecognizedText, lineWidth: CGFloat) -> [[String: Any]] {
+    let words = candidate.string.split(whereSeparator: \.isWhitespace)
+    return words.compactMap { word -> [String: Any]? in
+      let text = word.trimmingCharacters(in: .punctuationCharacters)
+      guard text.rangeOfCharacter(from: .alphanumerics) != nil,
+            let box = try? candidate.boundingBox(for: word.startIndex..<word.endIndex)?.boundingBox,
+            !box.isEmpty, words.count == 1 || box.width < lineWidth * 0.98
+      else { return nil }
+      return ["text": text, "x": box.minX, "y": 1 - box.maxY, "width": box.width, "height": box.height]
     }
   }
 
@@ -87,6 +78,7 @@ enum KoreanOCR {
       return [
         "text": candidate.string,
         "confidence": candidate.confidence,
+        "words": wordBoxes(candidate, lineWidth: box.width),
         "bounds": [
           "x": (crop.minX + box.minX * crop.width) / bounds.width,
           "y": (crop.minY + (1 - box.maxY) * crop.height) / bounds.height,

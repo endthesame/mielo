@@ -2,16 +2,17 @@ import { AppIcon } from '@/components/AppIcon';
 import { useAi } from '../../../ai/connection';
 import type { TranslationPair } from '../../../translation/engine';
 import ExtractCards from './ExtractCards';
-import type { PhotoReview } from './candidates';
+import { preparePhotoReview } from './candidates';
+import type { PhotoController } from './use-photo-session';
 import PaperFan from '../../../components/PaperFan';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import Button from '../../../components/Button';
 import { useTranslation } from '../../../i18n/use-translation';
 import { colors, fontSize, radius, spacing } from '../../../theme';
-import { koreanOCR, type ImageRegion, type TextObservation } from './ocr';
+import { koreanOCR, type TextObservation } from './ocr';
 import { releasePickerFile } from '@/media/picker-file';
 import type { checkPhotoFragment } from './draft';
 import PhotoPreview from './PhotoPreview';
@@ -23,52 +24,43 @@ type Props = {
   deckName: string;
   local: boolean;
   pair: TranslationPair;
-  onExtract: (result: PhotoReview) => void;
+  controller: PhotoController;
   topActions: ReactNode;
-  onClose: () => void;
   draftCount: number;
-  onAddFragment: (text: string) => ReturnType<typeof checkPhotoFragment>;
+  onAddFragment: (text: string, sentence?: string) => ReturnType<typeof checkPhotoFragment>;
   onOpenDraft: () => void;
-  onResult: (lines: TextObservation[]) => void;
 };
 
-export default function PhotoImport({ local, pair, onExtract, deckName, topActions, onClose, onResult, draftCount, onAddFragment, onOpenDraft }: Props) {
+export default function PhotoImport({ local, pair, controller, deckName, topActions, draftCount, onAddFragment, onOpenDraft }: Props) {
   const t = useTranslation();
   const ai = useAi();
-  const [extract, setExtract] = useState<{ uri: string; region: ImageRegion | null }>();
+  const { state, dispatch, confirmReplacement } = controller;
+  const { stage, photo, region, review } = state;
+  const extractPhoto = useMemo(() => photo && { uri: photo.uri, region }, [photo, region]);
   const { height, fontScale } = useWindowDimensions();
-  const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset>();
-  const [region, setRegion] = useState<ImageRegion | null>(null);
   const [empty, setEmpty] = useState(false);
-  const [choosing, setChoosing] = useState(true);
   const [picking, setPicking] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
   const [settings, setSettings] = useState(false);
   const [composerAvailable, setComposerAvailable] = useState(false);
-  const [photoSelection, setPhotoSelection] = useState<'open' | 'dismiss' | 'list' | 'draft' | null>(null);
+  const [dismiss, setDismiss] = useState<'preview' | 'list' | 'cards'>();
   const active = useRef(true);
   const pickerOpen = useRef(false);
-  const currentPhoto = useRef<string | undefined>(undefined);
   const pending = useRef<Promise<TextObservation[]> | null>(null);
-
-  // A native Vision request can finish after the user replaces the image.
-  function releasePhoto() {
-    const uri = currentPhoto.current;
-    const request = pending.current;
-    currentPhoto.current = undefined;
+  useEffect(() => {
     pending.current = null;
-    if (!uri) return;
-    if (request) void request.then(() => releasePickerFile(uri), () => releasePickerFile(uri));
-    else releasePickerFile(uri);
-  }
+    setProcessing(false);
+    setEmpty(false);
+    setError('');
+  }, [stage, photo, region]);
 
   useEffect(() => {
     active.current = true;
     void koreanOCR?.canBuildPhotoPhrases?.().then(available => {
       if (active.current) setComposerAvailable(available);
     }).catch(() => { /* Keep the list available if the photo composer is unavailable. */ });
-    return () => { active.current = false; releasePhoto(); };
+    return () => { active.current = false; pending.current = null; };
   }, []);
 
   async function pick(camera: boolean) {
@@ -101,13 +93,10 @@ export default function PhotoImport({ local, pair, onExtract, deckName, topActio
         if (active.current) setError(t("Couldn’t read this photo. Try another one."));
         return;
       }
-      releasePhoto();
-      currentPhoto.current = image.uri;
-      setPhoto(image);
-      setRegion(null);
-      setEmpty(false);
-      setProcessing(false);
-      setChoosing(false);
+      confirmReplacement(() => {
+        if (active.current) dispatch({ type: 'photo', photo: image });
+        else releasePickerFile(image.uri);
+      }, () => releasePickerFile(image.uri));
     } catch {
       if (active.current) setError(camera ? t("Camera unavailable. Choose a photo from your library.")
         : t("Couldn’t open the photo. Check that it’s downloaded from iCloud."));
@@ -117,18 +106,27 @@ export default function PhotoImport({ local, pair, onExtract, deckName, topActio
     }
   }
 
-  async function recognize() {
+  async function recognize(mode: 'list' | 'compose') {
     if (!photo || !koreanOCR || pending.current) return;
-    setProcessing(true);
+    if (mode === 'list' && review?.source) return dispatch({ type: 'open', stage: 'list' });
     setError('');
     setEmpty(false);
+    const open = (lines: TextObservation[]) => {
+      if (!lines.some(line => line.text.trim())) return setEmpty(true);
+      if (mode === 'compose') return dispatch({ type: 'open', stage: 'compose' });
+      const show = () => dispatch({ type: 'review', review: preparePhotoReview(lines, pair.target) });
+      if (state.pendingReview) confirmReplacement(show);
+      else show();
+    };
+    if (state.lines) return open(state.lines);
+    setProcessing(true);
     const request = koreanOCR.recognize(photo.uri, region);
     pending.current = request;
     try {
       const result = await request;
       if (pending.current !== request) return;
-      if (result.some(line => line.text.trim())) onResult(result);
-      else setEmpty(true);
+      dispatch({ type: 'scan', lines: result });
+      open(result);
     } catch {
       if (pending.current === request) setError(t("Couldn’t read this photo. Try another one."));
     } finally {
@@ -139,13 +137,11 @@ export default function PhotoImport({ local, pair, onExtract, deckName, topActio
     }
   }
 
-  if (extract) return <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={layout.content} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
-    <ExtractCards pair={pair} photo={extract} close={() => setExtract(undefined)} onResult={result => {
-      setExtract(undefined);
-      onExtract(result);
-    }} />
+  if (stage === 'extract' && extractPhoto) return <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={layout.content} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
+    <ExtractCards pair={pair} photo={extractPhoto} close={() => dispatch({ type: 'back' })}
+      onResult={result => dispatch({ type: 'review', review: result })} />
   </ScrollView>;
-  const preview = !choosing && photo;
+  const preview = (stage === 'preview' || stage === 'compose' || stage === 'list') && photo;
   return <SafeAreaView edges={['bottom', 'left', 'right']} style={layout.screen}>
     <ScrollView key={preview ? 'preview' : 'source'} style={layout.screen}
       contentInsetAdjustmentBehavior="automatic" contentContainerStyle={layout.content}>
@@ -156,10 +152,9 @@ export default function PhotoImport({ local, pair, onExtract, deckName, topActio
         <Text style={layout.hint}>{t(region ? "Only text inside the frame will be recognized."
           : "Use the whole photo or select the area you want to scan.")}</Text>
         <PhotoPreview photo={preview} processing={processing} region={region}
-          onReplace={() => { setChoosing(true); setError(''); }} onChange={next => {
-            setRegion(next);
-            setError('');
-            setEmpty(false);
+          onReplace={() => dispatch({ type: 'open', stage: 'replace' })} onChange={next => {
+            if (next === region) return;
+            confirmReplacement(() => dispatch({ type: 'region', region: next }));
           }} />
         {empty && <View style={styles.notice} accessible accessibilityRole="alert">
           <Text style={styles.noticeTitle}>{t("No text found")}</Text>
@@ -177,36 +172,42 @@ export default function PhotoImport({ local, pair, onExtract, deckName, topActio
         <Button title={t("Photo library")} variant="secondary" disabled={picking} onPress={() => pick(false)} />
         {settings && <Button title={t("Open settings")} variant="text"
           onPress={() => Linking.openSettings().catch(() => setError(t("Couldn’t open Settings.")))} />}
-        {photo && <Button title={t("Cancel")} variant="text" disabled={picking}
-          onPress={() => { setChoosing(false); setError(''); }} />}
+        {photo && stage !== 'add' && <Button title={t("Back to photo")} variant="text" disabled={picking}
+          onPress={() => dispatch({ type: 'open', stage: 'preview' })} />}
         <Text style={styles.privacy}>{t(ai?.images ? 'You can select an area before sending the photo.' : "Text recognition runs on your device.")}</Text>
       </>}
       {!!error && <View style={styles.notice}>
         <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
       </View>}
-      {!preview && <Button title={t("Close import")} variant="text" onPress={onClose} disabled={picking} />}
     </ScrollView>
     {preview && <View style={layout.footer}>
       {processing && <View style={styles.processing}>
         <ActivityIndicator color={colors.primary} accessible={false} />
         <Text style={styles.privacy}>{t("Text recognition runs on your device.")}</Text>
       </View>}
-      {ai?.images && <Button title={t('Extract from photo')} variant={local ? 'secondary' : 'primary'} disabled={processing}
-        onPress={() => setExtract({ uri: preview.uri, region })} />}
-      {local && (composerAvailable ? <>
-        <Button title={t("Build a phrase from photo")} disabled={processing} onPress={() => setPhotoSelection('open')} />
-        <Button title={t(processing ? "Recognizing text…" : "View word list")} variant="text"
-          busy={processing} onPress={recognize} />
-      </> : <Button title={t(processing ? "Recognizing text…" : error ? "Try again" : "Recognize text")}
-        busy={processing} onPress={recognize} />)}
+      {local && <Button title={t(processing ? 'Recognizing text…' : review?.source ? 'Review word list' : 'Recognize word list')}
+        busy={processing} onPress={() => void recognize('list')} />}
+      {local && composerAvailable && <Button title={t('Select words on photo')} variant="secondary"
+        disabled={processing} onPress={() => void recognize('compose')} />}
+      {ai?.images && <Button title={t('Extract words with AI')} variant={local ? 'text' : 'primary'} disabled={processing}
+        onPress={() => {
+          const open = () => dispatch({ type: 'open', stage: 'extract' });
+          if (state.pendingReview) confirmReplacement(open);
+          else open();
+        }} />}
     </View>}
-    {preview && photoSelection && <PhotoSelectionSheet uri={preview.uri} region={region}
-      visible={photoSelection === 'open'} draftCount={draftCount} onAdd={onAddFragment}
-      onClose={() => setPhotoSelection('dismiss')} onReviewList={() => setPhotoSelection('list')}
-      onOpenDraft={() => setPhotoSelection('draft')} onDismiss={() => {
-        setPhotoSelection(null);
-        if (photoSelection === 'list') void recognize();
-        if (photoSelection === 'draft') onOpenDraft();
+    {preview && stage === 'compose' && <PhotoSelectionSheet uri={preview.uri} region={region}
+      lines={state.lines ?? []} initialSelection={state.selection}
+      onSelection={ids => dispatch({ type: 'selection', ids })}
+      visible={!dismiss} draftCount={draftCount} onAdd={onAddFragment}
+      onClose={() => setDismiss('preview')} onReviewList={() => setDismiss('list')}
+      onOpenDraft={() => setDismiss('cards')} onDismiss={() => {
+        setDismiss(undefined);
+        if (dismiss === 'cards') onOpenDraft();
+        else {
+          dispatch({ type: 'back' });
+          if (dismiss === 'list') void recognize('list');
+        }
       }} />}
   </SafeAreaView>;
 }

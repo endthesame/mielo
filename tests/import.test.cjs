@@ -273,3 +273,22 @@ test('AI focus survives draft recovery and import, and renaming invalidates the 
     assert.equal(read().gap_mode, 'reading');
   } finally { db.close(); }
 });
+
+test('photo save counts filtered duplicates and preserves an opted-in source sentence as a manual example', async () => {
+  const { prepareDraft } = require('../src/vocabulary/import/photo/draft.ts');
+  const row = { id: 1, text: '커피를', translation: 'кофе', selected: true,
+    example: { text: '저는 커피를 마셔요.', translation: '', gap: { start: 3, end: 6 }, ai: false } };
+  const { editDraftWord } = require('../src/vocabulary/import/photo/draft-translation.ts');
+  assert.equal(editDraftWord(row, { translation: 'кофе' }).needsReview, undefined);
+  assert.equal(editDraftWord(row, { text: '커피' }).needsReview, true);
+  const draft = [row, { ...row, id: 2 }, { id: 3, text: '집', translation: '', selected: true }];
+  const batch = prepareDraft(draft, new ImportIndex());
+  assert.equal(batch.skipped, 1);
+  assert.deepEqual(batch.remaining, [draft[2]]);
+  const db = makeDb();
+  try {
+    await insertImportBatch(adapter(db), 'd', batch.ready, ids(), now);
+    assert.deepEqual({ ...db.prepare('SELECT source_type, gap_start, gap_end FROM examples').get() },
+      {source_type:'manual', gap_start:3, gap_end:6});
+  } finally { db.close(); }
+});

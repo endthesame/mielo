@@ -27,11 +27,12 @@ test('photo import keeps headers, prose and uncertain translations in the source
   assert.deepEqual(preparePhotoReview([]), { rows: [], source: '', ambiguous: false });
 });
 
-test('Korean columns require a crop while a separate translation column is safe', () => {
+test('Korean columns stay available for manual review while a separate translation column is safe', () => {
   const school = line('학교', 0.1);
   const twoColumns = preparePhotoReview([school, line('가방', 0.105, 0.6)]);
   assert.equal(twoColumns.ambiguous, true);
-  assert.deepEqual(twoColumns.rows, []);
+  assert.deepEqual(twoColumns.rows.map(row => row.text), ['학교', '가방']);
+  assert.ok(twoColumns.rows.every(row => row.uncertain && !row.selected));
   assert.equal(twoColumns.source, '학교\n가방');
   assert.equal(preparePhotoReview([school, line('school', 0.1, 0.6)]).rows[0].text, '학교');
 });
@@ -71,4 +72,79 @@ test('adding disjoint photo fragments preserves their order and existing transla
   assert.equal(checkPhotoFragment(second, updated), 'draft');
   assert.equal(checkPhotoFragment('page 1', updated), 'language');
   assert.equal(checkPhotoFragment('커피', Array(5000).fill(draft[0])), 'limit');
+});
+
+test('mixed pages keep clear entries and let the user opt into uncertain rows', () => {
+  const review = preparePhotoReview([
+    line('사과 — яблоко', 0), line('학교', 0.1), line('친구', 0.11, 0.6),
+    { ...line('커피 — кофе', 0.3), confidence: 0.21 }, line('집', 0.5),
+  ], 'ru');
+  assert.deepEqual(review.rows.filter(r => r.selected).map(r => r.text), ['사과', '집']);
+  assert.deepEqual(review.rows.filter(r => r.uncertain).map(r => r.text), ['학교', '친구', '커피']);
+  assert.equal(review.rows[3].translation, undefined);
+});
+
+test('printed translations require one explicit separator and matching script', () => {
+  const input = ['눈 — глаз', '눈 — снег', '친구 | friend', '학교 — школа — school', '가방'].map((s, i) => line(s, i / 10));
+  assert.deepEqual(preparePhotoReview(input, 'ru').rows.map(r => r.translation),
+    ['глаз', 'снег', undefined, undefined, undefined]);
+  assert.equal(preparePhotoReview(input, 'en-US').rows.find(r => r.text === '친구').translation, 'friend');
+  assert.equal(preparePhotoReview(input, 'es').rows.some(r => r.translation), false);
+});
+
+test('repeated clipped markers stay in the source but not in the list or phrase builder', () => {
+  const { selectableWords } = require('../src/vocabulary/import/photo/candidates.ts');
+  const input = ['1 사과', '1 커피', '3 시', 'K-pop 음악', 'е'].map((s, i) => ({
+    ...line(s, i / 10), words: s.split(' ').map((text, index) => ({ text, x: index ? 0.1 : 2e-10 })),
+  }));
+  assert.deepEqual(selectableWords(input).map(word => word.text), ['사과', '커피', '3', '시', 'K-pop', '음악']);
+  const review = preparePhotoReview(input);
+  assert.equal(review.rows[0].text, '사과');
+  assert.ok(review.source.startsWith('1 사과'));
+  assert.equal(preparePhotoReview(input.slice(0, 1)).rows[0].text, '1 사과');
+});
+
+test('sentence suggestions are limited to unique contiguous phrases on one line', () => {
+  const { selectableWords, selectedSentence } = require('../src/vocabulary/import/photo/candidates.ts');
+  const { contextSentence } = require('../src/vocabulary/import/photo/draft.ts');
+  const text = '저는 매일 커피를 마셔요.';
+  const words = selectableWords([text, '책을 읽어요.'].map((s, i) => ({
+    ...line(s, i / 10), words: s.split(' ').map(text => ({ text })),
+  })));
+  assert.equal(contextSentence('커피를 마셔요', selectedSentence(words, [2,3])), text);
+  for (const ids of [[1,3],[2,1],[3,4],[]]) assert.equal(selectedSentence(words, ids), undefined);
+  assert.equal(contextSentence('사과', '사과 사과 좋아요.'), undefined);
+  assert.equal(contextSentence('사과', '사과 — яблоко.'), undefined);
+});
+
+test('photo session retains scan and selection until the photo or area changes', () => {
+  const { photoReducer, startPhotoSession, previousStage } = require('../src/vocabulary/import/photo/photo-session.ts');
+  let state = startPhotoSession(false);
+  const send = action => { state = photoReducer(state, action); };
+  assert.equal(previousStage(state), undefined);
+  send({type:'photo',photo:{uri:'page1'}});
+  const lines = [line('커피', 0.1)];
+  send({type:'scan',lines});
+  send({type:'open',stage:'compose'});
+  send({type:'selection',ids:[2,1]});
+  send({type:'review', review:preparePhotoReview(lines)});
+  send({type:'cards',confirmed:true});
+  assert.equal(state.pendingReview, false);
+  assert.equal(state.review.rows[0].selected, false);
+  send({type:'open',stage:'add'});
+  send({type:'back'});
+  assert.equal(state.stage, 'cards');
+  send({type:'back'});
+  assert.equal(state.stage, 'list');
+  send({type:'back'});
+  assert.equal(state.stage, 'preview');
+  assert.equal(state.lines, lines);
+  assert.deepEqual(state.selection, [2,1]);
+  send({type:'region',region:{x:0,y:0,width:0.5,height:1}});
+  assert.equal(state.lines, undefined);
+  assert.equal(state.review, undefined);
+  assert.deepEqual(state.selection, []);
+  send({type:'photo',photo:{uri:'page2'}});
+  assert.equal(state.region, null);
+  assert.equal(previousStage(startPhotoSession(true)), undefined);
 });

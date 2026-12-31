@@ -5,7 +5,10 @@ export function editDraftWord(row: DraftWord, patch: { text: string } | { transl
   const translation = 'translation' in patch ? patch.translation : row.translatedBy ? '' : row.translation;
   const changed = 'text' in patch && patch.text.trim() !== row.text.trim();
   const example = changed && row.example ? resetExampleWord(row.example) : row.example;
-  return { ...row, ...patch, separate: undefined, ...(example ? { example, needsReview: true } : {}),
+  // Adding a gloss does not change a sentence the learner explicitly chose.
+  const review = example && (changed || example.ai !== false);
+  return { ...row, ...patch, ...(changed ? { sentence: undefined } : {}), separate: undefined,
+    ...(review ? { example, needsReview: true } : {}),
     translation, translatedBy: undefined, revision: (row.revision ?? 0) + 1 };
 }
 

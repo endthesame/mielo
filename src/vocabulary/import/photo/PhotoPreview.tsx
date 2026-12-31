@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Image, Modal, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { Image, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import Button from '../../../components/Button';
@@ -48,15 +48,16 @@ export default function PhotoPreview({ photo, processing, region, onChange, onRe
   const previewSize = fitPhoto(photo, { width: Math.max(0, previewWidth - spacing.md), height: Math.min(260, height * 0.3) });
 
   return <>
-    <View style={styles.preview} onLayout={event => setPreviewWidth(event.nativeEvent.layout.width)}>
+    <Pressable accessibilityRole="button" disabled={processing} accessibilityLabel={t(region ? "Change area" : "Select area")}
+      onPress={() => setEditing(true)} style={styles.preview} onLayout={event => setPreviewWidth(event.nativeEvent.layout.width)}>
       <View style={[styles.thumbnail, previewSize]}>
         <PhotoFrame photo={photo} region={region} />
       </View>
-    </View>
+    </Pressable>
     <View style={styles.previewActions}>
       <Button disabled={processing} title={region ? t("Change area") : t("Select area")} variant="secondary"
         style={styles.previewAction} onPress={() => setEditing(true)} />
-      <Button title={t("Choose another photo")} variant="text" style={styles.previewAction} onPress={onReplace} />
+      <Button disabled={processing} title={t("Choose another photo")} variant="text" style={styles.previewAction} onPress={onReplace} />
     </View>
     {region && <Button title={t("Clear area selection")} variant="text"
       disabled={processing} onPress={() => onChange(null)} />}

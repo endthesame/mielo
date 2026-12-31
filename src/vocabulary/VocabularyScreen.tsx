@@ -15,7 +15,8 @@ import { IconMenu } from '@/components/IconMenu';
 import ModeRow from '../study/mode-row';
 import type { Deck, DeckRepository } from '../decks/deck';
 import type { UpdateVocabularyItem, VocabularyItem, VocabularyRepository } from './vocabulary';
-import ImportWords from './import/ImportWords';
+import { usePhotoSupport } from './import/photo/use-photo-session';
+import ImportWords, { type ImportHandle, type ImportSource } from './import/ImportWords';
 import { colors, spacing, radius, fontSize } from '../theme';
 import EditCardSheet from './EditCardSheet';
 import WordEditor from './WordEditor';
@@ -37,8 +38,11 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
   const [editor, setEditor] = useState<VocabularyItem | 'new' | null>(null);
   const ai = useAi();
   const cards = useCardDraft(deck, repository);
-  const [generate, setGenerate] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
+
+  const photoSupport = usePhotoSupport(deck.targetLanguage, ai?.images);
+  const importHandle = useRef<ImportHandle>(null);
+  const [importSource, setImportSource] = useState<ImportSource>();
+  const importOpen = !!importSource;
   const [importBusy, setImportBusy] = useState(false);
   const [importNotice, setImportNotice] = useState("");
   const [importDraft, setImportDraft] = useState(false);
@@ -72,7 +76,7 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
   const [error, setError] = useState<string | null>(null);
   const savingRef = useRef(false);
   usePreventRemove(importOpen || saving || !!editor, () => {
-    if (importOpen && !importBusy) closeImport();
+    if (importOpen && !importBusy && !importHandle.current?.back()) closeImport();
   });
 
   function resumeDraft() {
@@ -81,9 +85,8 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
     void cards.resume(source => {
       if (source === 'manual') setEditor('new');
       else {
-        setGenerate(source === 'generated');
+        setImportSource(source);
         setImportNotice('');
-        setImportOpen(true);
       }
     });
   }
@@ -95,19 +98,18 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
     setEditor('new');
   }
 
-  function openImport(generated = false) {
+  function openImport(source: ImportSource = 'text') {
     cards.begin();
-    setGenerate(generated);
+    setImportSource(source);
     Keyboard.dismiss();
     setImportNotice("");
-    setImportOpen(true);
   }
 
   function closeImport() {
     if (importBusy) return;
     const close = () => cards.close(() => {
       setImportDraft(false);
-      setImportOpen(false);
+      setImportSource(undefined);
     });
     if (!importDraft) return void close();
     Alert.alert(t("Close import?"), t("Unsaved import data will be lost."), [
@@ -206,8 +208,9 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
         actions={[
           ...(cards.count ? [{ label: t('Continue draft ({count})', { count: cards.count }), run: resumeDraft }] : []),
           { label: t("Add word"), run: addWord },
+          ...(photoSupport.available ? [{ label: t('Words from a photo'), run: () => openImport('photo') }] : []),
           { label: t("Import words"), run: () => openImport() },
-          ...(ai ? [{ label: t('Create from prompt'), run: () => openImport(true) }] : []),
+          ...(ai ? [{ label: t('Create from prompt'), run: () => openImport('generated') }] : []),
           ...(onFindExamples && items.length ? [{ label: t("Find examples"), run: onFindExamples }] : []),
           ...(cards.count ? [{ label: t('Delete draft'), run: cards.discard, destructive: true }] : []),
         ]} /></View>,
@@ -290,13 +293,14 @@ export default function VocabularyScreen({ deck, repository, getCounts, onReview
       }} />}
     {editor && editor !== 'new' && <EditCardSheet deck={deck} original={editor} repository={repository}
       onClose={() => setEditor(null)} />}
-    {importOpen && cards.session && <ImportWords session={cards.session} generated={generate} deckId={deck.id} deckName={deck.name} targetLanguage={deck.targetLanguage}
+    {importOpen && cards.session && <ImportWords ref={importHandle} initialSource={importSource}
+      photoSupport={photoSupport} session={cards.session} deckId={deck.id} deckName={deck.name} targetLanguage={deck.targetLanguage}
       translationLanguage={deck.translationLanguage} existingWords={items} repository={repository}
       onComplete={async () => { setItems(await repository.listByDeck(deck.id)); setWordsOpen(true); }} onFinish={message => {
         cards.finish();
         setImportBusy(false);
         setImportDraft(false);
-        setImportOpen(false);
+        setImportSource(undefined);
         setImportNotice(message);
       }} onClose={closeImport} onBusyChange={onImportBusyChange} onDraftChange={setImportDraft} />}
     </>

@@ -18,6 +18,8 @@ final class PhotoWordComposerView: ExpoView, UIScrollViewDelegate {
   private var lastViewport = CGSize.zero
   private var analysisTask: Task<Void, Never>?
 
+  var wordBoxes: [KoreanOCR.PhotoWord] = []
+  var initialSelection: [Int] = []
   var uri = ""
   var region: CGRect?
   let onAnalysis = EventDispatcher()
@@ -104,12 +106,19 @@ final class PhotoWordComposerView: ExpoView, UIScrollViewDelegate {
         try Task.checkCancellation()
         self?.photoView.image = UIImage(cgImage: image)
         self?.fitPhoto()
-        let words = try await Task.detached(priority: .userInitiated) {
-          try KoreanOCR.recognizeWords(in: image)
-        }.value
-        try Task.checkCancellation()
-        self?.renderWords(words)
-        self?.onAnalysis(["state": words.isEmpty ? "empty" : "ready"])
+        guard let self else { return }
+        self.renderWords(self.wordBoxes)
+        self.selected = self.initialSelection.filter { self.words.indices.contains($0) }
+        self.updateSelection()
+        // Enlarge small targets while keeping the full width of the page visible.
+        if let height = self.buttons.map({ $0.bounds.height }).sorted().dropFirst(self.buttons.count / 2).first,
+           height > 0, self.photoView.bounds.width > 0 {
+          let scale = min(2, self.bounds.width / self.photoView.bounds.width, 32 / height)
+          if scale > 1 {
+            self.setZoom(scale, centeredAt: CGPoint(x: 0.5, y: 0))
+          }
+        }
+        self.onAnalysis(["state": self.words.isEmpty ? "empty" : "ready"])
       } catch {
         if !Task.isCancelled {
           self?.onAnalysis(["state": "error"])

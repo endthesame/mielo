@@ -55,6 +55,7 @@ export function decodeDraft(payload: string): CardDraft {
         (manual && ![row.reading, row.meaningNote, row.alternatives].every(value => typeof value === 'string')) ||
         (!manual && typeof row.selected !== 'boolean') ||
         (row.separate !== undefined && typeof row.separate !== 'boolean') ||
+        (!manual && row.sentence !== undefined && typeof row.sentence !== 'string') ||
         (row.example && (typeof row.example.text !== 'string' || typeof row.example.translation !== 'string' || !validBlank(row.example)))) {
       throw new Error('Invalid draft row');
     }

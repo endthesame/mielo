@@ -25,7 +25,7 @@ export async function insertImportBatch(tx: SQLiteDatabase, deckId: string, rows
     statements.push(stateStatement);
     const exampleStatement = rows.some(row => row.example) ? await tx.prepareAsync(`INSERT INTO examples
       (id, vocabulary_id, text, translation, source_type, gap_start, gap_end, gap_mode, gap_grammar)
-      VALUES (?, ?, ?, ?, 'ai', ?, ?, ?, ?)`) : null;
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`) : null;
     if (exampleStatement) statements.push(exampleStatement);
     const timestamp = now.toISOString();
     const state = initialReviewState(now);
@@ -40,6 +40,7 @@ export async function insertImportBatch(tx: SQLiteDatabase, deckId: string, rows
       await stateStatement.executeAsync(cardId, state.version, state.json, state.dueAt);
       if (row.example && exampleStatement) {
         await exampleStatement.executeAsync(createId(), wordId, row.example.text.trim(), row.example.translation.trim() || null,
+          row.example.ai === false ? 'manual' : 'ai',
           row.example.gap?.start ?? null, row.example.gap?.end ?? null, row.example.gapMode ?? null, row.example.grammar ?? null);
       }
       added++;

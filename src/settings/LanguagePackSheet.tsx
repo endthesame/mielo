@@ -5,18 +5,18 @@ import { deckRepository } from '../database/deck-repository';
 import { AppIcon } from '@/components/AppIcon';
 import { useInterfaceLanguage, useTranslation } from '../i18n/use-translation';
 import { languageName } from '../languages/languages';
-import { speechLanguage } from '../speech/speech-language';
+import { languageCode } from '../languages/language-code';
 import { colors, fontSize, radius, spacing } from '../theme';
 import { formatMegabytes } from '../utils/download-size';
-import type { LanguageOption } from './tiny-language-options';
 
-type Props = {
-  options: LanguageOption[];
-  onSelect: (option: LanguageOption) => void;
+type Props<T> = {
+  title?: string;
+  options: T[];
+  onSelect: (option: T) => void;
   onClose: () => void;
 };
 
-export default function TinyLanguageSheet({ options, onSelect, onClose }: Props) {
+export default function LanguagePackSheet<T extends { code: string; bytes: number }>({ options, onSelect, onClose, title }: Props<T>) {
   const t = useTranslation();
   const locale = useInterfaceLanguage();
   const [query, setQuery] = useState('');
@@ -24,7 +24,7 @@ export default function TinyLanguageSheet({ options, onSelect, onClose }: Props)
   useEffect(() => {
     let open = true;
     void deckRepository.list().then(decks => {
-      if (open) setStudied(new Set(decks.map(deck => speechLanguage(deck.targetLanguage))));
+      if (open) setStudied(new Set(decks.map(deck => languageCode(deck.targetLanguage))));
     }).catch(() => { /* Keep alphabetical order if the library is unavailable. */ });
     return () => { open = false; };
   }, []);
@@ -34,10 +34,10 @@ export default function TinyLanguageSheet({ options, onSelect, onClose }: Props)
   const needle = query.trim().toLocaleLowerCase(locale);
   const visible = languages.filter(item => `${item.name} ${item.code}`.toLocaleLowerCase(locale).includes(needle));
 
-  return <Sheet title={t('Add language')} onClose={onClose} closeLabel={t('Close')}>
-    <TextInput value={query} onChangeText={setQuery} accessibilityLabel={t('Search languages')}
+  return <Sheet title={title ?? t('Add language')} onClose={onClose} closeLabel={t('Close')}>
+    {options.length > 5 && <TextInput value={query} onChangeText={setQuery} accessibilityLabel={t('Search languages')}
       placeholder={t('Search languages')} placeholderTextColor={colors.muted} style={styles.search}
-      autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" />
+      autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" />}
     <FlatList data={visible} keyExtractor={item => item.code} keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive" contentContainerStyle={styles.list}
       ListEmptyComponent={<Text style={styles.caption}>{t('No matches.')}</Text>}

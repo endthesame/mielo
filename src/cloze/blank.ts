@@ -1,11 +1,12 @@
 import type { Blank, Example } from '../vocabulary/example';
-import { createFormSession, supportsForms } from '../languages/word-forms';
+import { checkExactBoundaries, createFormSession, supportsForms } from '../languages/word-forms';
 import { createGapMatcher, splitGap, type ClozeGap } from './cloze-gap';
 
 type Sentence = { text: string; corpus?: Example['corpus'] } & Partial<Blank>;
 type Matcher = ReturnType<typeof createGapMatcher>;
 
 export function resolveBlank(matcher: Matcher, example: Sentence, word: string) {
+  if (example.gapMode === 'analyzed' && !example.gap) return null;
   if (example.gapMode === 'reading' || (example.corpus && !example.gap && !example.gapMode)) return null;
   return matcher.resolve(example.text.trim(), word, example.gap ?? null);
 }
@@ -24,7 +25,10 @@ export function selectionGap(matcher: Matcher, text: string, word: string, selec
 export function suggestedBlank(language: string, word: string, text: string, focus: string): Blank {
   const matcher = createGapMatcher(language);
   const exact = matcher.find(text, word, 'automatic');
-  if (exact) return { gap: matcher.resolve(text, word, exact) };
+  if (exact) {
+    const gap = matcher.resolve(text, word, exact);
+    return checkExactBoundaries(language) ? { gap, gapMode: 'suggested' } : { gap };
+  }
   if (!focus.trim()) return { gap: null };
   const candidate = matcher.find(text, focus, 'automatic');
   const gap = candidate && matcher.resolve(text, word, candidate);
@@ -36,7 +40,7 @@ export function canAnalyze(language: string, word: string, example: Sentence, ma
     word.length > 256 || example.text.length > 1024 || example.corpus && !example.gapMode) return false;
   if (example.gapMode === 'suggested') return true;
   return (!example.gapMode || example.gapMode === 'auto') && !example.gap &&
-    !(matcher ?? createGapMatcher(language)).find(example.text.trim(), word, 'automatic');
+    (checkExactBoundaries(language) || !(matcher ?? createGapMatcher(language)).find(example.text.trim(), word, 'automatic'));
 }
 
 export async function analyzeBlank(session: ReturnType<typeof createFormSession>, language: string,

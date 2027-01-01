@@ -5,7 +5,7 @@ Mielo is an iOS-first vocabulary app for building flashcard decks and practicing
 ## Features
 
 - **Study** with FSRS spaced repetition, repeatable flashcard practice, multiple choice, and fill-in-the-blank exercises. Practice one deck, several decks, or a folder together. Spaced rounds prioritize due cards and include up to 20 cards. The daily allowance defaults to 10 new cards across all decks. Adjust it in **Settings → Learning** or choose a one-off session from the study menu.
-- **Fill in the blank** by choosing an answer or typing the missing word or phrase. Typing works with a single eligible example. Reveal choices for a hint or check the original sentence. With Kiwi installed, Mielo can recognize a different form of the same Korean word. Only the form in the example earns full credit. These rounds do not affect FSRS.
+- **Fill in the blank** by choosing an answer or typing the missing word or phrase. Typing works with a single eligible example. Reveal choices for a hint or check the original sentence. Optional Korean and Japanese packs detect inflected words in examples and recognize other forms in typed answers. Only the form in the example earns full credit. These rounds do not affect FSRS.
 - **Answer** by typing, speaking, or swiping to assess your recall. Mielo uses Apple’s on-device speech recognizer by default on iOS and offers TinyASR as an optional offline engine. TinyASR supports 12 languages on iOS. Pronunciation playback uses system voices.
 - **Glance at words** in a square or wide Home Screen widget, or below the clock on the iPhone Lock Screen. Choose a deck in **Settings → Widgets**, enable Lock Screen visibility separately, then add Mielo from the iOS widget gallery. Each size has its own translation and text length settings. The square and Lock Screen widgets default to words that fit. The wide widget includes all words. Widgets share a schedule and only substitute a word when it does not fit a filtered format. Tapping a word opens its details without changing review progress.
 - **Build decks** by entering one or more cards or importing CSV, TSV, or TXT from a file or pasted text. Cards can include readings, notes, alternative answers, images, and example sentences.
@@ -77,7 +77,17 @@ EXPO_PUBLIC_KOREAN_CORPUS_SIZE=31551488
 EXPO_PUBLIC_KOREAN_CORPUS_SHA256=861435f55365863f2e2efa159488c0a6333f9d544794e67b6dfd6637c0e05a89
 ```
 
-Download the Korean corpus and optional Kiwi ConG 0.26.0 model in **Settings → Downloads** or during example search. Existing ConG 0.25.0 installations remain usable. To switch versions, delete and download the model again in Settings.
+### Word forms and example libraries
+
+In **Settings → Downloads**, choose a language under **Word forms** for offline analysis. The Japanese pack uses [Lindera + IPADIC](https://github.com/endthesame/lindera-expo/releases/tag/v0.1.0). Rebuild iOS after adding the native module. Pin the verified ZIP in `.env.local` using the matching package release.
+
+```dotenv
+EXPO_PUBLIC_LINDERA_IPADIC_URL=https://github.com/endthesame/lindera-expo/releases/download/v0.1.0/lindera-ipadic-7.5.0.zip
+EXPO_PUBLIC_LINDERA_IPADIC_SIZE=10519913
+EXPO_PUBLIC_LINDERA_IPADIC_SHA256=23bd946f916af2e0a3e92452d34c7c926cdfa6c27b8f6385f81ff2e7c70513b5
+```
+
+**Example library** manages sentence collections separately. Download the Korean corpus and optional Kiwi ConG 0.26.0 model in **Settings → Downloads** or during example search. Existing ConG 0.25.0 installations remain usable. To switch versions, delete and download the model again in Settings.
 
 ### TinyASR pilot (iOS)
 

@@ -1,6 +1,6 @@
 import { asDownloadError } from '../downloads/errors';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { useTranslation } from '../i18n/use-translation';
 import { languageName } from '../languages/languages';
 import { cleanTinyStaging, deleteTinyPack, prepareTinyPack } from '../speech/tinyasr/engine';
@@ -9,8 +9,8 @@ import { packInfo, sharedSize, verifiedPaths } from '../speech/tinyasr/storage';
 import { downloadSizeLabel, formatMegabytes } from '../utils/download-size';
 import { AppIcon } from '@/components/AppIcon';
 import { IconMenu } from '@/components/IconMenu';
-import { colors, spacing } from '../theme';
-import TinyLanguageSheet from './TinyLanguageSheet';
+import { packStyles as local } from './pack-styles';
+import LanguagePackSheet from './LanguagePackSheet';
 import { languageOptions } from './tiny-language-options';
 import SettingsAction from './SettingsAction';
 import type { SettingsProps } from './SettingsPage';
@@ -127,12 +127,12 @@ export default function TinyDownloads({ disabled, onBusyChange }: SettingsProps 
         accessibilityState={{ disabled: blocked }} onPress={() => setChoosing(true)}
         style={({ pressed }) => [local.row, rows.length > 0 && local.divider, (blocked || pressed) && local.dimmed]}>
         <AppIcon name="plus" size={18} />
-        <Text style={[styles.label, local.add]}>{t('Add language')}</Text>
+        <Text style={[styles.label, local.addTitle, local.heading]}>{t('Add language')}</Text>
       </Pressable> : !rows.length && <Text style={[styles.caption, local.empty]}>{t('This pack is unavailable for download.')}</Text>}
     </View>
     {!busy && !!status && <Text style={styles.caption} accessibilityLiveRegion="polite">{status}</Text>}
     {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
-    {choosing && <TinyLanguageSheet options={options} onClose={() => setChoosing(false)}
+    {choosing && <LanguagePackSheet options={options} onClose={() => setChoosing(false)}
       onSelect={({ pack, bytes }) => confirmDownload(pack, bytes)} />}
   </View>;
 }
@@ -140,16 +140,3 @@ export default function TinyDownloads({ disabled, onBusyChange }: SettingsProps 
 function packTitle(pack: Pack) {
   return pack.languages.map(code => languageName(code)).join(' · ');
 }
-
-const local = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  heading: { flex: 1 },
-  group: { paddingVertical: 0, gap: 0 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 52, paddingVertical: spacing.xs },
-  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  details: { flex: 1, gap: spacing.xxs },
-  title: { fontWeight: '600' },
-  add: { color: colors.primaryDark, flex: 1, fontWeight: '600' },
-  dimmed: { opacity: 0.5 },
-  empty: { paddingVertical: spacing.md },
-});

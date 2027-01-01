@@ -1,8 +1,8 @@
+import { languageCode } from './language-code';
 import type { ClozeGap } from '../cloze/cloze-gap';
 
 export type SentenceMatch = { gap: ClozeGap; grammar: string | null };
 
-const languageCode = (language: string) => language.split(/[-_]/)[0].toLowerCase().replace(/^kor$/, 'ko');
 export type FormAnalyzer = {
   sameLexemes(expected: string, actual: string): Promise<boolean>;
   locate?(word: string, text: string): Promise<SentenceMatch | null>;
@@ -10,9 +10,21 @@ export type FormAnalyzer = {
 };
 
 type LoadAnalyzer = () => Promise<FormAnalyzer | null>;
-const analyzers: Record<string, LoadAnalyzer> = {
-  ko: async () => (await import('./korean/forms')).openKoreanAnalyzer(),
+type FormProvider = {
+  open: LoadAnalyzer;
+  // Some scripts need a dictionary boundary check even for literal matches.
+  checkExact?: boolean;
 };
+
+const providers: Record<string, FormProvider> = {
+  ja: { open: async () => (await import('./japanese/forms')).openJapaneseAnalyzer(), checkExact: true },
+  ko: { open: async () => (await import('./korean/forms')).openKoreanAnalyzer() },
+};
+const analyzers = Object.fromEntries(Object.entries(providers).map(([code, provider]) => [code, provider.open]));
+
+export function checkExactBoundaries(language: string) {
+  return providers[languageCode(language)]?.checkExact === true;
+}
 
 export function supportsForms(language: string) {
   return Object.hasOwn(analyzers, languageCode(language));

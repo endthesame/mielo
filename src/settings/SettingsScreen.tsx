@@ -48,7 +48,7 @@ export default function SettingsScreen() {
       <Category icon="sparkles" title={t('Artificial intelligence')} detail={aiStatus}
         last={process.env.EXPO_OS !== 'ios'} disabled={profile === undefined} onPress={() => router.push('/settings/ai')} />
       {process.env.EXPO_OS === 'ios' && <Category icon="arrow.down.circle" title={t('Downloads')} last
-        detail={t('Speech packs and Korean study tools')}
+        detail={t('Voice answers, word forms and examples')}
         onPress={() => router.push('/settings/downloads')} />}
     </View>
     {__DEV__ && <View style={settingsStyles.section}>
